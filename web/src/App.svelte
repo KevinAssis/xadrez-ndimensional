@@ -2153,16 +2153,40 @@
     return kindOptions.filter((k) => k.minDim <= d);
   }
 
-  // Silhuetas das peças clássicas, das peças multidimensionais e do pato.
+  // GIFs do conjunto Alfaerie original e peças desenhadas para o projeto.
   const PIECE_FILES: Partial<Record<string, string>> = {
-    king: "/pieces/king.svg",
-    queen: "/pieces/queen.svg",
-    rook: "/pieces/rook.svg",
-    bishop: "/pieces/bishop.svg",
-    knight: "/pieces/knight.svg",
-    pawn: "/pieces/pawn.svg",
-    amazon: "/pieces/amazon.svg",
-    unicorn: "/pieces/unicorn.svg",
+    "king": "/pieces/alfaerie/wking.gif",
+    "queen": "/pieces/alfaerie/wqueen.gif",
+    "rook": "/pieces/alfaerie/wrook.gif",
+    "bishop": "/pieces/alfaerie/wbishop.gif",
+    "knight": "/pieces/alfaerie/wknight.gif",
+    "pawn": "/pieces/alfaerie/wpawn.gif",
+    "amazon": "/pieces/alfaerie/wamazon.gif",
+    "unicorn": "/pieces/alfaerie/wunicorn.gif",
+    "alfil": "/pieces/alfaerie/welephant.gif",
+    "archbishop": "/pieces/alfaerie/wcardinal.gif",
+    "camel": "/pieces/alfaerie/wcamel.gif",
+    "camelrider": "/pieces/alfaerie/wcamelrider.gif",
+    "champion": "/pieces/alfaerie/wchampion.gif",
+    "chancellor": "/pieces/alfaerie/wchancellor.gif",
+    "dabbaba": "/pieces/alfaerie/wwarmachine.gif",
+    "ferz": "/pieces/alfaerie/wferz.gif",
+    "giraffe": "/pieces/alfaerie/wgiraffe.gif",
+    "gold-general": "/pieces/alfaerie/wgoldgeneral.gif",
+    "grasshopper": "/pieces/alfaerie/wgrasshopper.gif",
+    "griffon": "/pieces/alfaerie/wgryphon.gif",
+    "hopper-lion": "/pieces/alfaerie/wlion.gif",
+    "joker": "/pieces/alfaerie/wfool.gif",
+    "lance": "/pieces/alfaerie/wlance.gif",
+    "leo": "/pieces/alfaerie/wpaovao.gif",
+    "newton-kangaroo": "/pieces/alfaerie/wkangaroo.gif",
+    "nightrider": "/pieces/alfaerie/wnightrider.gif",
+    "pao": "/pieces/alfaerie/wcannon.gif",
+    "rhino": "/pieces/alfaerie/wrhino.gif",
+    "silver-general": "/pieces/alfaerie/wsilvergeneral.gif",
+    "squirrel": "/pieces/alfaerie/wsquirrel.gif",
+    "wazir": "/pieces/alfaerie/wwazir.gif",
+    "zebra": "/pieces/alfaerie/wzebra.gif",
     balloon: "/pieces/balloon.svg",
     duck: "/pieces/duck.svg",
   };
@@ -5205,14 +5229,15 @@
       1px 1px 0 rgba(255, 255, 255, 0.45),
       -1px -1px 0 rgba(0, 0, 0, 0.5);
   }
-  /* Peça como imagem: silhueta mascarada, tingida com
-     a cor do jogador (background = currentColor). */
+  /* A máscara mantém a transparência. A multiplicação tinge o interior
+     branco com a cor do jogador e preserva os contornos escuros. */
   .piece.img {
     display: block;
     width: 92%;
     height: 92%;
     text-shadow: none;
-    background-color: currentColor;
+    background: currentColor var(--piece-img) center / contain no-repeat;
+    background-blend-mode: multiply;
     -webkit-mask: var(--piece-img) center / contain no-repeat;
     mask: var(--piece-img) center / contain no-repeat;
   }

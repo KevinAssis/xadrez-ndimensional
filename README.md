@@ -32,7 +32,7 @@ A interface do jogo está em português do Brasil.
 | --- | --- |
 | <img src="docs/screenshots/classico-2d-mobile.png" width="260" alt="Partida clássica no celular, com o cavalo selecionado e os destinos disponíveis marcados"> | <img src="docs/screenshots/tabuleiro-4d-mobile.png" width="260" alt="Partida 4D no celular, em modo expandido com quatro fatias e atalhos na parte inferior"> |
 
-[Veja as dez silhuetas do jogo em dois tamanhos.](docs/screenshots/silhuetas.png)
+[Veja as peças clássicas, a amazona, o unicórnio, o balão e o pato em dois tamanhos.](docs/screenshots/silhuetas.png)
 
 ## Rodar localmente
 
@@ -95,4 +95,4 @@ O código, a documentação e os gráficos originais do projeto estão sob a [li
 
 ## Créditos
 
-Uma versão anterior do projeto usava o conjunto [Alfaerie SVG](https://web.archive.org/web/20241111005018/https://www.chessvariants.com/graphics.dir/alfaerieSVG/index.html), iniciado por H. G. Muller e desenvolvido por Greg Strong a partir do [Alfaerie de David Howe](https://web.archive.org/web/20240809054846/https://www.chessvariants.com/graphics.dir/alfaerie/index.html), baseado na fonte Chess Alpha de Eric Bentzen. As capturas e o jogo neste repositório usam silhuetas próprias.
+Os GIFs em `web/public/pieces/alfaerie/` são da coleção [Alfaerie Variant Chess Graphics](https://www.chessvariants.com/graphics.dir/alfaerie/), de David Howe, baseada na fonte Chess Alpha de Eric Bentzen. A página do autor permite baixar e usar os gráficos. Os GIFs vêm do `alfaerie.zip` original, e o jogo aplica a cor dos jogadores ao exibi-los. O balão e o pato são ilustrações próprias sob a licença MIT.

@@ -32,7 +32,7 @@ The game interface is in Brazilian Portuguese.
 | --- | --- |
 | <img src="docs/screenshots/classico-2d-mobile.png" width="260" alt="Classic game on a phone with a knight selected and its legal moves highlighted"> | <img src="docs/screenshots/tabuleiro-4d-mobile.png" width="260" alt="Expanded 4D game on a phone with four slices and game shortcuts at the bottom"> |
 
-[See all ten piece silhouettes at two sizes.](docs/screenshots/silhuetas.png)
+[See the classic pieces, amazon, unicorn, balloon, and duck at two sizes.](docs/screenshots/silhuetas.png)
 
 ## Run locally
 
@@ -95,4 +95,4 @@ The project's original code, documentation, and artwork are available under the 
 
 ## Credits
 
-An earlier version of this project used the [Alfaerie SVG](https://web.archive.org/web/20241111005018/https://www.chessvariants.com/graphics.dir/alfaerieSVG/index.html) set, started by H. G. Muller and developed by Greg Strong from [David Howe's Alfaerie set](https://web.archive.org/web/20240809054846/https://www.chessvariants.com/graphics.dir/alfaerie/index.html), based on Eric Bentzen's Chess Alpha font. The screenshots and game in this repository use original silhouettes.
+The GIFs in `web/public/pieces/alfaerie/` are from [Alfaerie Variant Chess Graphics](https://www.chessvariants.com/graphics.dir/alfaerie/) by David Howe, based on Eric Bentzen's Chess Alpha font. The author's page grants permission to download and use the graphics. The GIFs come from the original `alfaerie.zip`, and the game applies player colors when displaying them. The balloon and duck are original illustrations under the MIT License.
