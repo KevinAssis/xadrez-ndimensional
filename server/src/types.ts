@@ -15,6 +15,10 @@ import { type GameRules } from "../../core/src/rules";
 
 export type GameStatus = "pre" | "active" | "finished";
 
+export function isPlayerOutlineColor(value: unknown): value is string {
+  return typeof value === "string" && (value === "fill" || /^#[0-9a-f]{6}$/i.test(value));
+}
+
 // Tipos compartilhados com o motor de regras (core). Re-exportados para
 // manter a API existente de importação (`./types`).
 export type {
@@ -121,6 +125,8 @@ export interface GameRecord {
   finishedAt: string | null;
   /** Cores por jogo (índice = jogador). null = usar cor global/aleatória. */
   playerColors: (string | null)[];
+  /** null = preto, "fill" = cor da peça, #rrggbb = cor escolhida. */
+  playerOutlineColors: (string | null)[];
   /** Resultado final (null até o jogo terminar). */
   result: GameResult | null;
   /** Proposta de empate pendente (null = nenhuma). */
@@ -163,6 +169,7 @@ export interface SerializedGameRecord {
   startedAt: string | null;
   finishedAt: string | null;
   playerColors: (string | null)[];
+  playerOutlineColors?: (string | null)[];
   result: GameResult | null;
   drawProposal: DrawProposal | null;
   rules: GameRules;

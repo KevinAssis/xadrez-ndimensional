@@ -12,10 +12,11 @@
   export let slots: Slot[] = [];
   /** Rascunho local: índice = slot; valor null = padrão (aleatória por jogo). */
   export let draft: (string | null)[] = [];
+  export let outlines: (string | null)[] = [];
   export let loading: boolean = false;
   export let anyDirty: boolean = false;
-  export let onChange: (pid: number, value: string) => void = () => {};
-  export let onClear: (pid: number) => void = () => {};
+  export let onChange: (pid: number, value: string | null) => void = () => {};
+  export let onOutline: (pid: number, value: string | null) => void = () => {};
   export let onSave: () => void = () => {};
 </script>
 
@@ -23,33 +24,58 @@
   <div class="colors-head">
     <h3>Cores dos jogadores</h3>
     <p class="colors-hint">
-      Qualquer jogador pode trocar as cores deste jogo — vale em pre e em ativo.
-      “✕” volta para a cor aleatória por jogo.
+      Configure a cor da peça e da silhueta de cada jogador nesta partida.
     </p>
   </div>
-  <div class="colors-rows">
+  <fieldset class="colors-rows" disabled={loading} aria-label="Cores dos jogadores">
     {#each slots as s (s.id)}
-      <div class="color-row">
-        <span
-          class="slot-swatch"
-          style="background:{playerColor(gameId, s.id, draft)}"
-        ></span>
-        <span class="color-name">{s.name}</span>
-        <ColorPicker
-          value={playerColor(gameId, s.id, draft)}
-          ariaLabel={`Cor de ${s.name}`}
-          on:change={(e) => onChange(s.id, e.detail)}
-        />
-        <button
-          class="tiny secondary"
-          title="Usar cor padrão (aleatória por jogo)"
-          aria-label={`Restaurar cor padrão de ${s.name}`}
-          disabled={draft[s.id] === null || draft[s.id] === undefined}
-          on:click={() => onClear(s.id)}
-        >✕</button>
+      <div class="player-colors">
+        <div class="color-row">
+          <span
+            class="slot-swatch"
+            style="background:{playerColor(gameId, s.id, draft)}"
+          ></span>
+          <span class="color-name">{s.name}</span>
+          <ColorPicker
+            value={playerColor(gameId, s.id, draft)}
+            ariaLabel={`Cor de ${s.name}`}
+            on:change={(e) => onChange(s.id, e.detail)}
+          />
+          <button
+            class="tiny secondary"
+            title="Usar cor padrão (aleatória por jogo)"
+            aria-label={`Restaurar cor padrão de ${s.name}`}
+            disabled={draft[s.id] === null || draft[s.id] === undefined}
+            on:click={() => onChange(s.id, null)}
+          >✕</button>
+        </div>
+        <div class="color-row">
+          <label>
+            Silhueta
+            <select
+              aria-label={"Silhueta de " + s.name}
+              value={outlines[s.id] == null ? "black" : outlines[s.id] === "fill" ? "fill" : "custom"}
+              on:change={(e) => {
+                const mode = e.currentTarget.value;
+                onOutline(s.id, mode === "black" ? null : mode === "fill" ? "fill" : "#444444");
+              }}
+            >
+              <option value="black">Preta</option>
+              <option value="custom">Outra cor</option>
+              <option value="fill">Mesma cor da peça</option>
+            </select>
+          </label>
+          {#if outlines[s.id] != null && outlines[s.id] !== "fill"}
+            <ColorPicker
+              value={outlines[s.id] ?? "#444444"}
+              ariaLabel={"Cor da silhueta de " + s.name}
+              on:change={(e) => onOutline(s.id, e.detail)}
+            />
+          {/if}
+        </div>
       </div>
     {/each}
-  </div>
+  </fieldset>
   <div class="btns">
     <button on:click={onSave} disabled={loading || !anyDirty}>Salvar cores</button>
   </div>
@@ -74,7 +100,29 @@
   }
   .colors-rows {
     display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .player-colors {
+    display: grid;
+    gap: 6px;
+  }
+  .color-row label {
+    display: flex;
+    align-items: center;
     gap: 8px;
+    flex-wrap: wrap;
+  }
+  .color-row select {
+    font: inherit;
+    color: var(--ui-text);
+    background: var(--ui-card);
+    border: 1px solid var(--ui-muted);
+    border-radius: 6px;
+    padding: 4px;
   }
   .color-row {
     display: flex;

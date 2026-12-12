@@ -24,7 +24,7 @@ import {
   type TimeControl,
 } from "../../core/src/index";
 import { initStorage, loadState, saveState } from "./storage";
-import { BOT_LEVELS, isBotLevel, isStrategistBudget, isStrategistNodeLimit } from "../../core/src/bots";
+import { isBotLevel, isStrategistBudget, isStrategistNodeLimit } from "../../core/src/bots";
 import { BotDispatcher } from "./bot-dispatch";
 import { attachWs, notify } from "./ws";
 import {
@@ -40,6 +40,7 @@ import {
 import { parseRules } from "./rules";
 import {
   CHAT_MAX_MESSAGES,
+  isPlayerOutlineColor,
   type ChatMessage,
   type GamePlayer,
   type GameRecord,
@@ -292,6 +293,7 @@ function summary(g: GameRecord) {
       guest: p.guestName !== null,
     })),
     playerColors: g.playerColors,
+    playerOutlineColors: g.playerOutlineColors,
     result: g.result,
     drawProposal: g.drawProposal,
     rules: g.rules,
@@ -518,6 +520,14 @@ function parseKind(raw: unknown): PieceKind {
   throw new Error("peca invalida (ex.: queen)");
 }
 
+function parsePlayerColor(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string" || !/^#[0-9a-fA-F]{3,8}$/.test(value)) {
+    throw new Error("cor invalida (use #rrggbb)");
+  }
+  return value;
+}
+
 function parsePlayerColors(raw: unknown, numPlayers: number): (string | null)[] {
   if (raw === undefined || raw === null) {
     return Array.from({ length: numPlayers }, () => null);
@@ -525,15 +535,7 @@ function parsePlayerColors(raw: unknown, numPlayers: number): (string | null)[] 
   if (!Array.isArray(raw)) {
     throw new Error("playerColors deve ser um array (ou ausente)");
   }
-  const out: (string | null)[] = raw
-    .map((v) => {
-      if (v === null || v === undefined) return null;
-      if (typeof v !== "string" || !/^#[0-9a-fA-F]{3,8}$/.test(v)) {
-        throw new Error(`cor invalida (use #rrggbb)`);
-      }
-      return v;
-    })
-    .slice(0, numPlayers);
+  const out = raw.map(parsePlayerColor).slice(0, numPlayers);
   while (out.length < numPlayers) out.push(null);
   return out;
 }
@@ -928,6 +930,7 @@ app.post("/api/games", (req: Request, res: Response) => {
       creatorId: u.id,
       players,
       playerColors,
+      playerOutlineColors: Array<string | null>(numColors).fill(null),
       result: null,
       drawProposal: null,
       rules,
@@ -1042,7 +1045,7 @@ app.post("/api/games/:id/guest", (req: Request, res: Response) => {
     return res.status(400).json({ error: "Referência de Elo inválida." });
   }
   const name = (typeof body.name === "string" ? body.name.trim() : "") ||
-    (level ? `Bot ${BOT_LEVELS[level].label}` : "");
+    (level ? "Bot" : "");
   if (!name || name.length > 50) {
     return res
       .status(400)
@@ -1502,7 +1505,8 @@ app.post("/api/games/:id/shuffle", (req: Request, res: Response) => {
 });
 
 // Cores por jogo: qualquer jogador inscrito (ou o criador), pre ou ativo.
-// Body: { playerColors: (string|null)[] } — índice = jogador; null = cor padrão.
+// O editor envia apenas os campos alterados de cada slot em edits.
+// Clientes antigos ainda podem enviar o array playerColors inteiro.
 app.post("/api/games/:id/playerColors", (req: Request, res: Response) => {
   const g = games.get(req.params.id);
   if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
@@ -1517,11 +1521,43 @@ app.post("/api/games/:id/playerColors", (req: Request, res: Response) => {
     return res.status(403).json({ error: "cores travadas: jogo ja finalizado" });
   }
   try {
-    g.playerColors = parsePlayerColors(
-      req.body?.playerColors,
-      g.board.numPlayers
-    );
-    touch(g);
+    const edits: unknown = req.body?.edits;
+    if (edits === undefined) {
+      g.playerColors = parsePlayerColors(req.body?.playerColors, g.board.numPlayers);
+      touch(g);
+    } else {
+      if (!Array.isArray(edits)) throw new Error("edits deve ser um array");
+      const updated = {
+        ...g,
+        playerColors: [...g.playerColors],
+        playerOutlineColors: [...g.playerOutlineColors],
+      };
+      for (const edit of edits) {
+        if (!edit || !Number.isInteger(edit.slot) || edit.slot < 0 || edit.slot >= g.board.numPlayers) {
+          throw new Error("slot inválido");
+        }
+        const { slot, color, outline } = edit;
+        if (color !== undefined) {
+          updated.playerColors[slot] = parsePlayerColor(color);
+        }
+        if (outline !== undefined) {
+          if (outline !== null && !isPlayerOutlineColor(outline)) {
+            throw new Error("silhueta inválida (use #rrggbb, fill ou null)");
+          }
+          updated.playerOutlineColors[slot] = outline;
+        }
+      }
+      // Persiste antes de anunciar a mudança. A aparência não altera o tabuleiro.
+      saveState(
+        [...users.values()],
+        [...games.values()].map((game) => game === g ? updated : game),
+        [...templates.values()],
+        [...transfers.values()],
+      );
+      g.playerColors = updated.playerColors;
+      g.playerOutlineColors = updated.playerOutlineColors;
+      notify({ type: "game", id: g.id });
+    }
     res.json({ ...summary(g), board: g.board.snapshot() });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : "erro" });

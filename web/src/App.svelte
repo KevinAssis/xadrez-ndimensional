@@ -52,7 +52,7 @@
   } from "./ws.js";
   import BotTimeForm from "./BotTimeForm.svelte";
   import StrategistSettings from "./StrategistSettings.svelte";
-  import { BOT_LEVELS, DEFAULT_STRATEGIST_MS, isStrategistBudget, botMoveBody, botPaceMs, botTimeBudget, type BotDecision, type BotLevel, type BotTask, type StrategistNodeLimit } from "@core/bots";
+  import { DEFAULT_STRATEGIST_MS, isStrategistBudget, botMoveBody, botPaceMs, botTimeBudget, type BotDecision, type BotLevel, type BotTask, type StrategistNodeLimit } from "@core/bots";
   import { playPlaceSound, unlockPlaceSound } from "./sound.js";
   import { resolveMode, LEGACY_LAYOUT_KEY, type AutoLayout } from "./layout.js";
 
@@ -107,6 +107,7 @@
     finishedAt: string | null;
     lastUpdatedAt: string;
     playerColors: (string | null)[];
+    playerOutlineColors: (string | null)[];
     /** Estado de tempo (server-authoritative; o client deriva o display).
      * `serverNow` = relógio do servidor no momento da resposta (calibração
      * do display — corrige relógios de client/servidor desincronizados). */
@@ -1471,11 +1472,11 @@
   let guestBotSeconds: number | undefined = DEFAULT_STRATEGIST_MS / 1000;
   let guestBotNodes: StrategistNodeLimit | null = null;
 
-  // Cores por jogo (editor do criador em pre). Re-sincroniza apenas quando
-  // um jogo DIFERENTE é aberto (ou ao reabrir um jogo): o polling de 5s
-  // reatribui `game` a todo instante e NÃO deve fechar o card nem apagar
-  // edições de cor pendentes.
+  type AppearanceEdit = { color?: string | null; outline?: string | null };
+  // Só os campos editados ficam no rascunho. Atualizações ao vivo chegam normalmente aos demais.
+  let appearanceEdits: Partial<Record<number, AppearanceEdit>> = {};
   let colorEdits: (string | null)[] = [];
+  let outlineEdits: (string | null)[] = [];
   let syncedGameId: string | null = null;
   // Card do jogador expandido (criador): promo + cor, um de cada vez.
   let openPlayerCard: number | null = null;
@@ -1518,7 +1519,7 @@
     if (game) {
       if (game.id !== syncedGameId) {
         syncedGameId = game.id;
-        colorEdits = [...(game.playerColors ?? [])];
+        appearanceEdits = {};
         timeControlEdit = game.time.control;
         rulesEdit = game.rules;
         openPlayerCard = null;
@@ -1838,27 +1839,34 @@
     }
     return out;
   })();
-  $: anyColorDirty =
-    game !== null &&
-    game.turnOrder.some(
-      (pid) => (colorEdits[pid] ?? null) !== (game.playerColors[pid] ?? null)
-    );
+  $: colorChanges = game?.turnOrder.flatMap((slot) => {
+    const draft = appearanceEdits[slot];
+    if (!draft) return [];
+    const edit: AppearanceEdit = {};
+    if (draft.color !== undefined && draft.color !== (game?.playerColors[slot] ?? null)) edit.color = draft.color;
+    if (draft.outline !== undefined && draft.outline !== (game?.playerOutlineColors?.[slot] ?? null)) edit.outline = draft.outline;
+    return Object.keys(edit).length ? [{ slot, ...edit }] : [];
+  }) ?? [];
+  $: {
+    const slots = game?.numPlayers ?? 0;
+    colorEdits = Array.from({ length: slots }, (_, slot) => {
+      const edited = appearanceEdits[slot]?.color;
+      return edited === undefined ? game?.playerColors[slot] ?? null : edited;
+    });
+    outlineEdits = Array.from({ length: slots }, (_, slot) => {
+      const edited = appearanceEdits[slot]?.outline;
+      return edited === undefined ? game?.playerOutlineColors?.[slot] ?? null : edited;
+    });
+  }
   $: colorSlots =
     game !== null
       ? game.turnOrder.map((pid) => ({ id: pid, name: playerNameFor(game, pid) }))
       : [];
 
-  function onEditColor(pid: number, value: string): void {
-    const draft = [...colorEdits];
-    draft[pid] = value;
-    colorEdits = draft;
+  function editAppearance(slot: number, field: keyof AppearanceEdit, value: string | null): void {
+    appearanceEdits = { ...appearanceEdits, [slot]: { ...appearanceEdits[slot], [field]: value } };
   }
 
-  function onClearColor(pid: number): void {
-    const draft = [...colorEdits];
-    draft[pid] = null;
-    colorEdits = draft;
-  }
   function togglePlayerCard(pid: number): void {
     openPlayerCard = openPlayerCard === pid ? null : pid;
     if (openPlayerCard !== null) loadPromoForSlot(openPlayerCard);
@@ -1953,18 +1961,23 @@
     }
   }
 
-  // Salva as cores por jogo (qualquer jogador, pre ou ativo). Envia o array inteiro.
+  // Salva os campos editados por slot, em pre e em ativo.
   async function savePlayerColors(): Promise<void> {
-    if (!game) return;
+    if (!game || !colorChanges.length) return;
+    const gameId = game.id;
     loading = true;
     error = "";
     try {
-      const g = await post<GameDetail>(`/games/${game.id}/playerColors`, {
-        playerColors: colorEdits,
-      });
-      game = g;
-      colorEdits = [...(g.playerColors ?? [])];
-      message = "Cores dos jogadores salvas.";
+      const g = await post<GameDetail>(`/games/${gameId}/playerColors`, { edits: colorChanges });
+      if (game?.id === gameId) {
+        if (g.history.length >= game.history.length && g.lastUpdatedAt >= game.lastUpdatedAt) {
+          game = g;
+        } else {
+          void refreshGame();
+        }
+        appearanceEdits = {};
+        message = "Cores dos jogadores salvas.";
+      }
     } catch (e) {
       error = e instanceof Error ? e.message : "erro";
     } finally {
@@ -2021,7 +2034,7 @@
       error = "Escolha um tempo de 1 a 60 segundos.";
       return;
     }
-    const name = guestName.trim() || (level ? `Bot ${BOT_LEVELS[level].label}` : "");
+    const name = guestName.trim() || (level ? "Bot" : "");
     if (!name) {
       error = "Dê um nome ao convidado.";
       return;
@@ -2202,6 +2215,10 @@
 
   function pieceSymbol(kind: string): string {
     return kindOptions.find((option) => option.kind === kind)?.symbol ?? kind[0].toUpperCase();
+  }
+
+  function pieceOutline(value?: string | null): string {
+    return value === "fill" ? "currentColor" : value ?? "#000000";
   }
 
   function pieceFile(kind: string): string | undefined {
@@ -5229,17 +5246,23 @@
       1px 1px 0 rgba(255, 255, 255, 0.45),
       -1px -1px 0 rgba(0, 0, 0, 0.5);
   }
-  /* A máscara mantém a transparência. A multiplicação tinge o interior
-     branco com a cor do jogador e preserva os contornos escuros. */
+  /* O alfa recorta a peça inteira. A luminância recorta apenas o preenchimento. */
   .piece.img {
+    position: relative;
     display: block;
     width: 92%;
     height: 92%;
     text-shadow: none;
-    background: currentColor var(--piece-img) center / contain no-repeat;
-    background-blend-mode: multiply;
-    -webkit-mask: var(--piece-img) center / contain no-repeat;
+    background: var(--piece-outline, #000);
     mask: var(--piece-img) center / contain no-repeat;
+  }
+  .piece.img::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: currentColor;
+    mask: var(--piece-img) center / contain no-repeat;
+    mask-mode: luminance;
   }
   /* Parede (peça imóvel sem dono): casa totalmente preenchida na cor do
      tema (⚙ → Tabuleiro → "Parede (casa preenchida)"). */
@@ -6746,6 +6769,7 @@
                 aria-label={pieceLabel(piece.kind)}
                 style:color={cellPieceColor(game.id, piece, game.playerColors)}
                 style:--piece-img={'url(' + pieceFile(piece.kind) + ')'}
+                style:--piece-outline={pieceOutline(game.playerOutlineColors?.[piece.player])}
               ></span>
             {:else}
               <span class="variant-token" role="img" aria-label={pieceLabel(piece.kind)}
@@ -6998,7 +7022,7 @@
                           class="piece img"
                           role="img"
                           aria-hidden="true"
-                          style="color: {playerColor(game.id, pendingPromo.player, game.playerColors)}; --piece-img: url({pieceFile(k)})"
+                          style="color: {playerColor(game.id, pendingPromo.player, game.playerColors)}; --piece-img: url({pieceFile(k)}); --piece-outline: {pieceOutline(game.playerOutlineColors?.[pendingPromo.player])}"
                         ></span>
                       {:else}
                         {pieceLabel(k)}
@@ -7192,6 +7216,20 @@
             {/if}
           </div>
         {/if}
+      {/snippet}
+
+      {#snippet playerAppearance(gameId: string)}
+        <PlayerColors
+          {gameId}
+          slots={colorSlots}
+          draft={colorEdits}
+          outlines={outlineEdits}
+          {loading}
+          anyDirty={colorChanges.length > 0}
+          onChange={(slot, value) => editAppearance(slot, "color", value)}
+          onOutline={(slot, value) => editAppearance(slot, "outline", value)}
+          onSave={savePlayerColors}
+        />
       {/snippet}
 
       {#snippet gamePanelTabs()}
@@ -7398,7 +7436,7 @@
                       {:else if game.players.find((p) => p.id === pid && p.guest)}
                         {@const level = game.players[pid]?.botLevel}
                         <span class="slot-occupied">
-                          {level ? `🤖 ${BOT_LEVELS[level].label}` : "👤 convidado"}
+                          {level ? "🤖 Bot" : "👤 convidado"}
                         </span>
                         {#if game.players.find((p) => p.id === pid && p.userId === user?.id)}
                           <button class="tiny danger" title={level ? "Remover bot" : "Remover convidado"} disabled={loading} on:click={() => removeGuest(pid)}>
@@ -7491,7 +7529,7 @@
                                   class="piece img promo-opt-piece"
                                   role="img"
                                   aria-hidden="true"
-                                  style="color: {playerColor(game.id, pid, colorEdits)}; --piece-img: url({pieceFile(k.kind)})"
+                                  style="color: {playerColor(game.id, pid, colorEdits)}; --piece-img: url({pieceFile(k.kind)}); --piece-outline: {pieceOutline(outlineEdits[pid])}"
                                 ></span>
                               {/if}
                               {k.label}
@@ -7524,6 +7562,12 @@
               </div>
             {/if}
           </div>
+
+          {#if isParticipant(game, user)}
+            <div class="setup">
+              {@render playerAppearance(game.id)}
+            </div>
+          {/if}
 
           {#if isCreatorGame()}
             <div class="setup time-panel">
@@ -7846,7 +7890,7 @@
           {/if}
           {#if turnBot && !simMode}
             <div class="strip-banner turn-line" role="status">
-              🤖 Vez de {playerNameFor(game, game.currentPlayer)} · {BOT_LEVELS[turnBot].label}.
+              🤖 Vez de {playerNameFor(game, game.currentPlayer)}.
               {#if turnBot === "estrategista"}
                 Até {(game.players[game.currentPlayer]?.botThinkMs ?? DEFAULT_STRATEGIST_MS) / 1000} s.
               {/if}
@@ -7947,18 +7991,9 @@
                     </div>
                   </section>
                 {/if}
-                {#if isPlayerGame() && game.status !== "finished"}
+                {#if isParticipant(game, user) && game.status !== "finished"}
                   <section class="drawer-section">
-                    <PlayerColors
-                      gameId={game.id}
-                      slots={colorSlots}
-                      draft={colorEdits}
-                      loading={loading}
-                      anyDirty={anyColorDirty}
-                      onChange={onEditColor}
-                      onClear={onClearColor}
-                      onSave={savePlayerColors}
-                    />
+                    {@render playerAppearance(game.id)}
                   </section>
                 {/if}
               {/if}

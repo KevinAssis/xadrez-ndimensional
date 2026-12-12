@@ -14,6 +14,7 @@ import { normalizeRules } from "../../core/src/rules";
 import { computeInertPlayers } from "../../core/src/engine";
 import {
   CHAT_MAX_MESSAGES,
+  isPlayerOutlineColor,
   type ChatMessage,
   type GamePlayer,
   type GameRecord,
@@ -64,11 +65,16 @@ export async function loadState(): Promise<{
       const rec: GameRecord = {
         ...r,
         board: Board.fromSnapshot(r.board),
+        playerOutlineColors: Array.from({ length: n }, (_, slot) => {
+          const color = r.playerOutlineColors?.[slot];
+          return isPlayerOutlineColor(color) ? color : null;
+        }),
         // Salvas antigas podem não ter guestName/result/drawProposal/time/rules → normaliza.
         players: r.players.map((p) => ({
           id: p.id,
           userId: p.userId ?? null,
-          guestName: p.guestName ?? null,
+          guestName: p.botLevel === "estrategista" && p.guestName === "Bot Estrategista"
+            ? "Bot" : p.guestName ?? null,
           botLevel: p.userId && p.guestName && isBotLevel(p.botLevel) ? p.botLevel : undefined,
           botThinkMs: p.userId && p.guestName && p.botLevel === "estrategista" && isStrategistBudget(p.botThinkMs)
             ? p.botThinkMs : undefined,
@@ -147,6 +153,7 @@ function toSerialized(g: GameRecord): SerializedGameRecord {
     creatorId: g.creatorId,
     players: g.players,
     playerColors: g.playerColors,
+    playerOutlineColors: g.playerOutlineColors,
     result: g.result,
     drawProposal: g.drawProposal,
     rules: g.rules,
