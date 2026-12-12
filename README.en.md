@@ -16,6 +16,8 @@ The game interface is in Brazilian Portuguese.
 
 ## Screenshots
 
+### Desktop
+
 ![2D game with a classic board and a move history panel](docs/screenshots/classico-2d.png)
 
 *Classic 8×8 with move history.*
@@ -23,6 +25,14 @@ The game interface is in Brazilian Portuguese.
 ![4D game with three players and four 2D slices arranged by Y and W](docs/screenshots/tabuleiro-4d.png)
 
 *Expanded 4D board showing all four combinations of Y and W.*
+
+### Mobile
+
+| Classic 8×8 with the knight's legal moves | Expanded 4D board with all four slices |
+| --- | --- |
+| <img src="docs/screenshots/classico-2d-mobile.png" width="260" alt="Classic game on a phone with a knight selected and its legal moves highlighted"> | <img src="docs/screenshots/tabuleiro-4d-mobile.png" width="260" alt="Expanded 4D game on a phone with four slices and game shortcuts at the bottom"> |
+
+[See all ten piece silhouettes at two sizes.](docs/screenshots/silhuetas.png)
 
 ## Run locally
 
@@ -82,3 +92,7 @@ Under **Servidor** (Server), save your instance URL. On the official Android emu
 ## License
 
 The project's original code, documentation, and artwork are available under the [MIT License](LICENSE). You can fork, modify, redistribute, and use the code in other projects, including commercial projects, as long as you retain the copyright and license notices.
+
+## Credits
+
+An earlier version of this project used the [Alfaerie SVG](https://web.archive.org/web/20241111005018/https://www.chessvariants.com/graphics.dir/alfaerieSVG/index.html) set, started by H. G. Muller and developed by Greg Strong from [David Howe's Alfaerie set](https://web.archive.org/web/20240809054846/https://www.chessvariants.com/graphics.dir/alfaerie/index.html), based on Eric Bentzen's Chess Alpha font. The screenshots and game in this repository use original silhouettes.

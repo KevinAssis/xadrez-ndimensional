@@ -16,6 +16,8 @@ A interface do jogo está em português do Brasil.
 
 ## Capturas de tela
 
+### Computador
+
 ![Partida 2D com o tabuleiro clássico e o histórico de lances ao lado](docs/screenshots/classico-2d.png)
 
 *Clássico 8×8 com histórico de lances.*
@@ -23,6 +25,14 @@ A interface do jogo está em português do Brasil.
 ![Partida em 4D com três jogadores e quatro fatias 2D organizadas por Y e W](docs/screenshots/tabuleiro-4d.png)
 
 *Tabuleiro 4D expandido, com as quatro combinações de Y e W visíveis.*
+
+### Celular
+
+| Clássico 8×8 com os destinos do cavalo | Tabuleiro 4D com as quatro fatias abertas |
+| --- | --- |
+| <img src="docs/screenshots/classico-2d-mobile.png" width="260" alt="Partida clássica no celular, com o cavalo selecionado e os destinos disponíveis marcados"> | <img src="docs/screenshots/tabuleiro-4d-mobile.png" width="260" alt="Partida 4D no celular, em modo expandido com quatro fatias e atalhos na parte inferior"> |
+
+[Veja as dez silhuetas do jogo em dois tamanhos.](docs/screenshots/silhuetas.png)
 
 ## Rodar localmente
 
@@ -82,3 +92,7 @@ Em **Servidor**, salve a URL da sua instância. No emulador oficial do Android, 
 ## Licença
 
 O código, a documentação e os gráficos originais do projeto estão sob a [licença MIT](LICENSE). Você pode fazer forks, modificar, redistribuir e usar o código em outros projetos, inclusive comerciais, mantendo os avisos de copyright e de licença.
+
+## Créditos
+
+Uma versão anterior do projeto usava o conjunto [Alfaerie SVG](https://web.archive.org/web/20241111005018/https://www.chessvariants.com/graphics.dir/alfaerieSVG/index.html), iniciado por H. G. Muller e desenvolvido por Greg Strong a partir do [Alfaerie de David Howe](https://web.archive.org/web/20240809054846/https://www.chessvariants.com/graphics.dir/alfaerie/index.html), baseado na fonte Chess Alpha de Eric Bentzen. As capturas e o jogo neste repositório usam silhuetas próprias.
