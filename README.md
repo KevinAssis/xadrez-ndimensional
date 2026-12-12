@@ -95,4 +95,4 @@ O código, a documentação e os gráficos originais do projeto estão sob a [li
 
 ## Créditos
 
-Os GIFs em `web/public/pieces/alfaerie/` são da coleção [Alfaerie Variant Chess Graphics](https://www.chessvariants.com/graphics.dir/alfaerie/), de David Howe, baseada na fonte Chess Alpha de Eric Bentzen. A página do autor permite baixar e usar os gráficos. Os GIFs vêm do `alfaerie.zip` original, e o jogo aplica a cor dos jogadores ao exibi-los. O balão e o pato são ilustrações próprias sob a licença MIT.
+Os GIFs em `web/public/pieces/alfaerie/` são da coleção [Alfaerie Variant Chess Graphics](https://www.chessvariants.com/graphics.dir/alfaerie/), de David Howe, baseada na fonte Chess Alpha de Eric Bentzen. A página do autor permite baixar e usar os gráficos. O jogo usa curvas SVG traçadas a partir dos GIFs do `alfaerie.zip` original e aplica as cores dos jogadores ao exibir as peças. O balão e o pato são ilustrações próprias sob a licença MIT.

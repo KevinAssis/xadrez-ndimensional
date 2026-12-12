@@ -95,4 +95,4 @@ The project's original code, documentation, and artwork are available under the 
 
 ## Credits
 
-The GIFs in `web/public/pieces/alfaerie/` are from [Alfaerie Variant Chess Graphics](https://www.chessvariants.com/graphics.dir/alfaerie/) by David Howe, based on Eric Bentzen's Chess Alpha font. The author's page grants permission to download and use the graphics. The GIFs come from the original `alfaerie.zip`, and the game applies player colors when displaying them. The balloon and duck are original illustrations under the MIT License.
+The GIFs in `web/public/pieces/alfaerie/` are from [Alfaerie Variant Chess Graphics](https://www.chessvariants.com/graphics.dir/alfaerie/) by David Howe, based on Eric Bentzen's Chess Alpha font. The author's page grants permission to download and use the graphics. The game renders SVG paths traced from the original `alfaerie.zip` GIFs and applies player colors when displaying the pieces. The balloon and duck are original illustrations under the MIT License.
