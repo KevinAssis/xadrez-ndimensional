@@ -1,0 +1,2346 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import cors from "cors";
+import express, { type Request, type Response } from "express";
+import {
+  Board,
+  standard2D,
+  applyMoveTime,
+  hasFlagged,
+  MAX_TIME_MS,
+  MIN_BASE_MS,
+  newTimeState,
+  playersInCheck,
+  settleTime,
+  NO_PLAYER,
+  PROMOTION_KINDS,
+  PIECE_KINDS,
+  type HistoryRemoval,
+  type PieceKind,
+  type Position,
+  type PromotionPlane,
+  type TimeControl,
+} from "../../core/src/index";
+import { initStorage, loadState, saveState } from "./storage";
+import { BOT_LEVELS, isBotLevel, isStrategistBudget, isStrategistNodeLimit } from "../../core/src/bots";
+import { BotDispatcher } from "./bot-dispatch";
+import { attachWs, notify } from "./ws";
+import {
+  applyMoveOutcome,
+  checkEnd,
+  eliminatePlayer,
+  nextPlayer,
+  pushEndHistory,
+  recordResult,
+  resolveGame,
+  syncInert,
+} from "../../core/src/engine";
+import { parseRules } from "./rules";
+import {
+  CHAT_MAX_MESSAGES,
+  type ChatMessage,
+  type GamePlayer,
+  type GameRecord,
+  type GameStatus,
+  type Invitation,
+  type TemplatePiece,
+  type TemplateRecord,
+  type TransferOffer,
+  type UserRecord,
+} from "./types";
+
+const MAX_PLAYERS = 24;
+// ---------- Usuários ----------
+
+const users = new Map<string, UserRecord>();
+
+function hashPassword(password: string): {
+  passwordHash: string;
+  salt: string;
+} {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const passwordHash = crypto
+    .scryptSync(password, salt, 32)
+    .toString("hex");
+  return { passwordHash, salt };
+}
+
+function verifyPassword(
+  password: string,
+  record: { passwordHash: string; salt: string }
+): boolean {
+  const candidate = crypto.scryptSync(password, record.salt, 32).toString("hex");
+  return crypto.timingSafeEqual(
+    Buffer.from(candidate, "hex"),
+    Buffer.from(record.passwordHash, "hex")
+  );
+}
+
+/** Admin fixo: sempre existe (criado no boot se ausente) e tem permissão
+ * de criador sobre todos os jogos e templates globais. */
+const ADMIN_NAME = "admin";
+const ADMIN_PASSWORD = "admin";
+
+function isAdmin(u: UserRecord): boolean {
+  return u.name.toLowerCase() === ADMIN_NAME;
+}
+
+function findUserFromReq(req: Request): UserRecord | null {
+  const auth = req.headers["authorization"];
+  const token =
+    typeof auth === "string" && auth.startsWith("Bearer ")
+      ? auth.slice(7).trim()
+      : null;
+  if (!token) return null;
+  for (const u of users.values()) {
+    if (u.sessionToken === token) return u;
+  }
+  return null;
+}
+
+function publicUser(record: UserRecord) {
+  return {
+    id: record.id,
+    name: record.name,
+    createdAt: record.createdAt,
+    suggestPasswordChange: isAdmin(record) && record.passwordChanged === false,
+  };
+}
+
+// ---------- Jogos ----------
+
+const games = new Map<string, GameRecord>();
+const botDispatcher = new BotDispatcher(games, users);
+
+// Templates globais de tabuleiro (compartilhados entre todos os usuários).
+const templates = new Map<string, TemplateRecord>();
+let transfers = new Map<string, TransferOffer>();
+
+// Persistência: salva o estado inteiro em disco (atômico: tmp + rename) a cada mutação.
+function persist(): void {
+  saveState([...users.values()], [...games.values()], [...templates.values()], [...transfers.values()]);
+}
+
+function saveUserRecord(record: UserRecord): void {
+  const next = new Map(users);
+  next.set(record.id, record);
+  saveState([...next.values()], [...games.values()], [...templates.values()], [...transfers.values()]);
+  users.set(record.id, record);
+}
+
+/** Garante o usuário admin: se ainda não existe, cria "admin"/"admin"
+ * (`passwordChanged = false` até trocar a senha). Salvas antigas sem a flag:
+ * segue sugerindo a troca só se a senha padrão ainda for válida. */
+function ensureAdmin(): void {
+  const existing = [...users.values()].find(
+    (u) => u.name.toLowerCase() === ADMIN_NAME
+  );
+  if (!existing) {
+    const { passwordHash, salt } = hashPassword(ADMIN_PASSWORD);
+    const u: UserRecord = {
+      id: crypto.randomUUID(),
+      name: ADMIN_NAME,
+      passwordHash,
+      salt,
+      createdAt: new Date().toISOString(),
+      passwordChanged: false,
+    };
+    users.set(u.id, u);
+    persist();
+    console.log(`usuário "${ADMIN_NAME}" criado com a senha padrão`);
+  } else if (typeof existing.passwordChanged !== "boolean") {
+    // Salva antiga: flag ausente. Normaliza (sugere se a senha padrão vigora).
+    existing.passwordChanged = !verifyPassword(ADMIN_PASSWORD, existing);
+    persist();
+  }
+}
+
+/** Tem a permissão de criador do jogo: o criador em si ou o admin. */
+function isGameAdmin(u: UserRecord, g: GameRecord): boolean {
+  return u.id === g.creatorId || isAdmin(u);
+}
+
+function touch(g: GameRecord): void {
+  g.lastUpdatedAt = new Date().toISOString();
+  pruneInvitations(g);
+  persist();
+  // Atualiza a tela de todos os clientes abertos (WebSocket).
+  notify({ type: "game", id: g.id });
+}
+
+function playerName(id: string): string {
+  const u = users.get(id);
+  return u ? u.name : "desconhecido";
+}
+
+/** Nome EXIBIDO do slot: em slot de convidado é o nome do convidado (quem
+ * joga naquele slot); `userId` é só o dono que joga por ele no mesmo aparelho. */
+function playerNameOrEmpty(p: GamePlayer): string {
+  if (p.guestName) return p.guestName;
+  if (p.userId) return playerName(p.userId);
+  return "vazio";
+}
+
+/** Slot preenchido por conta OU por convidado (mesmo aparelho). */
+function slotOccupied(p: GamePlayer): boolean {
+  return p.userId !== null || p.guestName !== null;
+}
+
+function isRegisteredPlayer(user: UserRecord, g: GameRecord): boolean {
+  return g.players.some((p) => p.userId === user.id);
+}
+
+/** Convites obsoletos saem: jogo não está mais em `pre`, slot ocupado/inválido,
+ * usuário inexistente ou já inscrito no jogo. Todos os slots preenchidos →
+ * nenhuma convite faz sentido. */
+function pruneInvitations(g: GameRecord): void {
+  if (g.invitations.length === 0) return;
+  if (g.status !== "pre") {
+    g.invitations = [];
+    return;
+  }
+  g.invitations = g.invitations.filter((inv) => {
+    if (inv.slot < 0 || inv.slot >= g.players.length) return false;
+    const p = g.players[inv.slot];
+    if (!p || slotOccupied(p)) return false;
+    if (users.get(inv.userId) === undefined) return false;
+    if (g.players.some((x) => x.userId === inv.userId)) return false;
+    return true;
+  });
+  if (g.players.every((p) => slotOccupied(p))) g.invitations = [];
+}
+
+function parsePromotion(raw: unknown, d: number, sizes: readonly number[]): PromotionPlane | null {
+  if (raw === null || raw === undefined) return null;
+  if (
+    typeof raw !== "object" ||
+    raw === null ||
+    typeof (raw as Record<string, unknown>).axis !== "number" ||
+    typeof (raw as Record<string, unknown>).value !== "number"
+  ) {
+    throw new Error("promoção deve ser null ou {axis,value}");
+  }
+  const o = raw as { axis: number; value: number };
+  if (
+    !Number.isInteger(o.axis) ||
+    o.axis < 0 ||
+    o.axis >= d ||
+    !Number.isInteger(o.value) ||
+    o.value < 0 ||
+    o.value >= sizes[o.axis]
+  ) {
+    throw new Error(
+      `promoção inválida: eixo em [0,${d - 1}], valor em [0,${sizes[o.axis] - 1}]`
+    );
+  }
+  return { axis: o.axis, value: o.value };
+}
+
+/** Promoção sem dimensões do tabuleiro (template sem `d`/`sizes`). */
+function parsePromotionLoose(raw: unknown): PromotionPlane | null {
+  if (raw === null) return null;
+  if (
+    typeof raw !== "object" ||
+    raw === null ||
+    typeof (raw as Record<string, unknown>).axis !== "number" ||
+    typeof (raw as Record<string, unknown>).value !== "number"
+  ) {
+    throw new Error("promoção deve ser null ou {axis,value}");
+  }
+  const o = raw as { axis: number; value: number };
+  if (
+    !Number.isInteger(o.axis) ||
+    o.axis < 0 ||
+    o.axis > 3 ||
+    !Number.isInteger(o.value) ||
+    o.value < 0
+  ) {
+    throw new Error("promoção inválida: eixo em [0,3], valor inteiro >= 0");
+  }
+  return { axis: o.axis, value: o.value };
+}
+
+function summary(g: GameRecord) {
+  return {
+    id: g.id,
+    name: g.name,
+    d: g.board.d,
+    sizes: [...g.board.sizes],
+    status: g.status,
+    duckChess: g.board.duckChess,
+    currentPlayer: g.board.currentPlayer,
+    numPlayers: g.board.numPlayers,
+    promotions: g.board.promotions,
+    promotionOptions: g.board.promotionOptions,
+    turnOrder: g.board.turnOrder,
+    // `serverNow` = agora (relógio do servidor): o client calibra o display
+    // (displayMs) com `serverNow - Date.now()` e não trava se os relógios do
+    // client e do servidor divergirem (ex.: celular fora de sincronia).
+    time: { ...g.time, serverNow: Date.now() },
+    creator: { id: g.creatorId, name: playerName(g.creatorId) },
+    players: g.players.map((p) => ({
+      id: p.id,
+      userId: p.userId,
+      name: playerNameOrEmpty(p),
+      guestName: p.guestName,
+      botLevel: p.botLevel ?? null,
+      botThinkMs: p.botThinkMs ?? null,
+      botNodeLimit: p.botNodeLimit ?? null,
+      registered: slotOccupied(p),
+      guest: p.guestName !== null,
+    })),
+    playerColors: g.playerColors,
+    result: g.result,
+    drawProposal: g.drawProposal,
+    rules: g.rules,
+    scores: g.scores,
+    eliminated: g.eliminated,
+    scoreLog: g.scoreLog,
+    lastMover: g.lastMover,
+    history: g.history,
+    inCheck: playersInCheck(g.board),
+    createdAt: g.createdAt,
+    startedAt: g.startedAt,
+    finishedAt: g.finishedAt,
+    lastUpdatedAt: g.lastUpdatedAt,
+  };
+}
+
+// Próximo jogador ATIVO (não flagado nem eliminado) na turnOrder após `from`.
+function nextActiveAfter(g: GameRecord, from: number): number {
+  return nextPlayer(g, from);
+}
+
+// Vencedor por desistência: próximo ATIVO na turnOrder após quem desistiu
+// (em 2p, é o oponente). Sem slot (criador que não se inscreveu):
+// vence quem estava na vez.
+function resignWinner(g: GameRecord, by: number | null): number {
+  if (by === null) return g.board.currentPlayer;
+  return nextActiveAfter(g, by);
+}
+
+/**
+ * `p` esgotou o tempo (flag): remove do jogo. Se sobrar 1 ativo, ele vence
+ * (timeout); senão o turno avança para o próximo ativo e o jogo continua.
+ */
+function applyFlag(g: GameRecord, p: number, now: number): void {
+  const t = g.time;
+  settleTime(t, p, now, g.board.duckChess ? g.eliminated : undefined); // consolida até o zero (hourglass: transfere o resto)
+  t.flagged[p] = true;
+  t.updatedAt = now;
+  g.drawProposal = null;
+  const removedPieces: HistoryRemoval[] = [];
+  if (g.board.duckChess && g.board.numPlayers > 2) eliminatePlayer(g, p, null, removedPieces);
+  const active = g.board.turnOrder.filter((player) => !t.flagged[player] &&
+    (!g.board.duckChess || !g.eliminated.includes(player)));
+  if (active.length === 1 && g.rules.victory === "lastKing") {
+    const winner = active[0]!;
+    const at = new Date(now).toISOString();
+    recordResult(g, { type: "timeout", by: p, winner, at });
+  } else {
+    g.board.setCurrentPlayer(nextActiveAfter(g, p));
+    // score: o fim pode vir por estado (checkEnd); inertes/vez também
+    // podem mudar com a flag.
+    syncInert(g);
+    resolveGame(g, removedPieces);
+    checkEnd(g);
+  }
+  if (removedPieces.length) {
+    g.history.push({ type: "flag", by: p, removedPieces, at: new Date(now).toISOString() });
+  }
+  pushEndHistory(g);
+  touch(g);
+}
+
+// ---------- Relógio ----------
+
+/**
+ * Varre os jogos ativos a cada segundo e aplica o flag de quem esgotou o
+ * tempo (funciona mesmo sem cliente aberto). O "display" vivo fica a cargo
+ * do cliente (displayMs); o servidor só consolida em fronteiras.
+ */
+function startClockTick(): void {
+  setInterval(() => {
+    const now = Date.now();
+    for (const g of games.values()) {
+      if (g.status !== "active") continue;
+      const t = g.time;
+      if (t.control.kind === "none") continue;
+      const cur = g.board.currentPlayer;
+      if (t.flagged[cur]) continue;
+      if (hasFlagged(t, cur, now)) applyFlag(g, cur, now);
+    }
+  }, 1000);
+}
+
+// Parse de controles de tempo (wire = formato TimeControl do core).
+function parseMsField(raw: unknown, name: string, min: number, max: number): number {
+  if (typeof raw !== "number" || !Number.isInteger(raw) || raw < min || raw > max) {
+    throw new Error(`${name} deve ser inteiro em [${min}, ${max}] ms`);
+  }
+  return raw;
+}
+
+function parseTimeControl(raw: unknown): TimeControl {
+  if (raw === undefined || raw === null) return { kind: "none" };
+  if (typeof raw !== "object") {
+    throw new Error("timeControl deve ser um objeto");
+  }
+  const b = raw as Record<string, unknown>;
+  if (b.kind === "none") return { kind: "none" };
+  const kind = b.kind;
+  if (kind !== "hourglass" && kind !== "perMove" && kind !== "total") {
+    throw new Error(
+      'timeControl.kind deve ser "none", "hourglass", "perMove" ou "total"'
+    );
+  }
+  const baseMs = parseMsField(b.baseMs, "baseMs", MIN_BASE_MS, MAX_TIME_MS);
+  if (kind === "hourglass") return { kind, baseMs };
+  const delayMs = parseMsField(b.delayMs ?? 0, "delayMs", 0, MAX_TIME_MS);
+  const incrementMs = parseMsField(b.incrementMs ?? 0, "incrementMs", 0, MAX_TIME_MS);
+  if (kind === "perMove") return { kind: "perMove", baseMs, delayMs, incrementMs };
+  return { kind: "total", baseMs, delayMs, incrementMs };
+}
+
+// ---------- Helpers de parse ----------
+
+function parsePosition(raw: unknown): Position {
+  if (
+    typeof raw !== "string" ||
+    raw.trim() === "" ||
+    !/^-?\d+(,\s*-?\d+)*$/.test(raw.trim())
+  ) {
+    throw new Error("posicao invalida (ex.: 3,3 ou 1,2,0)");
+  }
+  const pos = raw.trim().split(",").map(Number) as number[];
+  if (pos.length < 2 || pos.length > 4) {
+    throw new Error("posicao deve ter entre 2 e 4 coordenadas");
+  }
+  return pos;
+}
+
+function parsePlayer(raw: unknown): number {
+  if (
+    typeof raw !== "number" ||
+    !Number.isInteger(raw) ||
+    raw < 0 ||
+    raw >= MAX_PLAYERS
+  ) {
+    throw new Error("player deve ser inteiro entre 0 e 23");
+  }
+  return raw;
+}
+
+/**
+ * `player` de uma peça, com a regra da parede: `wall` exige `player = -1`
+ * (ausente também vale — a parede não tem dono); os demais kinds seguem
+ * `parsePlayer` (0..23).
+ */
+function parsePiecePlayer(raw: unknown, kind: PieceKind): number {
+  if (kind === "wall") {
+    if (raw !== undefined && raw !== null && raw !== NO_PLAYER) {
+      throw new Error(`parede nao tem jogador (use player = ${NO_PLAYER})`);
+    }
+    return NO_PLAYER;
+  }
+  return parsePlayer(raw);
+}
+
+function parsePromotionArray(
+  raw: unknown,
+  numPlayers: number,
+  d: number,
+  sizes: readonly number[]
+): (PromotionPlane | null)[] {
+  if (raw === undefined) return Array(numPlayers).fill(null);
+  if (!Array.isArray(raw) || raw.length !== numPlayers) {
+    throw new Error(`promotions deve ter ${numPlayers} elementos`);
+  }
+  return raw.map((r) => parsePromotion(r, d, sizes));
+}
+
+/** Opções de promoção de UM slot: array não vazio de kinds promovíveis. */
+function parsePromotionOptions(raw: unknown): PieceKind[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw new Error("options deve ser um array não vazio de peças (ex.: [\"queen\"])");
+  }
+  const out: PieceKind[] = [];
+  for (const v of raw) {
+    if (
+      typeof v !== "string" ||
+      !(PROMOTION_KINDS as readonly string[]).includes(v)
+    ) {
+      throw new Error(
+        `peça inválida nas opções de promoção: ${String(v)} (válidas: ${PROMOTION_KINDS.join(", ")})`
+      );
+    }
+    if (!out.includes(v as PieceKind)) out.push(v as PieceKind);
+  }
+  return out;
+}
+
+/** Opções por jogador na criação (opcional; ausente = padrão do core). */
+function parsePromotionOptionsArray(
+  raw: unknown,
+  numPlayers: number
+): PieceKind[][] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!Array.isArray(raw) || raw.length !== numPlayers) {
+    throw new Error(`promotionOptions deve ter ${numPlayers} elementos`);
+  }
+  return raw.map((r) => parsePromotionOptions(r));
+}
+
+function parseTurnOrder(raw: unknown, numPlayers: number): number[] | null {
+  if (raw === undefined || raw === null) return null;
+  if (!Array.isArray(raw) || raw.length !== numPlayers) {
+    throw new Error(`turnOrder deve ter ${numPlayers} elementos`);
+  }
+  const seen = new Set<number>();
+  for (const v of raw) {
+    if (typeof v !== "number" || !Number.isInteger(v) || seen.has(v)) {
+      throw new Error("turnOrder deve ser uma permutação de 0..N-1");
+    }
+    seen.add(v);
+  }
+  return raw as number[];
+}
+
+function parseKind(raw: unknown): PieceKind {
+  if (
+    typeof raw === "string" &&
+    (PIECE_KINDS as readonly string[]).includes(raw)
+  ) {
+    return raw as PieceKind;
+  }
+  throw new Error("peca invalida (ex.: queen)");
+}
+
+function parsePlayerColors(raw: unknown, numPlayers: number): (string | null)[] {
+  if (raw === undefined || raw === null) {
+    return Array.from({ length: numPlayers }, () => null);
+  }
+  if (!Array.isArray(raw)) {
+    throw new Error("playerColors deve ser um array (ou ausente)");
+  }
+  const out: (string | null)[] = raw
+    .map((v) => {
+      if (v === null || v === undefined) return null;
+      if (typeof v !== "string" || !/^#[0-9a-fA-F]{3,8}$/.test(v)) {
+        throw new Error(`cor invalida (use #rrggbb)`);
+      }
+      return v;
+    })
+    .slice(0, numPlayers);
+  while (out.length < numPlayers) out.push(null);
+  return out;
+}
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+app.get("/api/health", (_req: Request, res: Response) => {
+  res.json({ ok: true, games: games.size, users: users.size, templates: templates.size });
+});
+
+// ---------- Autenticação ----------
+
+// Cria um usuário com senha. Nome único (compara sem distinguir maiúscula/minúscula).
+app.post("/api/users", (req: Request, res: Response) => {
+  const body = req.body ?? {};
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  const password = typeof body.password === "string" ? body.password : "";
+
+  if (!name || name.length > 50) {
+    return res.status(400).json({ error: "nome deve ter entre 1 e 50 caracteres" });
+  }
+  if (password.length < 6) {
+    return res.status(400).json({ error: "senha deve ter pelo menos 6 caracteres" });
+  }
+
+  const lower = name.toLowerCase();
+  if (lower === ADMIN_NAME) {
+    return res
+      .status(409)
+      .json({ error: `nome "${ADMIN_NAME}" é reservado` });
+  }
+  if ([...users.values()].some((u) => u.name.toLowerCase() === lower)) {
+    return res.status(409).json({ error: `nome "${name}" ja existe` });
+  }
+
+  const { passwordHash, salt } = hashPassword(password);
+  const u: UserRecord = {
+    id: crypto.randomUUID(),
+    sessionToken: crypto.randomBytes(32).toString("hex"),
+    name,
+    passwordHash,
+    salt,
+    createdAt: new Date().toISOString(),
+    passwordChanged: true,
+  };
+  saveUserRecord(u);
+  res.status(201).json({ ...publicUser(u), token: u.sessionToken });
+});
+
+// Login: retorna o usuário e o token de sessão se nome e senha forem válidos.
+app.post("/api/auth/login", (req: Request, res: Response) => {
+  const body = req.body ?? {};
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  const password = typeof body.password === "string" ? body.password : "";
+
+  if (!name) {
+    return res.status(400).json({ error: "nome e senha sao obrigatorios" });
+  }
+  const lower = name.toLowerCase();
+  const u = [...users.values()].find((x) => x.name.toLowerCase() === lower);
+  if (!u || !verifyPassword(password, u)) {
+    return res.status(401).json({ error: "nome ou senha invalido" });
+  }
+  if (!u.sessionToken) {
+    const updated = { ...u, sessionToken: crypto.randomBytes(32).toString("hex") };
+    saveUserRecord(updated);
+    return res.json({ ...publicUser(updated), token: updated.sessionToken });
+  }
+  res.json({ ...publicUser(u), token: u.sessionToken });
+});
+
+app.get("/api/users/me", (req: Request, res: Response) => {
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  res.json(publicUser(u));
+});
+
+// Altera nome e/ou senha do usuário logado. Body: { name? , password? }.
+// name: único (vs outros usuários), 1..50. password: >= 6 (se presente).
+app.patch("/api/users/me", (req: Request, res: Response) => {
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  const body = req.body ?? {};
+  const name =
+    typeof body.name === "string" ? body.name.trim() : "";
+  const password =
+    typeof body.password === "string" ? body.password.trim() : "";
+  const hasName = name.length > 0;
+  const hasPassword = password.length >= 6;
+  if (!hasName && !hasPassword) {
+    return res
+      .status(400)
+      .json({ error: "informe nome novo ou senha nova" });
+  }
+  if (hasName) {
+    if (name.length > 50) {
+      return res.status(400).json({ error: "nome até 50 caracteres" });
+    }
+    const lower = name.toLowerCase();
+    if (isAdmin(u) && lower !== ADMIN_NAME) {
+      return res.status(400).json({ error: "o nome da conta admin é reservado" });
+    }
+    if ([
+      ...users.values(),
+    ].some((x) => x.id !== u.id && x.name.toLowerCase() === lower)) {
+      return res
+        .status(409)
+        .json({ error: `nome "${name}" ja existe` });
+    }
+    u.name = name;
+  }
+  if (hasPassword) {
+    const { passwordHash, salt } = hashPassword(password);
+    u.passwordHash = passwordHash;
+    u.salt = salt;
+    u.passwordChanged = true;
+  }
+  persist();
+  // O nome/senha do usuário não mexe em nenhum jogo — só os nomes exibidos
+  // (listagem/abas) mudam. Avisa os clientes a recarregarem a lista.
+  notify({ type: "games" });
+  if (hasName) notify({ type: "accounts" });
+  res.json(publicUser(u));
+});
+
+app.patch("/api/users/:id/password", (req: Request, res: Response) => {
+  const admin = findUserFromReq(req);
+  if (!admin) return res.status(401).json({ error: "usuário não autenticado" });
+  if (!isAdmin(admin)) return res.status(403).json({ error: "apenas o admin pode redefinir senhas" });
+  const target = users.get(req.params.id);
+  if (!target) return res.status(404).json({ error: "conta não encontrada" });
+  if (target.id === admin.id) return res.status(400).json({ error: "use Editar conta para trocar sua senha" });
+  const password = req.body?.password;
+  if (typeof password !== "string" || password.length < 6) {
+    return res.status(400).json({ error: "senha deve ter pelo menos 6 caracteres" });
+  }
+  const updated = { ...target, ...hashPassword(password), sessionToken: undefined };
+  saveUserRecord(updated);
+  notify({ type: "accounts" });
+  res.sendStatus(204);
+});
+
+function publicTransfer(offer: TransferOffer) {
+  const from = users.get(offer.fromId)!;
+  return {
+    ...offer,
+    fromName: from.name,
+    toName: playerName(offer.toId),
+    deletesSource: !isAdmin(from),
+  };
+}
+
+function saveTransfers(next: Map<string, TransferOffer>): void {
+  saveState([...users.values()], [...games.values()], [...templates.values()], [...next.values()]);
+  transfers = next;
+  notify({ type: "accounts" });
+}
+
+app.get("/api/transfers", (req: Request, res: Response) => {
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuário não autenticado" });
+  res.json([...transfers.values()]
+    .filter((offer) => offer.fromId === u.id || offer.toId === u.id)
+    .map(publicTransfer));
+});
+
+app.post("/api/transfers", (req: Request, res: Response) => {
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuário não autenticado" });
+  const { toId, includeTemplates = false } = req.body ?? {};
+  if (typeof toId !== "string" || toId === u.id || typeof includeTemplates !== "boolean") {
+    return res.status(400).json({ error: "selecione outra conta para receber a transferência" });
+  }
+  if (!users.has(toId)) return res.status(404).json({ error: "conta não encontrada" });
+  if ([...transfers.values()].some((offer) => offer.fromId === u.id)) {
+    return res.status(409).json({ error: "já existe uma oferta enviada por esta conta" });
+  }
+  const offer = { id: crypto.randomUUID(), fromId: u.id, toId, includeTemplates };
+  const next = new Map(transfers);
+  next.set(offer.id, offer);
+  saveTransfers(next);
+  res.status(201).json(publicTransfer(offer));
+});
+
+app.delete("/api/transfers/:id", (req: Request, res: Response) => {
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuário não autenticado" });
+  const offer = transfers.get(req.params.id);
+  if (!offer || (offer.fromId !== u.id && offer.toId !== u.id)) {
+    return res.status(404).json({ error: "oferta não encontrada" });
+  }
+  const next = new Map(transfers);
+  next.delete(offer.id);
+  saveTransfers(next);
+  res.sendStatus(204);
+});
+
+app.post("/api/transfers/:id/accept", (req: Request, res: Response) => {
+  const target = findUserFromReq(req);
+  if (!target) return res.status(401).json({ error: "usuário não autenticado" });
+  const offer = transfers.get(req.params.id);
+  if (!offer || offer.toId !== target.id) {
+    return res.status(404).json({ error: "oferta não encontrada para esta conta" });
+  }
+  const source = users.get(offer.fromId)!;
+  const deleteSource = !isAdmin(source);
+  const updatedGames = new Map<string, GameRecord>();
+  const updatedTemplates = new Map<string, TemplateRecord>();
+  const updatedAt = new Date().toISOString();
+
+  for (const g of games.values()) {
+    const sourcePlays = isRegisteredPlayer(source, g);
+    const targetPlays = isRegisteredPlayer(target, g);
+    const targetHasOwnSlot = g.players.some((p) => p.userId === target.id && p.guestName === null);
+    const players = g.players.map((p) => p.userId === source.id ? {
+      ...p,
+      userId: target.id,
+      guestName: p.guestName ?? (targetHasOwnSlot ? source.name : null),
+    } : p);
+    const invitations = g.invitations.filter((inv) =>
+      !(deleteSource && inv.userId === source.id) && !(sourcePlays && inv.userId === target.id));
+    if (!sourcePlays && g.creatorId !== source.id && invitations.length === g.invitations.length) continue;
+
+    let drawProposal = g.drawProposal;
+    if (sourcePlays && targetPlays) drawProposal = null;
+    else if (drawProposal?.byUserId === source.id) drawProposal = { ...drawProposal, byUserId: target.id };
+    updatedGames.set(g.id, {
+      ...g,
+      creatorId: g.creatorId === source.id ? target.id : g.creatorId,
+      players,
+      invitations,
+      drawProposal,
+      lastUpdatedAt: updatedAt,
+    });
+  }
+
+  for (const t of templates.values()) {
+    if (t.creatorId !== source.id) continue;
+    if (offer.includeTemplates) updatedTemplates.set(t.id, { ...t, creatorId: target.id });
+    else if (deleteSource) updatedTemplates.set(t.id, { ...t, formerCreatorName: source.name });
+  }
+
+  const nextTransfers = new Map(transfers);
+  for (const pending of transfers.values()) {
+    if (pending.id === offer.id || (deleteSource && (pending.fromId === source.id || pending.toId === source.id))) {
+      nextTransfers.delete(pending.id);
+    }
+  }
+  saveState(
+    [...users.values()].filter((u) => !deleteSource || u.id !== source.id),
+    [...games.values()].map((g) => updatedGames.get(g.id) ?? g),
+    [...templates.values()].map((t) => updatedTemplates.get(t.id) ?? t),
+    [...nextTransfers.values()],
+  );
+  if (deleteSource) users.delete(source.id);
+  transfers = nextTransfers;
+  for (const g of updatedGames.values()) games.set(g.id, g);
+  for (const t of updatedTemplates.values()) templates.set(t.id, t);
+  if (updatedGames.size > 0) notify({ type: "games", refreshOpenGame: true });
+  if (updatedTemplates.size > 0) notify({ type: "templates" });
+  notify({ type: "accounts" });
+  res.sendStatus(204);
+});
+
+// ---------- Jogos ----------
+
+// Estado compacto das vagas manuais para notificações móveis.
+app.get("/api/companion/turns", (req: Request, res: Response) => {
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  const now = Date.now();
+  const watched = [];
+  for (const g of games.values()) {
+    const slots = g.players.filter((p) => p.userId === u.id && !p.botLevel).map((p) => p.id);
+    if (!slots.length || g.status === "finished") continue;
+    watched.push({
+      id: g.id, name: g.name, status: g.status, slots,
+      player: g.board.currentPlayer, ply: g.history.length, time: g.time, serverNow: now,
+    });
+  }
+  res.json(watched);
+});
+
+app.get("/api/games", (_req: Request, res: Response) => {
+  // Público: todos (incluindo não autenticados) veem a lista e abrem jogos.
+  res.json([...games.values()].map(summary));
+});
+
+app.post("/api/games", (req: Request, res: Response) => {
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+
+  const body = req.body ?? {};
+  try {
+    if (body.duckChess !== undefined && typeof body.duckChess !== "boolean") {
+      throw new Error("duckChess deve ser booleano");
+    }
+    let board: Board;
+    let players: GamePlayer[];
+    if (body.preset === "standard") {
+      board = standard2D(body.duckChess);
+      players = Array.from({ length: 2 }, (_, i) => ({ id: i, userId: null, guestName: null }));
+    } else {
+      const dimensions = body.dimensions;
+      if (
+        typeof dimensions !== "number" ||
+        !Number.isInteger(dimensions) ||
+        dimensions < 2 ||
+        dimensions > 4
+      ) {
+        throw new Error("dimensions deve ser inteiro entre 2 e 4");
+      }
+      const sizesRaw = body.sizes;
+      if (
+        !Array.isArray(sizesRaw) ||
+        sizesRaw.length !== dimensions ||
+        sizesRaw.some(
+          (s): s is unknown =>
+            typeof s !== "number" || !Number.isInteger(s) || s < 2
+        )
+      ) {
+        throw new Error(
+          `sizes deve ser array de ${dimensions} inteiros >= 2`
+        );
+      }
+      const sizes = sizesRaw as number[];
+
+      const numPlayers = body.numPlayers;
+      if (
+        typeof numPlayers !== "number" ||
+        !Number.isInteger(numPlayers) ||
+        numPlayers < 2 ||
+        numPlayers > MAX_PLAYERS
+      ) {
+        throw new Error("numPlayers deve ser inteiro entre 2 e 24");
+      }
+
+      const promotions = parsePromotionArray(body.promotions, numPlayers, dimensions, sizes);
+      const promotionOptions = parsePromotionOptionsArray(body.promotionOptions, numPlayers);
+      const turnOrder = parseTurnOrder(body.turnOrder, numPlayers) ??
+        Array.from({ length: numPlayers }, (_, i) => i);
+
+      board = new Board({
+        dimensions,
+        duckChess: body.duckChess,
+        sizes,
+        numPlayers,
+        promotions,
+        promotionOptions,
+        turnOrder,
+      });
+
+      players = Array.from({ length: numPlayers }, (_, i) => ({
+        id: i,
+        userId: null,
+        guestName: null,
+      }));
+
+      // Peças iniciais opcionais (criador pode pré-posicionar; `wall` =
+      // parede, player -1).
+      for (const piece of body.pieces ?? []) {
+        if (!piece || typeof piece !== "object") throw new Error("pecas: elemento invalido");
+        const pos = parsePosition((piece as Record<string, unknown>).position);
+        if (pos.length !== dimensions) {
+          throw new Error(`position deve ter ${dimensions} coordenadas`);
+        }
+        const kind = parseKind((piece as Record<string, unknown>).kind);
+        board.place(pos, {
+          kind,
+          player: parsePiecePlayer((piece as Record<string, unknown>).player, kind),
+        });
+      }
+    }
+
+    const numColors = body.preset === "standard" ? 2 : Number(body.numPlayers);
+    const playerColors = parsePlayerColors(body.playerColors, numColors);
+    const timeControl = parseTimeControl(body.timeControl);
+    const rules = parseRules(body.rules, board.numPlayers, board.d, board.duckChess);
+
+    const now = new Date().toISOString();
+    const game: GameRecord = {
+      id: crypto.randomUUID(),
+      name:
+        typeof body.gameName === "string" && body.gameName.trim()
+          ? body.gameName.trim()
+          : `Jogo ${board.d}D`,
+      status: "pre",
+      board,
+      time: newTimeState(timeControl, board.numPlayers, Date.now()),
+      creatorId: u.id,
+      players,
+      playerColors,
+      result: null,
+      drawProposal: null,
+      rules,
+      scores: Array(board.numPlayers).fill(0),
+      eliminated: [],
+      scoreLog: [],
+      lastMover: null,
+      history: [],
+      chat: [],
+      chatBans: [],
+      invitations: [],
+      createdAt: now,
+      startedAt: null,
+      finishedAt: null,
+      lastUpdatedAt: now,
+    };
+    games.set(game.id, game);
+    // Criação persiste e avisa os clientes (a lista mudou).
+    persist();
+    notify({ type: "games" });
+    res
+      .status(201)
+      .json({ ...summary(game), board: board.snapshot() });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "erro" });
+  }
+});
+
+app.get("/api/games/:id", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  res.json({ ...summary(g), board: g.board.snapshot() });
+});
+
+// Jogadas legais a partir de `from` (lê o tabuleiro público).
+app.get("/api/games/:id/moves", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  try {
+    const from = parsePosition(req.query.from ?? "");
+    res.json(
+      g.board.legalMoves(from).map((m) => ({ from: [...m.from], to: [...m.to] }))
+    );
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "erro" });
+  }
+});
+
+// Inscrição: usuário autenticado assume o slot (só antes do início).
+// O criador pode se inscrever em um slot (tornando-se jogador).
+app.post("/api/games/:id/register", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (g.status !== "pre") {
+    return res
+      .status(403)
+      .json({ error: "inscricao apenas antes do inicio do jogo" });
+  }
+  const slot = bodySlot(req);
+  if (slot === null) {
+    return res.status(400).json({ error: "slot deve ser inteiro" });
+  }
+  const p = g.players[slot];
+  if (!p) {
+    return res.status(400).json({ error: `slot fora do intervalo (0 a ${g.board.numPlayers - 1})` });
+  }
+  if (slotOccupied(p)) {
+    return res.status(409).json({
+      error: `slot ${slot} ja ocupado por ${playerNameOrEmpty(p)}`,
+    });
+  }
+  if (g.players.some((p) => p.userId === u.id && p.guestName === null)) {
+    return res.status(409).json({ error: "você ja tem um slot neste jogo" });
+  }
+  p.userId = u.id;
+  touch(g);
+  res.json({ ...summary(g), board: g.board.snapshot() });
+});
+
+// Convidado (co-jogador do MESMO aparelho): o dono (criador ou jogador
+// inscrito) nomeia um slot vazio em pre. O convidado não tem conta; o slot
+// fica com o userId de quem o inscreveu, que joga por ele na tela.
+// Body: { slot: number, name: string, botLevel?: BotLevel }
+app.post("/api/games/:id/guest", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (!isGameAdmin(u, g) && !isRegisteredPlayer(u, g)) {
+    return res
+      .status(403)
+      .json({ error: "apenas o criador ou jogadores inscritos podem convidar" });
+  }
+  if (g.status !== "pre") {
+    return res
+      .status(403)
+      .json({ error: "convidados apenas antes do inicio do jogo" });
+  }
+  const body = req.body ?? {};
+  const level: unknown = body.botLevel;
+  if (level !== undefined && !isBotLevel(level)) {
+    return res.status(400).json({ error: "Nível de bot inválido." });
+  }
+  const thinkMs: unknown = body.botThinkMs;
+  if (thinkMs !== undefined && (level !== "estrategista" || !isStrategistBudget(thinkMs))) {
+    return res.status(400).json({ error: "O Estrategista aceita um tempo de 1 a 60 segundos." });
+  }
+  const nodeLimit: unknown = body.botNodeLimit;
+  if (nodeLimit !== undefined && nodeLimit !== null && (level !== "estrategista" || !isStrategistNodeLimit(nodeLimit))) {
+    return res.status(400).json({ error: "Referência de Elo inválida." });
+  }
+  const name = (typeof body.name === "string" ? body.name.trim() : "") ||
+    (level ? `Bot ${BOT_LEVELS[level].label}` : "");
+  if (!name || name.length > 50) {
+    return res
+      .status(400)
+      .json({ error: "nome do convidado deve ter entre 1 e 50 caracteres" });
+  }
+  const slot = bodySlot(req);
+  if (slot === null) {
+    return res.status(400).json({ error: "slot deve ser inteiro" });
+  }
+  const p = g.players[slot];
+  if (!p) {
+    return res.status(400).json({ error: `slot fora do intervalo (0 a ${g.board.numPlayers - 1})` });
+  }
+  if (slotOccupied(p)) {
+    return res
+      .status(409)
+      .json({ error: `slot ${slot} ja ocupado por ${playerNameOrEmpty(p)}` });
+  }
+  p.userId = u.id;
+  p.guestName = name;
+  p.botLevel = level;
+  p.botThinkMs = thinkMs;
+  p.botNodeLimit = nodeLimit ?? undefined;
+  touch(g);
+  res.json({ ...summary(g), board: g.board.snapshot() });
+});
+
+app.post("/api/games/:id/bot-time", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "Jogo não encontrado." });
+  const user = findUserFromReq(req);
+  if (!user) return res.status(401).json({ error: "Usuário não autenticado." });
+  const slot = bodySlot(req);
+  const bot = slot === null ? undefined : g.players[slot];
+  if (!bot || bot.userId !== user.id || bot.botLevel !== "estrategista") {
+    return res.status(403).json({ error: "Só o responsável pelo Estrategista pode ajustar seu tempo." });
+  }
+  if (g.status === "finished") return res.status(409).json({ error: "Jogo finalizado." });
+  const thinkMs: unknown = req.body?.botThinkMs;
+  if (!isStrategistBudget(thinkMs)) {
+    return res.status(400).json({ error: "Escolha um tempo de 1 a 60 segundos." });
+  }
+  const requestedNodes: unknown = req.body?.botNodeLimit;
+  if (requestedNodes !== undefined && requestedNodes !== null && !isStrategistNodeLimit(requestedNodes)) {
+    return res.status(400).json({ error: "Referência de Elo inválida." });
+  }
+  const nodeLimit = requestedNodes === undefined ? bot.botNodeLimit : requestedNodes ?? undefined;
+  if (bot.botThinkMs !== thinkMs || bot.botNodeLimit !== nodeLimit) {
+    bot.botThinkMs = thinkMs;
+    bot.botNodeLimit = nodeLimit;
+    botDispatcher.invalidate(g.id, bot.id);
+    touch(g);
+  }
+  res.json({ ...summary(g), board: g.board.snapshot() });
+});
+
+// Desinscrição (só antes do início): libera o slot.
+app.post("/api/games/:id/unregister", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (g.status !== "pre") {
+    return res
+      .status(403)
+      .json({ error: "desinscricao apenas antes do inicio" });
+  }
+  // Liberação por número: só o dono do slot (próprio ou convidado próprio).
+  const slot = bodySlot(req);
+  if (slot !== null) {
+    const ps = g.players[slot];
+    if (!ps) {
+      return res.status(400).json({ error: `slot fora do intervalo (0 a ${g.board.numPlayers - 1})` });
+    }
+    if (ps.userId !== u.id) {
+      return res
+        .status(403)
+        .json({ error: "só o dono do slot pode liberá-lo" });
+    }
+    ps.userId = null;
+    ps.guestName = null;
+    delete ps.botLevel;
+    delete ps.botThinkMs;
+    delete ps.botNodeLimit;
+    touch(g);
+    return res.json({ ...summary(g), board: g.board.snapshot() });
+  }
+  const p = g.players.find((x) => x.userId === u.id && x.guestName === null);
+  if (!p) {
+    return res.status(404).json({ error: "você não tem slot neste jogo" });
+  }
+  p.userId = null;
+  touch(g);
+  res.json({ ...summary(g), board: g.board.snapshot() });
+});
+
+// ---------- Convites (só em `pre`) ----------
+// O criador convida um usuário cadastrado a ocupar um slot vazio. O convite
+// persiste até ser aceito ou o jogo ficar com todos os slots preenchidos
+// (prune em `touch` tira convites de slot ocupado/jogo cheio/jogo fora de pre).
+interface PublicInvite {
+  id: string;
+  userId: string;
+  userName: string;
+  slot: number;
+  invitedAt: string;
+}
+
+function publicInvites(g: GameRecord): PublicInvite[] {
+  return g.invitations.map((inv) => ({
+    id: inv.id,
+    userId: inv.userId,
+    userName: playerName(inv.userId),
+    slot: inv.slot,
+    invitedAt: inv.invitedAt,
+  }));
+}
+
+// Lista de usuários cadastrados (id + nome) — autenticado; alimentado o picker
+// de convidado do criador. Não expõe senhas/ids além do necessário.
+app.get("/api/users", (req: Request, res: Response) => {
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  const list = [...users.values()]
+    .map((x) => ({ id: x.id, name: x.name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  res.json(list);
+});
+
+// Convites do jogo (só o criador/admin o criador consegue ver; são privados).
+app.get("/api/games/:id/invites", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (!isGameAdmin(u, g)) {
+    return res
+      .status(403)
+      .json({ error: "so o criador ou o admin pode ver os convites" });
+  }
+  res.json({ invitations: publicInvites(g) });
+});
+
+// Convida um usuário cadastrado a ocupar um slot vazio (só em pre).
+// Body: { userId: string, slot: number }
+app.post("/api/games/:id/invites", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (!isGameAdmin(u, g)) {
+    return res
+      .status(403)
+      .json({ error: "so o criador ou o admin pode convidar" });
+  }
+  if (g.status !== "pre") {
+    return res.status(409).json({ error: "convites so sao permitidos em pre" });
+  }
+  const body = req.body ?? {};
+  const userId = typeof body.userId === "string" ? body.userId : "";
+  if (!userId) {
+    return res.status(400).json({ error: "informe o userId" });
+  }
+  const slot = body.slot;
+  if (!Number.isInteger(slot) || slot < 0 || slot >= g.players.length) {
+    return res.status(400).json({ error: "slot invalido" });
+  }
+  const target = users.get(userId);
+  if (!target) {
+    return res.status(404).json({ error: "usuario nao encontrado" });
+  }
+  if (userId === g.creatorId) {
+    return res.status(400).json({ error: "o criador nao pode ser convidado" });
+  }
+  if (g.players.some((p) => p.userId === userId)) {
+    return res
+      .status(409)
+      .json({ error: "usuario ja esta inscrito neste jogo" });
+  }
+  if (g.invitations.some((i) => i.userId === userId)) {
+    return res
+      .status(409)
+      .json({ error: "usuario ja foi convidado neste jogo" });
+  }
+  const p = g.players[slot as number];
+  if (slotOccupied(p)) {
+    return res
+      .status(409)
+      .json({ error: `slot ${slot} ja ocupado por ${playerNameOrEmpty(p)}` });
+  }
+  g.invitations = [
+    ...g.invitations,
+    {
+      id: crypto.randomUUID(),
+      userId,
+      slot: slot as number,
+      invitedAt: new Date().toISOString(),
+    },
+  ];
+  touch(g);
+  res.status(201).json({ invitations: publicInvites(g) });
+});
+
+// Revoga o convite de um usuário (só o criador/admin).
+app.delete("/api/games/:id/invites/:userId", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (!isGameAdmin(u, g)) {
+    return res
+      .status(403)
+      .json({ error: "so o criador ou o admin pode gerenciar convites" });
+  }
+  const target = req.params.userId;
+  const before = g.invitations.length;
+  g.invitations = g.invitations.filter((i) => i.userId !== target);
+  if (g.invitations.length === before) {
+    return res.status(404).json({ error: "convite nao encontrado" });
+  }
+  touch(g);
+  res.json({ invitations: publicInvites(g) });
+});
+
+// Convites do usuário logado (lista plana, mais recentes primeiro). A home
+// principal usa isso p/ destacar os convites pendentes.
+app.get("/api/invitations", (req: Request, res: Response) => {
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  const list: Array<{
+    id: string;
+    gameId: string;
+    gameName: string;
+    status: GameStatus;
+    d: number;
+    sizes: number[];
+    numPlayers: number;
+    slot: number;
+    creatorId: string;
+    creatorName: string;
+    invitedAt: string;
+  }> = [];
+  for (const g of games.values()) {
+    if (g.status !== "pre") continue;
+    for (const inv of g.invitations) {
+      if (inv.userId !== u.id) continue;
+      // Convite pendurado num jogo que por algum motivo ja saiu de pre.
+      list.push({
+        id: inv.id,
+        gameId: g.id,
+        gameName: g.name,
+        status: g.status,
+        d: g.board.d,
+        sizes: [...g.board.sizes],
+        numPlayers: g.board.numPlayers,
+        slot: inv.slot,
+        creatorId: g.creatorId,
+        creatorName: playerName(g.creatorId),
+        invitedAt: inv.invitedAt,
+      });
+    }
+  }
+  list.sort((a, b) => b.invitedAt.localeCompare(a.invitedAt));
+  res.json(list);
+});
+
+// Aceitar um convite: ocupa o slot indicado e inscreve o usuário no jogo.
+// Body vazio; retorna o jogo (summary + board, como /register).
+app.post("/api/invitations/:id/accept", (req: Request, res: Response) => {
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  let g: GameRecord | null = null;
+  let inv: Invitation | null = null;
+  for (const gg of games.values()) {
+    const found = gg.invitations.find((i) => i.id === req.params.id);
+    if (found) {
+      g = gg;
+      inv = found;
+      break;
+    }
+  }
+  if (!g || !inv) {
+    return res.status(404).json({ error: "convite nao encontrado" });
+  }
+  if (inv.userId !== u.id) {
+    return res.status(403).json({ error: "nao e seu convite" });
+  }
+  if (g.status !== "pre") {
+    return res
+      .status(409)
+      .json({ error: "o jogo ja nao esta em pre — convite expirado" });
+  }
+  const p = g.players[inv.slot];
+  if (!p || slotOccupied(p)) {
+    // Slot ocupado enquanto o convite pendurava: o convite morreu.
+    g.invitations = g.invitations.filter((i) => i.id !== inv!.id);
+    touch(g);
+    return res
+      .status(409)
+      .json({ error: "slot ocupado — convite expirado" });
+  }
+  p.userId = u.id;
+  g.invitations = g.invitations.filter((i) => i.id !== inv.id);
+  touch(g);
+  res.json({ ...summary(g), board: g.board.snapshot() });
+});
+
+// Plano de promoção de um slot: apenas o criador, antes do início.
+// Body: { slot: number, promotion: {axis,value} | null }
+app.post("/api/games/:id/promotion", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (!isGameAdmin(u, g)) {
+    return res.status(403).json({ error: "apenas o criador define promocoes" });
+  }
+  if (g.status !== "pre") {
+    return res
+      .status(403)
+      .json({ error: "promocoes travadas: jogo ja iniciado" });
+  }
+  const body = req.body ?? {};
+  const slot = bodySlot(req);
+  if (slot === null) {
+    return res.status(400).json({ error: "slot deve ser inteiro" });
+  }
+  try {
+    if (slot >= g.board.numPlayers) {
+      throw new Error(`slot fora do intervalo (0 a ${g.board.numPlayers - 1})`);
+    }
+    const p = parsePromotion(body.promotion, g.board.d, g.board.sizes);
+    const promotions = [...g.board.promotions];
+    promotions[slot] = p;
+    g.board.setPromotions(promotions);
+    touch(g);
+    res.json({ ...summary(g), board: g.board.snapshot() });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "erro" });
+  }
+});
+
+// Peças de promoção de um slot (quais peças o peão pode se tornar):
+// apenas o criador, antes do início. Body: { slot: number, options: PieceKind[] }
+// (subconjeto não vazio de PROMOTION_KINDS — rei/peão/parede nunca).
+app.post("/api/games/:id/promotionOptions", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (!isGameAdmin(u, g)) {
+    return res
+      .status(403)
+      .json({ error: "apenas o criador define opcoes de promocao" });
+  }
+  if (g.status !== "pre") {
+    return res
+      .status(403)
+      .json({ error: "opcoes de promocao travadas: jogo ja iniciado" });
+  }
+  const body = req.body ?? {};
+  const slot = bodySlot(req);
+  if (slot === null) {
+    return res.status(400).json({ error: "slot deve ser inteiro" });
+  }
+  try {
+    if (slot >= g.board.numPlayers) {
+      throw new Error(`slot fora do intervalo (0 a ${g.board.numPlayers - 1})`);
+    }
+    const options = parsePromotionOptions(body.options);
+    const all = [...g.board.promotionOptions];
+    all[slot] = options;
+    g.board.setPromotionOptions(all);
+    touch(g);
+    res.json({ ...summary(g), board: g.board.snapshot() });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "erro" });
+  }
+});
+
+// (mantido por compatibilidade) — body: { promotions: (null|{axis,value})[] }
+app.post("/api/games/:id/promotions", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (!isGameAdmin(u, g)) {
+    return res.status(403).json({ error: "apenas o criador define promocoes" });
+  }
+  if (g.status !== "pre") {
+    return res
+      .status(403)
+      .json({ error: "promocoes travadas: jogo ja iniciado" });
+  }
+  try {
+    const promotions = parsePromotionArray(
+      req.body?.promotions,
+      g.board.numPlayers,
+      g.board.d,
+      g.board.sizes
+    );
+    g.board.setPromotions(promotions);
+    touch(g);
+    res.json({ ...summary(g), board: g.board.snapshot() });
+  } catch (err) {
+    res
+      .status(400)
+      .json({ error: err instanceof Error ? err.message : "erro" });
+  }
+});
+
+// Ordem de turnos: apenas o criador, antes do início.
+app.post("/api/games/:id/reorder", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (!isGameAdmin(u, g)) {
+    return res.status(403).json({ error: "apenas o criador pode reordenar" });
+  }
+  if (g.status !== "pre") {
+    return res
+      .status(403)
+      .json({ error: "ordem de turnos travada: jogo ja iniciado" });
+  }
+  try {
+    const order = parseTurnOrder(req.body?.turnOrder, g.board.numPlayers);
+    if (!order) throw new Error("turnOrder inválido");
+    g.board.setTurnOrder(order);
+    touch(g);
+    res.json({ ...summary(g), board: g.board.snapshot() });
+  } catch (err) {
+    res
+      .status(400)
+      .json({ error: err instanceof Error ? err.message : "erro" });
+  }
+});
+
+// Aleatoriza a ordem de turnos: apenas o criador, antes do início.
+app.post("/api/games/:id/shuffle", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (!isGameAdmin(u, g)) {
+    return res.status(403).json({ error: "apenas o criador pode aleatorizar" });
+  }
+  if (g.status !== "pre") {
+    return res
+      .status(403)
+      .json({ error: "ordem de turnos travada: jogo ja iniciado" });
+  }
+  const order = shuffleArray(g.board.turnOrder);
+  g.board.setTurnOrder(order);
+  touch(g);
+  res.json({ ...summary(g), board: g.board.snapshot() });
+});
+
+// Cores por jogo: qualquer jogador inscrito (ou o criador), pre ou ativo.
+// Body: { playerColors: (string|null)[] } — índice = jogador; null = cor padrão.
+app.post("/api/games/:id/playerColors", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (!isGameAdmin(u, g) && !isRegisteredPlayer(u, g)) {
+    return res
+      .status(403)
+      .json({ error: "apenas jogadores do jogo definem as cores" });
+  }
+  if (g.status === "finished") {
+    return res.status(403).json({ error: "cores travadas: jogo ja finalizado" });
+  }
+  try {
+    g.playerColors = parsePlayerColors(
+      req.body?.playerColors,
+      g.board.numPlayers
+    );
+    touch(g);
+    res.json({ ...summary(g), board: g.board.snapshot() });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "erro" });
+  }
+});
+
+function shuffleArray(arr: number[]): number[] {
+  const out = [...arr];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+// Controles de tempo: apenas o criador, antes do início (recria o estado do
+// relógio do zero). Body = TimeControl: {kind, baseMs?, delayMs?, incrementMs?}.
+app.post("/api/games/:id/timeControl", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (!isGameAdmin(u, g)) {
+    return res
+      .status(403)
+      .json({ error: "apenas o criador define os controles de tempo" });
+  }
+  if (g.status !== "pre") {
+    return res.status(403).json({ error: "tempo travado: jogo ja iniciado" });
+  }
+  try {
+    g.time = newTimeState(
+      parseTimeControl(req.body?.timeControl),
+      g.board.numPlayers,
+      Date.now()
+    );
+    touch(g);
+    res.json({ ...summary(g), board: g.board.snapshot() });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "erro" });
+  }
+});
+
+// Regras de vitória/xeque: apenas o criador, antes do início. Body =
+// GameRules (parcial; ausente = padrão). Reseta pontuação/eliminações
+// (em pre ainda não houve jogo).
+app.post("/api/games/:id/rules", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (!isGameAdmin(u, g)) {
+    return res
+      .status(403)
+      .json({ error: "apenas o criador define as regras de vitória" });
+  }
+  if (g.status !== "pre") {
+    return res.status(403).json({ error: "regras travadas: jogo ja iniciado" });
+  }
+  try {
+    g.rules = parseRules(req.body?.rules, g.board.numPlayers, g.board.d, g.board.duckChess);
+    g.scores = Array(g.board.numPlayers).fill(0);
+    g.eliminated = [];
+    g.scoreLog = [];
+    g.lastMover = null;
+    syncInert(g);
+    touch(g);
+    res.json({ ...summary(g), board: g.board.snapshot() });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "erro" });
+  }
+});
+
+// Início: apenas o criador. Exige todos os slots preenchidos, todas as
+// promoções definidas e nenhum peão sobre o próprio plano.
+app.post("/api/games/:id/start", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (!isGameAdmin(u, g)) {
+    return res.status(403).json({ error: "apenas o criador pode iniciar o jogo" });
+  }
+  if (g.status !== "pre") return res.status(409).json({ error: "jogo ja iniciado" });
+
+  const emptySlots = g.players.filter((p) => !slotOccupied(p)).map((p) => p.id);
+  if (emptySlots.length > 0) {
+    return res.status(400).json({
+      error: `posições vazias: slot(s) ${emptySlots.join(" e ")}`,
+    });
+  }
+  if (!g.board.allPromotionsDefined()) {
+    return res.status(400).json({
+      error: "todos os jogadores precisam de um plano de promoção definido",
+    });
+  }
+  if (g.board.hasPawnOnOwnPlane()) {
+    return res
+      .status(400)
+      .json({ error: "um peão está sobre o próprio plano de promoção" });
+  }
+  if (g.rules.victory === "lastKing") {
+    const semRei = Array.from({ length: g.board.numPlayers }, (_, i) => i).filter(
+      (p) => !g.board.hasKing(p)
+    );
+    if (semRei.length > 0) {
+      return res.status(400).json({
+        error: `regras "lastKing": todos os jogadores precisam de um rei (faltando: ${semRei.join(", ")})`,
+      });
+    }
+  } else {
+    let kings = 0;
+    for (let p = 0; p < g.board.numPlayers; p++) {
+      if (g.board.hasKing(p)) kings++;
+    }
+    if (kings === 0) {
+      return res.status(400).json({
+        error: 'regras "score": precisa de pelo menos 1 rei no tabuleiro',
+      });
+    }
+  }
+
+  if (g.board.duckChess && g.board.numPlayers > 2) {
+    const multipleKings = g.board.turnOrder.some((player) =>
+      [...g.board.iterPieces(player)].filter(([, piece]) => piece.kind === "king").length > 1);
+    if (multipleKings) {
+      return res.status(400).json({ error: "No modo Pato, cada jogador precisa de exatamente um rei." });
+    }
+  }
+  g.board.setCurrentPlayer(g.board.turnOrder[0]);
+  g.time.updatedAt = Date.now(); // o relógio nasce no início
+  g.status = "active";
+  g.startedAt = new Date().toISOString();
+  syncInert(g);
+  // O primeiro jogador pode já estar sem lances (ex.: sem peças): resolve.
+  resolveGame(g);
+  checkEnd(g);
+  pushEndHistory(g);
+  touch(g);
+  res.json({ ...summary(g), board: g.board.snapshot() });
+});
+
+// Desistir (unilateral): jogadores inscritos (ou o criador) em jogo em
+// andamento. Registra o vencedor (próximo da vez) e encerra.
+app.post("/api/games/:id/finish", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (!isRegisteredPlayer(u, g) && !isGameAdmin(u, g)) {
+    return res
+      .status(403)
+      .json({ error: "apenas jogadores inscritos podem finalizar" });
+  }
+  if (g.status !== "active") {
+    return res.status(409).json({ error: "jogo nao em andamento" });
+  }
+  const slot = g.players.find((p) => p.userId === u.id &&
+    (!g.board.duckChess || canVoteForDraw(g, p.id)));
+  if (g.board.duckChess && !slot && !isGameAdmin(u, g)) {
+    return res.status(403).json({ error: "você está fora do jogo" });
+  }
+  const by = slot?.id ?? null;
+  recordResult(g, {
+    type: "resign",
+    by,
+    winner: resignWinner(g, by), // pula jogadores flagados
+    at: new Date().toISOString(),
+  });
+  pushEndHistory(g);
+  touch(g);
+  res.json({ ...summary(g), board: g.board.snapshot() });
+});
+
+function canVoteForDraw(g: GameRecord, player: number): boolean {
+  return !g.time.flagged[player] && (!g.board.duckChess || !g.eliminated.includes(player));
+}
+
+// Empate: propor (só quem tem slot). Uma proposta por vez; quem joga um lance
+// invalida a proposta pendente.
+app.post("/api/games/:id/draw", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (g.status !== "active") {
+    return res.status(409).json({ error: "jogo nao em andamento" });
+  }
+  const slot = g.players.find((p) => p.userId === u.id && canVoteForDraw(g, p.id));
+  if (!slot) {
+    return res
+      .status(403)
+      .json({ error: "apenas jogadores inscritos podem propor empate" });
+  }
+  if (g.drawProposal) {
+    return res
+      .status(409)
+      .json({ error: "já existe uma proposta de empate pendente" });
+  }
+  g.drawProposal = { by: slot.id, byUserId: u.id, accepts: [], at: new Date().toISOString() };
+  touch(g);
+  res.json({ ...summary(g), board: g.board.snapshot() });
+});
+
+// Empate: aceitar. O aceite cobre TODOS os slots do usuário (inclui
+// convidados). Termina quando todos os slots de usuários diferentes do
+// proponente aceitarem.
+app.post("/api/games/:id/draw/accept", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (g.status !== "active" || !g.drawProposal) {
+    return res
+      .status(409)
+      .json({ error: "nenhuma proposta de empate pendente" });
+  }
+  const slots = g.players.filter((p) => p.userId === u.id);
+  if (slots.length === 0) {
+    return res
+      .status(403)
+      .json({ error: "apenas jogadores inscritos podem aceitar" });
+  }
+  if (!slots.some((p) => canVoteForDraw(g, p.id))) {
+    return res
+      .status(403)
+      .json({ error: "você está fora do jogo" });
+  }
+  const prop = g.drawProposal;
+  if (prop.byUserId === u.id) {
+    return res
+      .status(400)
+      .json({ error: "o proponente não pode aceitar a própria proposta" });
+  }
+  // Aceite cobre os slots ATIVOS do usuário (convidados incluídos; flagados não contam).
+  const activeSlots = slots.filter((p) => canVoteForDraw(g, p.id));
+  const accepts = [...new Set([...prop.accepts, ...activeSlots.map((p) => p.id)])];
+  const pending = g.players
+    .filter((p) => p.userId !== prop.byUserId && canVoteForDraw(g, p.id))
+    .map((p) => p.id);
+  if (pending.every((id) => accepts.includes(id))) {
+    recordResult(g, { type: "draw", at: new Date().toISOString() });
+  } else {
+    g.drawProposal = { ...prop, accepts };
+  }
+  pushEndHistory(g);
+  touch(g);
+  res.json({ ...summary(g), board: g.board.snapshot() });
+});
+
+// Empate: rejeitar (ou cancelar, se for o proponente). Qualquer jogador
+// inscrito pode rejeitar — uma rejeição mata a proposta.
+app.post("/api/games/:id/draw/reject", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (g.status !== "active" || !g.drawProposal) {
+    return res
+      .status(409)
+      .json({ error: "nenhuma proposta de empate pendente" });
+  }
+  if (!g.players.some((p) => p.userId === u.id && canVoteForDraw(g, p.id))) {
+    return res
+      .status(403)
+      .json({ error: "apenas jogadores inscritos podem rejeitar" });
+  }
+  g.drawProposal = null;
+  touch(g);
+  res.json({ ...summary(g), board: g.board.snapshot() });
+});
+
+// Movimento: o dono do slot atual joga — slot próprio ou convidado que ele
+// inscreveu (mesmo aparelho); cada jogador joga os próprios convidados.
+app.post("/api/games/:id/move", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (!isRegisteredPlayer(u, g) && !isGameAdmin(u, g)) {
+    return res
+      .status(403)
+      .json({ error: "apenas jogadores inscritos podem jogar" });
+  }
+  if (g.status !== "active") {
+    return res.status(403).json({
+      error:
+        g.status === "finished"
+          ? "jogo finalizado"
+          : "jogo ainda nao iniciou",
+    });
+  }
+  const slot = g.players[g.board.currentPlayer];
+  if (slot?.userId !== u.id) {
+    return res.status(403).json({ error: "não é o seu turno" });
+  }
+  try {
+    const body = req.body ?? {};
+    if (slot.botLevel && !botDispatcher.permits(g, u.id, body.botJobId)) {
+      return res.status(409).json({ error: "O turno do bot precisa de uma atribuição válida." });
+    }
+    if (!slot.botLevel && body.botJobId !== undefined) {
+      return res.status(409).json({ error: "Esta vaga não pertence a um bot." });
+    }
+    const board = g.board;
+    const t = g.time;
+    const cur = board.currentPlayer;
+    const expected = body.expectedTurn;
+    if (expected !== undefined &&
+        (expected?.player !== cur || expected?.historyLength !== g.history.length)) {
+      return res.status(409).json({ error: "A posição mudou antes de receber a jogada." });
+    }
+    const now = Date.now();
+    // Checa o tempo ANTES da jogada: se esgotou, o jogador perde.
+    if (t.control.kind !== "none" && hasFlagged(t, cur, now)) {
+      applyFlag(g, cur, now);
+      return res.status(409).json({ error: "tempo esgotado: jogador da vez perdeu" });
+    }
+    const from = parsePosition(body.from);
+    const to = parsePosition(body.to);
+    const fromPiece = board.get(from); // ANTES do move (p/ promoção)
+    const checkBefore = new Set(playersInCheck(board));
+    const moveResult = board.move(
+      from,
+      to,
+      body.promotionKind === undefined
+        ? undefined
+        : parseKind(body.promotionKind),
+      body.duckTo === undefined ? undefined : parsePosition(body.duckTo)
+    );
+    settleTime(t, cur, now, board.duckChess ? g.eliminated : undefined);
+    applyMoveTime(t, cur, now);
+    // Avança para o próximo jogador ATIVO (pula flagados/eliminados).
+    board.setCurrentPlayer(nextActiveAfter(g, cur));
+    // Jogar invalida qualquer proposta de empate pendente (querem seguir).
+    g.drawProposal = null;
+    // Pontos, captura de rei, vez do próximo, condições de fim e histórico.
+    const moved = board.get(to);
+    applyMoveOutcome(
+      g,
+      cur,
+      moveResult.captured,
+      checkBefore,
+      {
+        from,
+        to,
+        piece: moved?.kind ?? "pawn",
+        promoted:
+          fromPiece?.kind === "pawn" && moved !== null && moved.kind !== "pawn"
+            ? moved.kind
+            : null,
+        castling: moveResult.castling,
+        capturedAt: moveResult.enPassant?.capturedAt,
+        duck: moveResult.duck,
+      }
+    );
+    touch(g);
+    res.json({ ...summary(g), board: board.snapshot() });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : "erro",
+    });
+  }
+});
+
+// Configuração do tabuleiro: apenas o criador, antes do início.
+app.post("/api/games/:id/place", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (!isGameAdmin(u, g)) {
+    return res
+      .status(403)
+      .json({ error: "apenas o criador pode configurar o tabuleiro" });
+  }
+  if (g.status !== "pre") {
+    return res
+      .status(403)
+      .json({ error: "tabuleiro travado: jogo ja iniciado" });
+  }
+  const body = req.body ?? {};
+  try {
+    const board = g.board;
+    const pos = parsePosition(body.position);
+    if (pos.length !== board.d) {
+      throw new Error(`position deve ter ${board.d} coordenadas`);
+    }
+    if (body.kind === undefined) {
+      board.take(pos);
+    } else {
+      const kind = parseKind(body.kind);
+      board.place(pos, {
+        kind,
+        player: parsePiecePlayer(body.player, kind),
+      });
+    }
+    touch(g);
+    res.json({ ...summary(g), board: board.snapshot() });
+  } catch (err) {
+    res
+      .status(400)
+      .json({ error: err instanceof Error ? err.message : "erro" });
+  }
+});
+
+// Exclusão: apenas o criador, e só em jogos que não iniciaram ou já terminaram.
+app.delete("/api/games/:id", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (!isGameAdmin(u, g)) {
+    return res
+      .status(403)
+      .json({ error: "apenas o criador pode excluir o jogo" });
+  }
+  if (g.status === "active") {
+    return res.status(409).json({
+      error: "só é possível excluir jogos que não iniciaram ou que já terminaram",
+    });
+  }
+  games.delete(g.id);
+  persist();
+  notify({ type: "games" });
+  notify({ type: "game", id: g.id });
+  res.status(204).json({ ok: true });
+});
+
+// Renomear: apenas o criador (em qualquer fase).
+app.patch("/api/games/:id", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (!isGameAdmin(u, g)) {
+    return res.status(403).json({ error: "apenas o criador pode renomear" });
+  }
+  const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+  if (!name || name.length > 50) {
+    return res.status(400).json({ error: "nome deve ter entre 1 e 50 caracteres" });
+  }
+  g.name = name;
+  touch(g);
+  res.json({ ...summary(g), board: g.board.snapshot() });
+});
+
+// ---------- Chat do jogo ----------
+// Jogadores E expectadores falam; qualquer jogador (ou o criador) pode banir
+// ou desbanir um ESPECTADOR do chat. Persistido por jogo (cap 200 msgs);
+// o client atualiza via GET a cada 5s, junto do jogo.
+
+/** Resposta dos endpoints de chat (o client reatribui o estado local). */
+function chatResponse(g: GameRecord) {
+  return { chat: g.chat, chatBans: g.chatBans };
+}
+
+/** Quem modera o chat: criador/admin do jogo ou jogador inscrito. */
+function canModerateChat(u: UserRecord, g: GameRecord): boolean {
+  return isGameAdmin(u, g) || isRegisteredPlayer(u, g);
+}
+
+app.get("/api/games/:id/chat", (req: Request, res: Response) => {
+  // Leitura pública (expectadores também leem o chat).
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  res.json(chatResponse(g));
+});
+
+app.post("/api/games/:id/chat", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  let text: string;
+  try {
+    const raw = req.body?.text;
+    if (typeof raw !== "string") throw new Error("text deve ser uma string");
+    text = raw.trim();
+    if (text.length < 1 || text.length > 500) {
+      throw new Error("text deve ter entre 1 e 500 caracteres");
+    }
+  } catch (err) {
+    return res.status(400).json({ error: err instanceof Error ? err.message : "erro" });
+  }
+  // Ban vale só para expectadores: jogador inscrito (mesmo que tenha sido
+  // banido antes de se inscrever) volta a falar normalmente.
+  if (!isRegisteredPlayer(u, g) && g.chatBans.includes(u.id)) {
+    return res
+      .status(403)
+      .json({ error: "você está banido do chat deste jogo (qualquer jogador pode desbanir)" });
+  }
+  const msg: ChatMessage = {
+    id: crypto.randomUUID(),
+    userId: u.id,
+    name: u.name,
+    text,
+    at: new Date().toISOString(),
+  };
+  g.chat.push(msg);
+  if (g.chat.length > CHAT_MAX_MESSAGES) {
+    g.chat.splice(0, g.chat.length - CHAT_MAX_MESSAGES);
+  }
+  // Sem `touch`: atividade de chat não altera o progresso do jogo
+  // (lastUpdatedAt segue só jogadas/estrutura — não limpa seleção no client).
+  persist();
+  notify({ type: "chat", id: g.id });
+  res.status(201).json(chatResponse(g));
+});
+
+// Banir expectador do chat: { userId }. Só criador/jogador; só expectadores.
+app.post("/api/games/:id/chat/ban", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (!canModerateChat(u, g)) {
+    return res
+      .status(403)
+      .json({ error: "apenas o criador ou jogadores inscritos podem banir do chat" });
+  }
+  const userId = typeof req.body?.userId === "string" ? req.body.userId : "";
+  const target = users.get(userId);
+  if (!target) return res.status(404).json({ error: "usuario nao encontrado" });
+  if (isRegisteredPlayer(target, g)) {
+    return res
+      .status(400)
+      .json({ error: "só expectadores podem ser banidos do chat" });
+  }
+  if (!g.chatBans.includes(userId)) g.chatBans.push(userId);
+  persist();
+  notify({ type: "chat", id: g.id });
+  res.json(chatResponse(g));
+});
+
+// Desbanir expectador do chat: mesmo que banir (criador/jogador inscrito).
+app.delete("/api/games/:id/chat/ban/:userId", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (!canModerateChat(u, g)) {
+    return res
+      .status(403)
+      .json({ error: "apenas o criador ou jogadores inscritos podem desbanir do chat" });
+  }
+  const userId = req.params.userId;
+  if (!g.chatBans.includes(userId)) {
+    return res.status(404).json({ error: "usuario nao está banido do chat" });
+  }
+  g.chatBans = g.chatBans.filter((x) => x !== userId);
+  persist();
+  notify({ type: "chat", id: g.id });
+  res.json(chatResponse(g));
+});
+
+// ---------- Templates de tabuleiro ----------
+
+/** Resumo público de um template (com nome do criador). */
+function publicTemplate(t: TemplateRecord) {
+  return {
+    id: t.id,
+    name: t.name,
+    d: t.d,
+    sizes: t.sizes ? [...t.sizes] : null,
+    numPlayers: t.numPlayers,
+    pieces: t.pieces.map((p) => ({
+      position: [...p.position],
+      kind: p.kind,
+      player: p.player,
+    })),
+    promotions: t.promotions
+      ? t.promotions.map((p) => (p ? { axis: p.axis, value: p.value } : null))
+      : null,
+    playerColors: t.playerColors ? [...t.playerColors] : null,
+    creatorId: t.creatorId,
+    creatorName: t.formerCreatorName ?? playerName(t.creatorId),
+    createdAt: t.createdAt,
+  };
+}
+
+/**
+ * Valida o body de criação de template.
+ * `d`/`sizes` são opcionais (ambos ou nenhum); `numPlayers`, `pieces`,
+ * `promotions` e `playerColors` opcionais (`null`/ausente = não armazenar).
+ */
+function parseTemplateBody(
+  body: unknown
+): Omit<TemplateRecord, "id" | "creatorId" | "createdAt"> {
+  const b = (body ?? {}) as Record<string, unknown>;
+  const name = typeof b.name === "string" ? b.name.trim() : "";
+  if (!name || name.length > 50) {
+    throw new Error("nome deve ter entre 1 e 50 caracteres");
+  }
+
+  let d: number | null = null;
+  let sizes: number[] | null = null;
+  if (b.d !== undefined || b.sizes !== undefined) {
+    if (
+      typeof b.d !== "number" ||
+      !Number.isInteger(b.d) ||
+      b.d < 2 ||
+      b.d > 4
+    ) {
+      throw new Error("d deve ser inteiro entre 2 e 4 (usado com sizes)");
+    }
+    if (
+      !Array.isArray(b.sizes) ||
+      b.sizes.length !== b.d ||
+      b.sizes.some((s) => typeof s !== "number" || !Number.isInteger(s) || s < 2)
+    ) {
+      throw new Error(`sizes deve ser array de ${b.d} inteiros >= 2 (usado com d)`);
+    }
+    d = b.d;
+    sizes = b.sizes as number[];
+  }
+
+  let numPlayers: number | null = null;
+  if (b.numPlayers !== undefined) {
+    if (
+      typeof b.numPlayers !== "number" ||
+      !Number.isInteger(b.numPlayers) ||
+      b.numPlayers < 2 ||
+      b.numPlayers > MAX_PLAYERS
+    ) {
+      throw new Error("numPlayers deve ser inteiro entre 2 e 24");
+    }
+    numPlayers = b.numPlayers;
+  }
+
+  let promotions: (PromotionPlane | null)[] | null = null;
+  if (b.promotions !== undefined && b.promotions !== null) {
+    if (!Array.isArray(b.promotions)) {
+      throw new Error("promotions deve ser um array");
+    }
+    promotions = (b.promotions as unknown[]).map((r) =>
+      d !== null && sizes !== null
+        ? parsePromotion(r, d, sizes)
+        : parsePromotionLoose(r)
+    );
+    if (numPlayers !== null && promotions.length !== numPlayers) {
+      throw new Error(`promotions deve ter ${numPlayers} elementos`);
+    }
+  }
+
+  let playerColors: (string | null)[] | null = null;
+  if (b.playerColors !== undefined && b.playerColors !== null) {
+    if (!Array.isArray(b.playerColors)) {
+      throw new Error("playerColors deve ser um array");
+    }
+    for (const v of b.playerColors as unknown[]) {
+      if (v !== null && (typeof v !== "string" || !/^#[0-9a-fA-F]{3,8}$/.test(v))) {
+        throw new Error("playerColors: cada elemento é null ou #rrggbb");
+      }
+    }
+    if (numPlayers !== null && (b.playerColors as unknown[]).length !== numPlayers) {
+      throw new Error(`playerColors deve ter ${numPlayers} elementos`);
+    }
+    playerColors = (b.playerColors as unknown[]).map((v) =>
+      v === null ? null : (v as string)
+    );
+  }
+
+  if (b.pieces !== undefined && !Array.isArray(b.pieces)) {
+    throw new Error("pieces deve ser um array");
+  }
+  const seen = new Set<string>();
+  const pieces: TemplatePiece[] = (b.pieces ?? []).map((raw) => {
+    if (typeof raw !== "object" || raw === null) {
+      throw new Error("pieces: elemento inválido");
+    }
+    const p = raw as Record<string, unknown>;
+    const pos = p.position;
+    if (
+      !Array.isArray(pos) ||
+      pos.length < 2 ||
+      pos.length > 4 ||
+      pos.some((v) => typeof v !== "number" || !Number.isInteger(v) || v < 0)
+    ) {
+      throw new Error("position deve ser array de 2 a 4 inteiros >= 0");
+    }
+    if (d !== null && sizes !== null) {
+      if (pos.length !== d) {
+        throw new Error(`position deve ter ${d} coordenadas (template com d=${d})`);
+      }
+      for (let i = 0; i < pos.length; i++) {
+        if (pos[i]! >= sizes[i]!) {
+          throw new Error(`position ${pos.join(",")} fora do tabuleiro`);
+        }
+      }
+    }
+    const kind = parseKind(p.kind);
+    if (kind === "duck") throw new Error("O pato entra durante a partida.");
+    const player = parsePiecePlayer(p.player, kind);
+    if (numPlayers !== null && player !== NO_PLAYER && player >= numPlayers) {
+      throw new Error(`player ${player} fora de [0, ${numPlayers - 1}]`);
+    }
+    const key = (pos as number[]).join("_");
+    if (seen.has(key)) {
+      throw new Error(`position ${(pos as number[]).join(",")} repetida`);
+    }
+    seen.add(key);
+    return { position: pos as number[], kind, player };
+  });
+
+  return { name, d, sizes, numPlayers, promotions, playerColors, pieces };
+}
+
+// Lista pública: todos veem os templates globais (como a lista de jogos).
+app.get("/api/templates", (_req: Request, res: Response) => {
+  res.json([...templates.values()].map(publicTemplate));
+});
+
+// Criação: qualquer usuário autenticado.
+app.post("/api/templates", (req: Request, res: Response) => {
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  try {
+    const data = parseTemplateBody(req.body);
+    const t: TemplateRecord = {
+      id: crypto.randomUUID(),
+      ...data,
+      creatorId: u.id,
+      createdAt: new Date().toISOString(),
+    };
+    templates.set(t.id, t);
+    persist();
+    notify({ type: "templates" });
+    res.status(201).json(publicTemplate(t));
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "erro" });
+  }
+});
+
+// Exclusão: apenas o criador do template.
+app.delete("/api/templates/:id", (req: Request, res: Response) => {
+  const t = templates.get(req.params.id);
+  if (!t) return res.status(404).json({ error: "template nao encontrado" });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
+  if (u.id !== t.creatorId && !isAdmin(u)) {
+    return res
+      .status(403)
+      .json({ error: "apenas o criador pode excluir o template" });
+  }
+  templates.delete(t.id);
+  persist();
+  notify({ type: "templates" });
+  res.status(204).json({ ok: true });
+});
+
+function bodySlot(req: Request): number | null {
+  const slot = (req.body ?? {}).slot;
+  if (
+    typeof slot === "number" &&
+    Number.isInteger(slot) &&
+    slot >= 0
+  ) {
+    return slot;
+  }
+  return null;
+}
+
+const PORT = Number(process.env.PORT ?? "4643");
+
+/**
+ * Em produção (`XADREZ_SERVE_WEB=1`) serve o build estático de web/dist no
+ * mesmo processo (express.static + fallback SPA). Rota /api não é afetada
+ * (o fallback passa adiante; rota desconhecida → 404 padrão do Express).
+ * Em dev o front vem do Vite, então o flag fica desligado por padrão.
+ */
+function mountWebDist(): void {
+  if (process.env.XADREZ_SERVE_WEB !== "1") return;
+  const webDist =
+    process.env.WEB_DIST ??
+    path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "..",
+      "..",
+      "web",
+      "dist",
+    );
+  if (!fs.existsSync(webDist)) {
+    console.warn(
+      `XADREZ_SERVE_WEB=1 mas ${webDist} não existe — rodando só a API (rode "npm run build")`,
+    );
+    return;
+  }
+  app.use(express.static(webDist));
+  app.get("*", (req, res, next) => {
+    if (req.path.startsWith("/api/")) next();
+    else res.sendFile(path.join(webDist, "index.html"));
+  });
+}
+
+// Carrega o estado do disco antes de aceitar requisições (persistência).
+async function main(): Promise<void> {
+  await initStorage();
+  const { users: usersLoaded, games: gamesLoaded, templates: templatesLoaded, transfers: transfersLoaded } =
+    await loadState();
+  for (const u of usersLoaded) users.set(u.id, u);
+  for (const g of gamesLoaded) games.set(g.id, g);
+  for (const t of templatesLoaded) templates.set(t.id, t);
+  for (const offer of transfersLoaded) {
+    if (users.has(offer.fromId) && users.has(offer.toId) && offer.fromId !== offer.toId) {
+      transfers.set(offer.id, offer);
+    }
+  }
+  ensureAdmin();
+  startClockTick();
+  mountWebDist();
+  const server = app.listen(PORT, () => {
+    console.log(
+      `xadrez API em http://localhost:${PORT}/api — ${usersLoaded.length} usuário(s), ${gamesLoaded.length} jogo(s) e ${templatesLoaded.length} template(s) carregados`
+    );
+  });
+  // WebSocket — compartilhado pelo MESMO servidor HTTP (/api/ws).
+  attachWs(server, botDispatcher);
+  setInterval(() => botDispatcher.tick(), 1000).unref();
+}
+
+void main();

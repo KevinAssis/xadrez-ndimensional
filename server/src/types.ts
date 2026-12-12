@@ -1,0 +1,206 @@
+import { type Board } from "../../core/src/board";
+import {
+  type BoardSnapshot,
+  type PieceKind,
+  type PromotionPlane,
+  type TimeState,
+} from "../../core/src/types";
+import {
+  type GameResult,
+  type HistoryMoveEntry,
+  type HistoryEntry,
+  type ScoreLogEntry,
+} from "../../core/src/types";
+import { type GameRules } from "../../core/src/rules";
+
+export type GameStatus = "pre" | "active" | "finished";
+
+// Tipos compartilhados com o motor de regras (core). Re-exportados para
+// manter a API existente de importação (`./types`).
+export type {
+  GameResult,
+  HistoryMoveEntry,
+  HistoryEntry,
+  ScoreLogEntry,
+};
+
+/** Linha do histórico do jogo (jogadas + evento final). */
+export type { HistoryEndEntry } from "../../core/src/types";
+
+/** Limite de mensagens guardadas por jogo (as mais antigas saem). */
+export const CHAT_MAX_MESSAGES = 200;
+
+/**
+ * Convite de jogo (só em `pre`): um usuário cadastrado foi convidado para o
+ * jogo e comprometerá o slot indicado ao aceitar. Persiste no server até ser
+ * aceito ou o jogo ficar com todos os slots preenchidos.
+ */
+export interface Invitation {
+  id: string;
+  /** Usuário convidado (id da conta). */
+  userId: string;
+  /** Slot vazio que o convidado ocupará ao aceitar. */
+  slot: number;
+  /** ISO timestamp do convite. */
+  invitedAt: string;
+}
+
+/** Mensagem de chat (jogadores E expectadores falam; persistida por jogo). */
+export interface ChatMessage {
+  id: string;
+  userId: string;
+  /** Nome de exibição do autor (denormalizado; sobrevive a renomeio). */
+  name: string;
+  text: string;
+  /** ISO timestamp. */
+  at: string;
+}
+
+/** Proposta de empate pendente. `by` = slot do proponente; `accepts` = slots
+ * que já aceitaram (aceite de um usuário cobre todos os slots que ele tem). */
+export interface DrawProposal {
+  by: number;
+  byUserId: string;
+  accepts: number[];
+  at: string;
+}
+
+export interface UserRecord {
+  id: string;
+  sessionToken?: string;
+  name: string;
+  passwordHash: string;
+  salt: string;
+  createdAt: string;
+  /**
+   * Senha já trocada do padrão. Para o admin (criado com a senha padrão
+   * "admin"), `false` até a primeira troca — o login/boot então sugere
+   * trocar. Demais usuários: `true` desde a criação.
+   */
+  passwordChanged: boolean;
+}
+
+export interface TransferOffer {
+  id: string;
+  fromId: string;
+  toId: string;
+  includeTemplates: boolean;
+}
+
+export interface PublicUser {
+  id: string;
+  name: string;
+  createdAt: string;
+  /** True quando o admin ainda usa a senha padrão (sugestão de troca). */
+  suggestPasswordChange: boolean;
+}
+
+export interface GamePlayer {
+  botLevel?: import("../../core/src/bots").BotLevel;
+  botThinkMs?: number;
+  botNodeLimit?: import("../../core/src/bots").StrategistNodeLimit;
+  id: number;
+  userId: string | null;
+  /** Convidado sem conta (joga no mesmo aparelho); null = sem convidado. */
+  guestName: string | null;
+}
+
+/** Jogo em memória (com `Board` ao vivo). */
+export interface GameRecord {
+  id: string;
+  name: string;
+  status: GameStatus;
+  board: Board;
+  /** Estado do relógio (`{kind:"none"}` = sem tempo). */
+  time: TimeState;
+  creatorId: string;
+  /** Jogadores em slots (índice = identidade do jogador, fixo). */
+  players: GamePlayer[];
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  /** Cores por jogo (índice = jogador). null = usar cor global/aleatória. */
+  playerColors: (string | null)[];
+  /** Resultado final (null até o jogo terminar). */
+  result: GameResult | null;
+  /** Proposta de empate pendente (null = nenhuma). */
+  drawProposal: DrawProposal | null;
+  /** Regras de vitória/xeque (2p é sempre lastKing/eliminate clássico). */
+  rules: GameRules;
+  /** Pontos por jogador (modo `score`; zeros em `lastKing`). */
+  scores: number[];
+  /** Jogadores eliminados (saiu do jogo), na ordem da eliminação. */
+  eliminated: number[];
+  /** Log curto de pontos ganhos (cap 50, mais antigo cortado). */
+  scoreLog: ScoreLogEntry[];
+  /** Último jogador que se moveu (contexto p/ pontos de mate; null = ainda). */
+  lastMover: number | null;
+  /**
+   * Histórico persistente do jogo: uma entrada por jogada + uma entrada
+   * final de resultado quando o jogo termina (null até lá).
+   */
+  history: HistoryEntry[];
+  /** Chat do jogo (jogadores + expectadores; cap `CHAT_MAX_MESSAGES`). */
+  chat: ChatMessage[];
+  /** Expectadores banidos do chat (ids de usuário). */
+  chatBans: string[];
+  /** Convites pendentes (só fazem sentido em `pre`). */
+  invitations: Invitation[];
+  /** Última alteração (usado para ordenar a lista). */
+  lastUpdatedAt: string;
+}
+
+/** Jogo serializado (persistido em disco; `board` vira snapshot). */
+export interface SerializedGameRecord {
+  id: string;
+  name: string;
+  status: GameStatus;
+  board: BoardSnapshot;
+  time: TimeState;
+  creatorId: string;
+  players: GamePlayer[];
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  playerColors: (string | null)[];
+  result: GameResult | null;
+  drawProposal: DrawProposal | null;
+  rules: GameRules;
+  scores: number[];
+  eliminated: number[];
+  scoreLog: ScoreLogEntry[];
+  lastMover: number | null;
+  history: HistoryEntry[];
+  chat: ChatMessage[];
+  chatBans: string[];
+  invitations: Invitation[];
+  lastUpdatedAt: string;
+}
+
+/** Peça de um template: posição (2 a 4 coords), tipo e dono. */
+export interface TemplatePiece {
+  position: number[];
+  kind: PieceKind;
+  player: number;
+}
+
+/**
+ * Template de tabuleiro global (backend). Campos `d`/`sizes`/`numPlayers`
+ * são opcionais (`null` = não definido); `pieces` pode ser vazio.
+ * `promotions`/`playerColors` (índice = jogador) também são opcionais.
+ */
+export interface TemplateRecord {
+  id: string;
+  name: string;
+  d: number | null;
+  sizes: number[] | null;
+  numPlayers: number | null;
+  pieces: TemplatePiece[];
+  /** Planos de promoção por jogador; `null` = não armazenado no template. */
+  promotions: (PromotionPlane | null)[] | null;
+  /** Cores por jogo por jogador; `null` = não armazenado no template. */
+  playerColors: (string | null)[] | null;
+  creatorId: string;
+  formerCreatorName?: string;
+  createdAt: string;
+}

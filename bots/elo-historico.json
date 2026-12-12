@@ -1,0 +1,74 @@
+{
+  "engine": "Stockfish 18",
+  "anchorElo": 1320,
+  "openings": 3,
+  "maxPlies": 150,
+  "caps": {
+    "aleatorio": 0,
+    "capturador": 120,
+    "tatico": 360,
+    "estrategista": 950
+  },
+  "games": 78,
+  "drawsAtLimit": 10,
+  "baseline": {
+    "aleatorio": {
+      "elo": 774,
+      "low": 526,
+      "high": 1022,
+      "games": 24,
+      "points": 1
+    },
+    "capturador": {
+      "elo": 938,
+      "low": 721,
+      "high": 1155,
+      "games": 24,
+      "points": 5.5
+    },
+    "tatico": {
+      "elo": 1208,
+      "low": 1052,
+      "high": 1364,
+      "games": 30,
+      "points": 16.5
+    },
+    "estrategista": {
+      "elo": 1297,
+      "low": 1145,
+      "high": 1450,
+      "games": 30,
+      "points": 20.5
+    }
+  },
+  "ratings": {
+    "aleatorio": {
+      "elo": 846,
+      "low": 599,
+      "high": 1094,
+      "games": 24,
+      "points": 1
+    },
+    "capturador": {
+      "elo": 1011,
+      "low": 794,
+      "high": 1227,
+      "games": 24,
+      "points": 5.5
+    },
+    "tatico": {
+      "elo": 1286,
+      "low": 1133,
+      "high": 1439,
+      "games": 30,
+      "points": 17.5
+    },
+    "estrategista": {
+      "elo": 1374,
+      "low": 1221,
+      "high": 1527,
+      "games": 30,
+      "points": 21.5
+    }
+  }
+}

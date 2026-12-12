@@ -1,0 +1,25 @@
+:root { color: #192820; background: #f7f8f5; font: 16px system-ui, sans-serif; color-scheme: light; }
+body { margin: 0; }
+main { margin: auto; max-width: 42rem; padding: 16px 16px 32px; }
+h1 { font-size: 1.5rem; }
+h2 { font-size: 1.175rem; margin: 0 0 12px; }
+p { line-height: 1.45; }
+section, header { margin-bottom: 14px; padding: 16px; background: white; border: 1px solid #dce4dc; border-radius: 12px; }
+header { background: #e3efe6; }
+header p { margin-bottom: 0; }
+label { display: block; margin-bottom: 10px; }
+label.check { display: flex; gap: 8px; align-items: center; }
+input:not([type=checkbox]), select { width: 100%; min-height: 42px; margin-top: 4px; border: 1px solid #81978a; border-radius: 7px; padding: 6px 8px; box-sizing: border-box; font: inherit; background-color: white; }
+input[type=checkbox] { accent-color: #245d46; width: 19px; height: 19px; }
+button { color: white; background: #245d46; border: 1px solid transparent; border-radius: 7px; min-height: 42px; padding: 6px 12px; font: inherit; font-weight: 600; }
+button.secondary, button.stop { color: #294638; background: white; border-color: #81978a; }
+button.stop { color: #8b2929; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #3b8c66; outline-offset: 2px; }
+button:disabled { opacity: .55; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+fieldset { border: 1px solid #c5d3c8; margin: 0 0 15px; border-radius: 8px; }
+legend { font-weight: 650; }
+#feedback { position: fixed; bottom: 5px; left: 16px; right: 16px; margin: auto; max-width: 38rem; background: #192820; color: white; border-radius: 8px; padding: 12px; }
+
+.server-actions { align-items: center; }
+.server-actions a { color: #245d46; padding: 8px 0; font-weight: 600; }

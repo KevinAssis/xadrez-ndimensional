@@ -1,0 +1,4 @@
+<network-security-config>
+    <!-- A URL é configurável. LocalPage confere a origem e a autorização de HTTP antes de enviar credenciais. -->
+    <base-config cleartextTrafficPermitted="true"/>
+</network-security-config>

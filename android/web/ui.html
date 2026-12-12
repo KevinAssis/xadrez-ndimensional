@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'">
+<title>Xadrez — Notificações</title>
+<link rel="stylesheet" href="app.css">
+<script src="ui.js" defer></script>
+</head>
+<body>
+<main>
+<header>
+<h1>Xadrez — Notificações</h1>
+<p id="status" role="status">Monitoramento parado</p>
+</header>
+<section>
+<h2>Servidor</h2>
+<label>URL <input id="server" type="url" placeholder="https://seu-servidor.example" autocapitalize="none"></label>
+<div class="buttons server-actions">
+<button id="saveServer">Salvar servidor</button>
+<a id="openSite" href="#">Abrir site no navegador</a>
+</div>
+</section>
+<section>
+<h2>Minha conta</h2>
+<p id="player"></p>
+<form id="playerForm">
+<label>Usuário <input name="username" autocomplete="username" required></label>
+<label>Senha <input name="password" type="password" autocomplete="current-password" required></label>
+<button>Entrar</button>
+</form>
+<button id="logout" class="secondary" hidden>Sair da minha conta</button>
+</section>
+<section>
+<h2>Notificações</h2>
+<label class="check"><input id="newTurn" type="checkbox"> Avisar quando chegar a minha vez</label>
+<label>Lembrar enquanto for minha vez (minutos, 0 desativa) <input id="remind" type="number" min="0" max="10080"></label>
+<label>Avisar quando restarem (minutos, 0 desativa) <input id="low" type="number" min="0" max="1440"></label>
+<label class="check"><input id="daily" type="checkbox"> Resumo diário de partidas pendentes</label>
+<label>Hora do resumo <input id="dailyTime" type="time"></label>
+<button id="saveAlerts">Salvar notificações</button>
+</section>
+<section>
+<h2>Segundo plano</h2>
+<label>Duração da sessão (minutos, de 1 a 1440) <input id="minutes" type="number" min="1" max="1440"></label>
+<p>O Android pode suspender a conexão quando a tela apaga. Nas configurações de bateria, permita uso sem restrições se quiser monitorar por mais tempo.</p>
+<div class="buttons">
+<button id="notifications" class="secondary">Permissão de notificações</button>
+<button id="battery" class="secondary">Configurações de bateria</button>
+<button id="start">Iniciar sessão</button>
+<button id="stop" class="stop" hidden>Parar sessão</button>
+</div>
+</section>
+</main>
+<p id="feedback" role="status" hidden></p>
+</body>
+</html>

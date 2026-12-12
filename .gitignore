@@ -1,0 +1,20 @@
+node_modules/
+dist/
+.vitest/
+coverage/
+.env
+.playwright-cli/
+__pycache__/
+
+# Instruções e configuração locais de agentes
+/AGENTS.md
+/.agents/
+/.codex/
+/.pi/
+
+# Persistência local (users/games em JSON) — nunca versionar
+server/data/
+
+# Deploy (gerado do build, enviado p/ o servidor)
+deploy/
+xadrez-prod.tar.gz
