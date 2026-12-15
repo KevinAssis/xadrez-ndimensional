@@ -369,6 +369,26 @@ function secondRing(board: Board, king: Position, neighbors: Position[]) {
   };
 }
 
+// No final livre de rei e dama contra rei, o defensor desocupa a origem
+// ao fugir. O único obstáculo possível entre a dama e o alvo é o rei dela.
+function queenCovers(queen: Position, own: Position, target: Position): boolean {
+  let distance = 0, step = 0;
+  for (let i = 0; i < queen.length; i++) {
+    const delta = Math.abs(target[i] - queen[i]);
+    if (!delta) continue;
+    if (distance && distance !== delta) return false;
+    distance = delta;
+    step = Math.abs(own[i] - queen[i]);
+  }
+  if (!distance) return false;
+  if (!step || step >= distance) return true;
+  // O rei só bloqueia se estiver na mesma fração do raio em todos os eixos.
+  for (let i = 0; i < queen.length; i++) {
+    if ((own[i] - queen[i]) * distance !== (target[i] - queen[i]) * step) return true;
+  }
+  return false;
+}
+
 /** Só no duelo de rei e dama contra rei, sem obstáculos. As fugas do
  * defensor ficam nas mesmas casas vizinhas para todos os lances da raiz. */
 export function queenSiege(
@@ -376,7 +396,7 @@ export function queenSiege(
   plan?: { history: readonly HistoryEntry[]; mode: SiegeMode },
 ) {
   const support = board.kingPos(player);
-  if (!support) return;
+  if (!support || board.duckChess) return;
   const pieces = [...board.iterPieces()];
   if (pieces.length !== 3) return;
   const queen = pieces.find(([, p]) => p.player === player && p.kind === "queen");
@@ -392,14 +412,10 @@ export function queenSiege(
     interior: force && board.d === 4 && to.every((x, i) => x >= 2 && x < board.sizes[i] - 2),
   }));
   const measure = guide?.measure && secondRing(board, king, neighbors.map(s => s.to));
-  const kingKey = posKey(king);
   return (move: Move, piece: Piece, proofOnly = false) => {
     const ownKing = piece.kind === "king" ? move.to : support;
     const queenPos = piece.kind === "queen" ? move.to : queen[0];
-    const after = attackAfterMove(board, piece, move);
-    const check = pieceAttacks(board, queen[1], queenPos, king, after);
-    // A casa de origem do defensor deixa de bloquear os raios da dama na fuga.
-    after.removeAt = kingKey;
+    const check = queenCovers(queenPos, ownKing, king);
     const exits: number[] | undefined = measure ? [] : undefined;
     let escapes = 0;
     let mostCentral = 0;
@@ -410,14 +426,14 @@ export function queenSiege(
       const square = neighbors[index];
       if (kingDistance(ownKing, square.to) <= 1) continue;
       if (equals(queenPos, square.to)) return { priority: -10, firstPlyBonus: -5 };
-      if (pieceAttacks(board, queen[1], queenPos, square.to, after)) continue;
+      if (queenCovers(queenPos, ownKing, square.to)) continue;
       escapes++;
       if (square.interior) deepEscape = true;
       exits?.push(index);
       mostCentral = Math.max(mostCentral, square.center);
       if (finishes || plan?.mode === "rede") {
         const target = square.targets.find(to => kingDistance(ownKing, to) === 1 &&
-          pieceAttacks(board, queen[1], queenPos, to, after));
+          queenCovers(queenPos, ownKing, to));
         if (target) {
           losingReplies++;
           finishes?.set(posKey(square.to), target);
@@ -436,7 +452,7 @@ export function queenSiege(
     const pressure = check && kingDistance(queenPos, king) === 1 ? 1.5 : 0;
     const firstPlyBonus = pressure + 0.22 * approach + 0.8 * (center - mostCentral) - 0.01 * escapes;
     const territory = measure && exits ? measure(exits, to => kingDistance(ownKing, to) > 1 &&
-      (equals(to, queenPos) || !pieceAttacks(board, queen[1], queenPos, to, after))) : 0;
+      (equals(to, queenPos) || !queenCovers(queenPos, ownKing, to))) : 0;
     // A fração de respostas que permitem mate é só uma preferência.
     // Somente a confirmação no motor de regras pode encerrar a busca.
     let siege: number | undefined;

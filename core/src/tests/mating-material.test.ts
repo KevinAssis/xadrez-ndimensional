@@ -183,3 +183,24 @@ it.each([120, 950])("preserva o último peão do time na posição 5201 com %i n
   expect(game.result).toMatchObject({ type: "draw", reason: "material" });
   expect(game.history.at(-1)).toMatchObject({ type: "draw", reason: "material" });
 });
+
+it("desconta o bloqueio do rei atacante e libera o raio ao mover o rei em 4D", () => {
+  const { board } = setup(4);
+  const own = [1, 1, 1, 1], queen = [0, 0, 0, 0], enemy = [4, 4, 4, 4];
+  board.place(own, { player: 0, kind: "king" });
+  board.place(queen, { player: 0, kind: "queen" });
+  board.place(enemy, { player: 1, kind: "king" });
+  const assess = queenSiege(board, 0, enemy, true)!;
+  const checks = new Set<boolean>();
+  for (const move of board.legalMoves(own)) {
+    const plan = assess(move, board.get(own)!)!;
+    const next = board.forkPosition();
+    next.applyGeneratedMove(move);
+    next.setCurrentPlayer(1);
+    const check = pieceAttacks(next, next.get(queen)!, queen, enemy);
+    checks.add(check);
+    expect(plan.priority - 2 * plan.firstPlyBonus).toBeCloseTo(check ? 30 : 0);
+    expect(plan.escapes).toBe(next.legalMoves(enemy).length);
+  }
+  expect(checks.size).toBe(2);
+});
