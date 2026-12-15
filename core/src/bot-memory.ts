@@ -20,6 +20,17 @@ export class BotMemory {
 
   get size() { return this.entries.size; }
 
+  // A imagem só circula entre os workers locais desta vaga.
+  snapshot() {
+    return { context: this.context, entries: new Map(this.entries) };
+  }
+
+  absorb(image: ReturnType<BotMemory["snapshot"]>) {
+    if (!image.entries.size) return;
+    const table = this.begin(image.context);
+    for (const [key, value] of image.entries) table.remember(key, value.move, value.result);
+  }
+
   begin(context: string) {
     if (context !== this.context) {
       this.entries.clear();

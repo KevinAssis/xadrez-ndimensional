@@ -1,3 +1,4 @@
+import { Ponder, forecast, forecastKey, type Forecast } from "../ponder";
 import { expect, it } from "vitest";
 import { BotMemory, chooseBotMove, playBotMove, type BotOptions } from "../bots";
 import { Board, defaultRules, standard2D, type EngineGame } from "../index";
@@ -56,4 +57,64 @@ it("mantém só recomendações nas equipes e limita o número de entradas", () 
   const second = pick(game, { memory });
   expect(second.reused!.scores).toBe(0);
   expect(second.reused!.hints).toBeGreaterThan(0);
+});
+
+it("antecipa respostas distintas sem alterar a partida e rejeita posições divergentes", () => {
+  const game = setup();
+  const position = { ...game, board: game.board.snapshot() };
+  const before = JSON.stringify(position);
+  const request = { position, player: 1, level: "mestre" as const, ms: 5000, maxNodes: 500 };
+  const first = forecast({ ...request, rank: 0 })!;
+  const second = forecast({ ...request, rank: 1 })!;
+  expect(first.key).not.toBe(second.key);
+  expect(JSON.stringify(position)).toBe(before);
+  const pool = new Ponder(1, 500, (_, done) => {
+    receive = done;
+    return () => stopped++;
+  });
+  let stopped = 0;
+  let receive!: (result: Forecast) => void;
+  pool.start(request);
+  pool.start(request);
+  receive(first);
+  expect(stopped).toBe(1);
+  expect(pool.consume(position)).toBeUndefined();
+  pool.start(request);
+  pool.clear();
+  receive(first);
+  const opponent = chooseBotMove(position, "tatico", { maxMs: Infinity, maxNodes: 240, random: () => 0 });
+  playBotMove(game, opponent.move!);
+  const after = { ...game, board: game.board.snapshot() };
+  expect(first.key).toBe(forecastKey(after));
+  expect(pool.consume(after)).toBeUndefined();
+  const memory = new BotMemory();
+  memory.absorb(first.memory);
+  expect(pick(game, { memory }).reused!.hints).toBeGreaterThan(0);
+});
+
+it("conserva uma previsão durante dois turnos na ordem personalizada", () => {
+  const board = new Board({ dimensions: 2, sizes: [8, 8], numPlayers: 3,
+    turnOrder: [0, 2, 1], promotions: [null, null, null] });
+  [[0,0],[7,7],[0,7]].forEach((pos, player) => board.place(pos, { player, kind: "king" }));
+  board.place([1,1], { player: 0, kind: "rook" });
+  const game = setup(board);
+  const position = () => ({ ...game, board: board.snapshot() });
+  const request = { position: position(), player: 1, level: "mestre" as const, ms: 5000, maxNodes: 200 };
+  const prediction = forecast({ ...request, rank: 0 })!;
+  expect(prediction.turns).toBe(2);
+  let receive!: (result: Forecast) => void;
+  const pool = new Ponder(1, 500, (_, done) => {
+    receive = done;
+    return () => {};
+  });
+  for (const turn of [0, 2]) {
+    expect(board.currentPlayer).toBe(turn);
+    pool.start({ ...request, position: position() });
+    if (turn === 0) receive(prediction);
+    const opponent = chooseBotMove(position(), "tatico", { maxMs: Infinity, maxNodes: 240, random: () => 0 });
+    playBotMove(game, opponent.move!);
+  }
+  expect(pool.consume(position())).toBe(prediction);
+  expect(pool.consume(position())).toBeUndefined();
+  expect(forecast({ ...request, rank: 0, position: position() })).toBeUndefined();
 });

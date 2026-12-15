@@ -267,6 +267,7 @@
         confirmRequired: DEFAULT_SETTINGS.confirmRequired,
         autoNextGame: DEFAULT_SETTINGS.autoNextGame,
         botMemory: DEFAULT_SETTINGS.botMemory,
+        botPonder: DEFAULT_SETTINGS.botPonder,
         pollIntervalMs: DEFAULT_SETTINGS.pollIntervalMs,
       },
     };
@@ -710,6 +711,19 @@
                 Níveis 4 e 5, exceto Pato. Guarda em memória as análises das quatro
                 últimas vagas calculadas nesta aba. Sair da conta apaga os dados.
               </p>
+
+              {#if theme.settings.botMemory}
+                <div class="color-row">
+                  <span class="color-label">Antecipar respostas dos adversários</span>
+                  <input type="checkbox" aria-label="Antecipar respostas dos adversários"
+                    checked={theme.settings.botPonder}
+                    on:change={() => { theme.settings.botPonder = !theme.settings.botPonder; commitTheme(); }} />
+                </div>
+                <p class="panel-hint">
+                  Após o lance do bot, analisa até duas respostas em paralelo por até 1,5 s
+                  enquanto a aba estiver visível. Pode aumentar o consumo de bateria.
+                </p>
+              {/if}
 
               <p class="section-title" style="margin-top: 10px">Atualização da tela</p>
               <div class="color-row">

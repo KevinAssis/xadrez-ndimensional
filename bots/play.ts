@@ -1,11 +1,14 @@
+import { pcPonder } from "./ponder";
 import { parseArgs } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
-import { BotMemory, BOT_LEVELS, botMoveBody, botPaceMs, botTimeBudget, chooseBotMove, parseBotLevel, isBotStyle, hasDeepSearch, type BotPosition } from "../core/src/bots";
+import { BOT_HISTORY_TURNS, BotMemory, BOT_LEVELS, botMoveBody, botPaceMs, botTimeBudget, chooseBotMove, parseBotLevel, isBotStyle, hasDeepSearch, type BotPosition } from "../core/src/bots";
 import type { TimeState } from "../core/src/types";
 
 const { values } = parseArgs({ options: {
   estilo: { type: "string" },
   memoria: { type: "boolean" },
+  "antecipar-ms": { type: "string" },
+  threads: { type: "string" },
   url: { type: "string" },
   jogo: { type: "string" },
   nivel: { type: "string", default: "tatico" },
@@ -14,7 +17,7 @@ const { values } = parseArgs({ options: {
   ajuda: { type: "boolean" },
 } });
 if (values.ajuda) {
-  console.log("npm run bot -- --url URL --jogo ID [--nivel 1..5] [--estilo equilibrado|agressivo|defensivo|posicional|cooperativo] [--memoria] [--vaga 0] [--tempo-seg 10]");
+  console.log("npm run bot -- --url URL --jogo ID [--nivel 1..5] [--estilo equilibrado|agressivo|defensivo|posicional|cooperativo] [--memoria] [--antecipar-ms 2500 --threads 2] [--vaga 0] [--tempo-seg 10]");
   console.log("Defina XADREZ_BOT_TOKEN ou XADREZ_BOT_USER e XADREZ_BOT_PASSWORD.");
   process.exit(0);
 }
@@ -32,7 +35,15 @@ const style = isBotStyle(values.estilo) ? values.estilo : undefined;
 if (values.estilo !== undefined && (!hasDeepSearch(level) || !style)) {
   throw Error("Informe um estilo válido para os níveis 4 e 5.");
 }
-const memory = values.memoria && hasDeepSearch(level) ? new BotMemory() : undefined;
+const ponderMs = Number(values["antecipar-ms"] ?? 0);
+const threads = Number(values.threads ?? 1);
+if (!Number.isInteger(threads) || threads < 1 || threads > 8 ||
+    !Number.isInteger(ponderMs) || (values["antecipar-ms"] !== undefined && (ponderMs < 100 || ponderMs > 60000)) ||
+    (values.threads !== undefined && !ponderMs) || ((values.memoria || ponderMs) && !hasDeepSearch(level))) {
+  throw Error("Níveis 4 e 5 aceitam --memoria ou --antecipar-ms 100..60000 com --threads 1..8.");
+}
+const ponder = ponderMs ? pcPonder(threads, ponderMs) : undefined;
+const memory = values.memoria || ponder ? new BotMemory() : undefined;
 const server = new URL(values.url);
 if (server.protocol !== "https:" && server.protocol !== "http:") throw new Error("Use uma URL HTTP ou HTTPS.");
 const path = "/games/" + encodeURIComponent(values.jogo);
@@ -97,6 +108,7 @@ let stopped = false;
 
 function stop() {
   stopped = true;
+  ponder?.clear();
   clearTimeout(timer);
   socket?.close();
 }
@@ -140,7 +152,29 @@ async function refresh() {
       stop();
       return;
     }
-    if (game.status !== "active" || game.board.currentPlayer !== slot || game.time.flagged[slot]) return;
+    if (game.status !== "active" || game.time.flagged[slot!] || game.eliminated.includes(slot!)) {
+      ponder?.clear();
+      return;
+    }
+    if (game.board.currentPlayer !== slot) {
+      if (ponder && !game.board.duckChess) {
+        // Transfira apenas dados públicos necessários ao motor.
+        const position: BotPosition = {
+          board: game.board, rules: game.rules, scores: game.scores, eliminated: game.eliminated,
+          lastMover: game.lastMover, result: game.result, time: { flagged: game.time.flagged },
+          history: game.history.slice(-game.players.length * BOT_HISTORY_TURNS),
+        };
+        ponder.start({ position, player: slot!, level, style, timed: level === "mestre" || seconds !== undefined });
+      }
+      return;
+    }
+    if (ponder && memory) {
+      const match = ponder.consume(game);
+      if (match) {
+        memory.absorb(match.memory);
+        console.log(`Previsão confirmada após ${match.turns} lance(s).`);
+      }
+    }
     const { move, depth, nodes, reused } = chooseBotMove(game, level, {
       maxMs: Math.max(1, botTimeBudget(game.time, slot, level, seconds === undefined ? undefined : seconds * 1000) -
         (Date.now() - started)),
@@ -156,6 +190,7 @@ async function refresh() {
     if (wait > 0) await delay(wait);
     if (stopped) return;
     await request(path + "/move", botMoveBody(move, game.history.length, slot));
+    if (ponder) pending = true;
     console.log(`#${game.history.length + 1} ${move.from.join(",")} → ${move.to.join(",")} · profundidade ${depth} · ${nodes} nós`);
   } catch (error) {
     if (stopped) return;

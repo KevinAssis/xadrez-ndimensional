@@ -9,6 +9,7 @@ interface Request {
   paceMs: number;
   timed?: boolean;
   memoryKey?: string;
+  forecast?: ReturnType<BotMemory["snapshot"]>;
 }
 
 const memories = new Map<string, BotMemory>();
@@ -18,6 +19,7 @@ self.onmessage = ({ data }: MessageEvent<Request>) => {
   let memory: BotMemory | undefined;
   if (data.memoryKey) {
     memory = memories.get(data.memoryKey) ?? new BotMemory();
+    if (data.forecast) memory.absorb(data.forecast);
     memories.delete(data.memoryKey);
     memories.set(data.memoryKey, memory);
     if (memories.size > 4) memories.delete(memories.keys().next().value!);

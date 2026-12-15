@@ -227,6 +227,8 @@ const LIMIT = Symbol("limite de busca");
 export interface BotOptions {
   /** Memória limitada de uma única vaga, opcional nos níveis 4 e 5. */
   memory?: BotMemory;
+  /** Observa a primeira avaliação dos candidatos para simular respostas alternativas. */
+  onCandidate?: (move: BotMove, score: number) => void;
   style?: BotStyle;
   /** Configuração de avaliação para comparação de finais 4D. */
   mate4d?: "atual" | "ordem" | "canto" | "fugas" | "combinado" | "pressao" | "forcado" | "tres" | SiegeMode;
@@ -853,6 +855,7 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
             if (mateReplies) return { move: { from: move.from, to: move.to }, nodes, depth: 3, mateReplies, forcedMateIn: 2 };
           }
           const score = evaluate(state, 1)[root] + move.preference + (move.firstPlyBonus ?? 0);
+          options.onCandidate?.(move, score);
           branches.push({ move, state, score });
           if (score > bestScore) {
             best = move;

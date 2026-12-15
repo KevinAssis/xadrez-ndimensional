@@ -53,7 +53,8 @@
   } from "./ws.js";
   import BotTimeForm from "./BotTimeForm.svelte";
   import BotSettings from "./BotSettings.svelte";
-  import { hasDeepSearch, type BotStyle, BOT_STYLES, BOT_HISTORY_TURNS, BOT_LEVELS, defaultBotMs, isBotBudget, botMoveBody, botPaceMs, botTimeBudget, type BotDecision, type BotLevel, type BotTask, type StrategistNodeLimit } from "@core/bots";
+  import { Ponder } from "@core/ponder";
+  import { type BotPosition, hasDeepSearch, type BotStyle, BOT_STYLES, BOT_HISTORY_TURNS, BOT_LEVELS, defaultBotMs, isBotBudget, botMoveBody, botPaceMs, botTimeBudget, type BotDecision, type BotLevel, type BotTask, type StrategistNodeLimit } from "@core/bots";
   import { playPlaceSound, unlockPlaceSound } from "./sound.js";
   import { resolveMode, LEGACY_LAYOUT_KEY, type AutoLayout } from "./layout.js";
 
@@ -3883,7 +3884,43 @@
   $: configureBotBrowser(user ? sessionToken : "", botVisible);
   $: if (!theme.settings.botMemory || !user || !sessionToken) discardBotMemory();
 
+  let anticipation: { key: string; pool: Ponder } | undefined;
+  $: if (!theme.settings.botPonder || !botVisible || wsStatus !== "live") stopAnticipation();
+
+  function stopAnticipation() {
+    anticipation?.pool.clear();
+    anticipation = undefined;
+  }
+
+  function botPosition(current: GameDetail): BotPosition {
+    return { board: current.board, rules: current.rules, scores: current.scores,
+      eliminated: current.eliminated, lastMover: current.lastMover, time: { flagged: current.time.flagged },
+      result: current.result, history: current.history.slice(-current.numPlayers * BOT_HISTORY_TURNS) };
+  }
+
+  function anticipate(after: GameDetail, task: BotTask, key: string) {
+    if (!theme.settings.botMemory || !theme.settings.botPonder || !botVisible || wsStatus !== "live" ||
+        after.status !== "active" || after.currentPlayer === task.player ||
+        after.players[after.currentPlayer].botLevel || after.eliminated.includes(task.player)) return;
+    const threads = navigator.hardwareConcurrency >= 4 ? 2 : 1;
+    const pool = new Ponder(threads, 1500, (request, receive) => {
+      const worker = new Worker(new URL("./ponder.worker.ts", import.meta.url), { type: "module" });
+      worker.onmessage = ({ data }) => receive(data);
+      worker.onerror = () => receive();
+      worker.postMessage(request);
+      return () => worker.terminate();
+    });
+    anticipation = { key, pool };
+    try {
+      pool.start({ position: botPosition(after), player: task.player, level: task.level,
+        style: task.style, timed: task.thinkMs !== undefined, maxNodes: task.maxNodes });
+    } catch {
+      stopAnticipation();
+    }
+  }
+
   function discardBotMemory(): void {
+    stopAnticipation();
     idleBotWorker?.terminate();
     idleBotWorker = null;
   }
@@ -3946,6 +3983,10 @@
       }
       const memoryKey = theme.settings.botMemory && hasDeepSearch(task.level) && !current.duckChess
         ? JSON.stringify([owner, task.gameId, task.player]) : undefined;
+      const position = botPosition(current);
+      const forecast = anticipation?.key === memoryKey && anticipation
+        ? anticipation.pool.consume(position)?.memory : undefined;
+      stopAnticipation();
       const worker = (memoryKey && idleBotWorker) ||
         new Worker(new URL("./bot.worker.ts", import.meta.url), { type: "module" });
       if (worker === idleBotWorker) idleBotWorker = null;
@@ -3964,19 +4005,19 @@
           return;
         }
         try {
-          await post<GameDetail>(path + "/move", {
+          const after = await post<GameDetail>(path + "/move", {
             ...botMoveBody(data.move, task.historyLength, task.player), botJobId: task.id,
           });
-          if (botTask === task) cancelBotSearch();
+          if (botTask === task) {
+            cancelBotSearch();
+            if (memoryKey && user?.id === owner && sessionToken === auth) anticipate(after, task, memoryKey);
+          }
         } catch {
           if (botTask === task) failBotTask(task);
         }
       };
       worker.postMessage({
-        position: { board: current.board, rules: current.rules, scores: current.scores,
-          eliminated: current.eliminated, lastMover: current.lastMover, time: { flagged: current.time.flagged },
-          result: current.result, history: current.history.slice(-current.numPlayers * BOT_HISTORY_TURNS) },
-        memoryKey, level: task.level, style: task.style, maxMs: botTimeBudget(current.time, task.player, task.level, task.thinkMs),
+        position, forecast, memoryKey, level: task.level, style: task.style, maxMs: botTimeBudget(current.time, task.player, task.level, task.thinkMs),
         timed: task.thinkMs !== undefined, maxNodes: task.maxNodes,
         paceMs: botPaceMs(current.time, task.player),
       });

@@ -92,3 +92,17 @@ Em **Configurações → Interface**, marque **Reaproveitar análises dos bots**
 O bot gera os lances legais novamente. Em um duelo com busca tática completa por último rei, o motor pode recuperar a avaliação de uma subárvore já calculada na mesma profundidade. Os limites inferior e superior só permitem o corte quando bastam para a janela de busca atual. Valores de mate dependem da distância à raiz e ficam fora dessa reutilização. A raiz recebe novamente as preferências de estilo e histórico. Em equipes, com vários adversários ou por pontos, o bot reaproveita apenas a ordem sugerida para os lances.
 
 Execute `node --import tsx bots/medir-memoria.ts` para comparar a busca com e sem memória nas mesmas posições do clássico. Os dois lados usam 7.000 nós e desempate determinístico. O número de nós por profundidade indica se a busca economizou trabalho antes de aprofundar. O tempo total pode continuar semelhante quando o bot reaplica o orçamento restante.
+
+## Pensar durante o turno adversário
+
+Em **Configurações → Interface**, habilite **Reaproveitar análises dos bots** e depois **Antecipar respostas dos adversários**. Após um bot de nível 4 ou 5 desta aba jogar e passar a vez para uma pessoa, a aba visível tenta prever a sequência até o retorno da vaga. Usa um Web Worker ou dois se houver pelo menos quatro processadores lógicos informados pelo navegador. Cada um recebe até 1,5 s de cálculo e respeita o limite de nós da vaga na busca do bot. Ocultar a aba, desconectar ou atender outra tarefa interrompe a antecipação. As opções começam desligadas.
+
+O cliente para PC pode acompanhar uma vaga comum da conta, inclusive enquanto a página está fechada. Configure a autenticação pelo ambiente e troque a URL, o identificador e a vaga pelos da partida.
+
+```sh
+npm run bot -- --url http://127.0.0.1:4650 --jogo ID --vaga 1 --nivel 5 --antecipar-ms 2500 --threads 3
+```
+
+O tempo por hipótese vai de 100 a 60.000 ms. O cliente cria de um a oito workers de CPU, um por hipótese. A antecipação ativa a memória e o cliente renova as previsões quando a posição muda. Ele guarda até duas rodadas de previsões completas. Cada worker considera uma alternativa para o primeiro lance, simula os turnos seguintes com o perfil tático e analisa a possível posição da sua vaga. O custo cresce com o número de hipóteses. Uma resposta rápida pode chegar antes de qualquer cálculo terminar.
+
+A previsão precisa coincidir com a posição recebida do servidor, incluindo turno, direitos especiais, regras, pontuação e jogadores ativos. A busca normal continua responsável por decidir o lance. Só o cliente principal pode enviá-lo, com a verificação de turno. Os workers de antecipação recebem dados do jogo sem credenciais. O cliente de PC não ocupa uma vaga automática reservada ao navegador.
