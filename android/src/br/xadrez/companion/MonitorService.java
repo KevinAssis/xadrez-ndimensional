@@ -46,24 +46,21 @@ public final class MonitorService extends Service {
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent == null || "stop".equals(intent.getAction())) {
+        if (intent != null && "stop".equals(intent.getAction())) {
             stopSelf();
             return START_NOT_STICKY;
         }
-        long duration = Math.max(1, Math.min(intent.getIntExtra("minutes", 60), 1440)) * 60000L;
+        if (page != null) return START_STICKY;
+
+        // O Android pode recriar o serviço com um Intent nulo.
         status = "Conectando ao servidor…";
         startForeground(SERVICE_ID, serviceNotification(status));
-        handler.removeCallbacksAndMessages(null);
-        handler.postDelayed(this::stopSelf, duration);
-        handler.post(tick);
-        if (wake != null && wake.isHeld()) wake.release();
         wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Xadrez:monitor");
-        wake.acquire(duration);
-        if (page == null) {
-            page = new LocalPage(this, new Monitor(), true);
-            page.show("monitor.html");
-        }
-        return START_NOT_STICKY;
+        wake.acquire(); // Liberado em onDestroy quando o monitoramento é encerrado.
+        page = new LocalPage(this, new Monitor(), true);
+        page.show("monitor.html");
+        handler.post(tick);
+        return START_STICKY;
     }
 
     private PendingIntent openApp() {

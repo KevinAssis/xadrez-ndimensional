@@ -107,6 +107,8 @@ export interface BoardConfig {
    * Ordem de turno: permutação de 0..numPlayers-1. O jogo avança em `turnOrder`.
    */
   turnOrder: readonly number[];
+  /** Índice do time de cada vaga. Ausente = cada um por si. */
+  teams?: readonly number[];
 }
 
 export interface Move {
@@ -175,6 +177,7 @@ export interface BoardSnapshot {
   /** Opções de promoção por jogador (ver BoardConfig.promotionOptions). */
   promotionOptions: PieceKind[][];
   turnOrder: number[];
+  teams?: readonly number[];
   /** Jogadores com peças inertes (não se movem/atacam; bloqueiam e são capturáveis). */
   inertPlayers: number[];
 }
@@ -233,9 +236,10 @@ export interface TimeState {
  * = o último jogador com rei vivo (2p = o oponente do mateado).
  * `score`: fim por pontuação; `winner` = maior pontuação entre jogadores
  * no jogo (`null` = empate técnico entre os melhores). */
+/** Em times, winner identifica uma vaga representante da equipe vencedora. */
 export type GameResult =
   | { type: "resign"; by: number | null; winner: number; at: string }
-  | { type: "draw"; at: string }
+  | { type: "draw"; reason?: "material"; at: string }
   | { type: "timeout"; by: number; winner: number; at: string }
   | { type: "checkmate"; winner: number; mated: number | null; at: string }
   | { type: "duck"; winner: number; reason: "capture" | "stalemate"; at: string }

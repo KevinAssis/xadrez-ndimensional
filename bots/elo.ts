@@ -13,7 +13,7 @@ import { fitRatings } from "./elo-fit";
 const anchors = ["sf-prof1", "sf-elo"] as const;
 const levels = Object.keys(BOT_LEVELS) as BotLevel[];
 type Participant = BotLevel | typeof anchors[number] | "estrategista-base";
-const caps: Record<BotLevel, number> = { aleatorio: 0, capturador: 120, tatico: 360, estrategista: 950 };
+const caps: Record<BotLevel, number> = { aleatorio: 0, capturador: 120, tatico: 360, estrategista: 950, mestre: 950 };
 const openings = [
   "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6",
   "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6",

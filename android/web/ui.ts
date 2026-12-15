@@ -47,7 +47,6 @@ input("remind").value = String(config.alerts.remind);
 input("low").value = String(config.alerts.low);
 input("daily").checked = config.alerts.daily;
 input("dailyTime").value = config.alerts.dailyTime;
-input("minutes").value = String(config.minutes);
 renderAccounts();
 
 el("saveServer").onclick = () => {
@@ -113,8 +112,7 @@ function renderStatus() {
 }
 el("start").onclick = () => {
   if (!config.player) return feedback("Entre na sua conta para acompanhar as partidas.");
-  config.minutes = valueIn(input("minutes"), 60);
-  if (save()) Android.start(config.minutes);
+  if (save()) Android.start();
 };
 el("stop").onclick = () => Android.stop();
 el("notifications").onclick = () => Android.notifications();

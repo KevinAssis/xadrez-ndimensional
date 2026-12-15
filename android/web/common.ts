@@ -5,7 +5,6 @@ export interface Config {
   approvedHttp: string | null;
   player: Account | null;
   alerts: { turn: boolean; remind: number; low: number; daily: boolean; dailyTime: string };
-  minutes: number;
 }
 declare global {
   interface Window {
@@ -23,7 +22,7 @@ declare global {
     allowed(): boolean;
     notifications(): void;
     battery(): void;
-    start(minutes: number): void;
+    start(): void;
     stop(): void;
     reminders(): string;
     saveReminders(json: string): void;
@@ -38,7 +37,6 @@ declare global {
 const defaults: Config = {
   server: "", approvedHttp: null, player: null,
   alerts: { turn: true, remind: 60, low: 5, daily: true, dailyTime: "19:00" },
-  minutes: 60,
 };
 export function settings(): Config {
   const stored = JSON.parse(Android.settings()) as Partial<Config> & { vaultError?: true };
@@ -47,7 +45,6 @@ export function settings(): Config {
     server: stored.server ?? defaults.server,
     approvedHttp: stored.approvedHttp ?? null,
     player: stored.player ?? null,
-    minutes: stored.minutes ?? defaults.minutes,
     alerts: { ...defaults.alerts, ...stored.alerts },
   };
 }

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
-import { botTimeBudget, DEFAULT_STRATEGIST_MS, type BotTask } from "../../core/src/bots";
+import { botTimeBudget, defaultBotMs, type BotTask } from "../../core/src/bots";
 import type { GameRecord, UserRecord } from "./types";
 
 const JOB_MS = 12_000;
@@ -75,7 +75,7 @@ export class BotDispatcher {
     const slot = game.players[player];
     return game.board.currentPlayer === player && game.history.length === historyLength &&
       game.time.updatedAt === lease.clockUpdatedAt && slot?.botLevel === level && slot.userId === lease.browser.owner &&
-      (level !== "estrategista" || ((slot.botThinkMs ?? DEFAULT_STRATEGIST_MS) === lease.task.thinkMs && slot.botNodeLimit === lease.task.maxNodes));
+      (slot.botThinkMs ?? defaultBotMs(level)) === lease.task.thinkMs && slot.botNodeLimit === lease.task.maxNodes;
   }
 
   invalidate(gameId: string, player: number): void {
@@ -124,11 +124,9 @@ export class BotDispatcher {
       const task: BotTask = {
         type: "bot-task", id: randomUUID(), gameId: game.id,
         player, historyLength: game.history.length, level: slot.botLevel,
+        thinkMs: slot.botThinkMs ?? defaultBotMs(slot.botLevel),
+        maxNodes: slot.botNodeLimit,
       };
-      if (slot.botLevel === "estrategista") {
-        task.thinkMs = slot.botThinkMs ?? DEFAULT_STRATEGIST_MS;
-        task.maxNodes = slot.botNodeLimit;
-      }
       const budget = botTimeBudget({ ...game.time, serverNow: now }, player, slot.botLevel, task.thinkMs);
       const lease = {
         task, socket, browser, expiresAt: now + Math.max(JOB_MS, budget + 7000), clockUpdatedAt: game.time.updatedAt,

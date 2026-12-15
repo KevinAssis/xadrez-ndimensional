@@ -1,4 +1,4 @@
-import { isBotLevel, isStrategistBudget, isStrategistNodeLimit } from "../../core/src/bots";
+import { hasDeepSearch, isBotLevel, isBotBudget, isStrategistNodeLimit } from "../../core/src/bots";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -76,9 +76,9 @@ export async function loadState(): Promise<{
           guestName: p.botLevel === "estrategista" && p.guestName === "Bot Estrategista"
             ? "Bot" : p.guestName ?? null,
           botLevel: p.userId && p.guestName && isBotLevel(p.botLevel) ? p.botLevel : undefined,
-          botThinkMs: p.userId && p.guestName && p.botLevel === "estrategista" && isStrategistBudget(p.botThinkMs)
+          botThinkMs: p.userId && p.guestName && isBotLevel(p.botLevel) && isBotBudget(p.botThinkMs)
             ? p.botThinkMs : undefined,
-          botNodeLimit: p.userId && p.guestName && p.botLevel === "estrategista" && isStrategistNodeLimit(p.botNodeLimit)
+          botNodeLimit: p.userId && p.guestName && hasDeepSearch(p.botLevel) && isStrategistNodeLimit(p.botNodeLimit)
             ? p.botNodeLimit : undefined,
         })),
         result: r.result ?? null,
@@ -305,7 +305,7 @@ function normalizeHistory(raw: unknown, dimensions: number): HistoryEntry[] {
           out.push({ type: "flag", by: o.by, removedPieces, at: o.at });
         }
       } else if (o.type === "draw") {
-        out.push({ type: "draw", at: o.at });
+        out.push({ type: "draw", at: o.at, ...(o.reason === "material" ? { reason: "material" as const } : {}) });
       } else if (o.type === "duck") {
         if (typeof o.winner !== "number" || (o.reason !== "capture" && o.reason !== "stalemate")) continue;
         out.push({ type: "duck", winner: o.winner, reason: o.reason, at: o.at });

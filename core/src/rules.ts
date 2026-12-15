@@ -211,6 +211,7 @@ export interface AttackOverride {
   rookFrom?: string;
   rookTo?: string;
   jokerPattern?: PieceKind | null;
+  liftDuck?: boolean;
 }
 
 function occAt(
@@ -225,7 +226,8 @@ function occAt(
     if (k === ov.fromKey || k === ov.rookFrom) return null;
     if (ov.removeAt && k === ov.removeAt) return null;
   }
-  return board.get(pos);
+  const occupant = board.get(pos);
+  return ov?.liftDuck && occupant?.kind === "duck" ? null : occupant;
 }
 
 /**
@@ -263,16 +265,6 @@ export function pieceAttacks(
   const kind = piece.kind === "joker" && ov?.jokerPattern !== undefined && piece.player !== ov.player
     ? ov.jokerPattern
     : board.movementKind(piece);
-  if (isVariantKind(kind)) {
-    if (equals(from, target)) return false;
-    const occupied = (pos: Position) => occAt(board, pos, ov);
-    const targetPiece = occupied(target);
-    if (targetPiece && targetPiece.player < 0) return false;
-    for (const [to, use] of variantDestinations(board, kind, piece.player, from, occupied, target)) {
-      if (use !== "quiet" && equals(to, target)) return true;
-    }
-    return false;
-  }
   if (kind === "pawn") {
     const plane = board.promotions[piece.player];
     if (plane === null) return false;
@@ -301,16 +293,28 @@ export function pieceAttacks(
   if (!dimensions) return false;
   if (kind === "king") return maxSteps === 1;
   if (dimensions === 2 && minSteps === 1 && maxSteps === 2 && (kind === "knight" || kind === "amazon")) return true;
-  if (minSteps !== maxSteps) return false;
+  if (kind === "knight") return false;
+  // Nas famílias deslizantes, só há obstáculo possível a partir de dois
+  // passos. Adie a consulta ao catálogo até descartar os tipos comuns.
   switch (kind) {
-    case "rook": return dimensions === 1 && lineClear(board, from, target, ov);
-    case "bishop": return dimensions === 2 && lineClear(board, from, target, ov);
-    case "unicorn": return dimensions === 3 && lineClear(board, from, target, ov);
-    case "balloon": return dimensions === 4 && lineClear(board, from, target, ov);
+    case "rook": if (dimensions !== 1) return false; break;
+    case "bishop": if (dimensions !== 2) return false; break;
+    case "unicorn": if (dimensions !== 3) return false; break;
+    case "balloon": if (dimensions !== 4) return false; break;
     case "queen":
-    case "amazon": return lineClear(board, from, target, ov);
-    default: return false;
+    case "amazon": break;
+    default: {
+      if (!isVariantKind(kind)) return false;
+      const occupied = (pos: Position) => occAt(board, pos, ov);
+      const targetPiece = occupied(target);
+      if (targetPiece && targetPiece.player < 0) return false;
+      for (const [to, use] of variantDestinations(board, kind, piece.player, from, occupied, target)) {
+        if (use !== "quiet" && equals(to, target)) return true;
+      }
+      return false;
+    }
   }
+  return minSteps === maxSteps && (maxSteps === 1 || lineClear(board, from, target, ov));
 }
 
 /**
@@ -345,7 +349,7 @@ export function kingUnderAttack(
   ov: AttackOverride | null = null
 ): boolean {
   for (let p = 0; p < board.numPlayers; p++) {
-    if (p === victim) continue;
+    if (board.allied(p, victim)) continue;
     if (isSquareAttacked(board, kingPos, p, ov)) return true;
   }
   return false;

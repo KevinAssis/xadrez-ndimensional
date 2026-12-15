@@ -1,0 +1,43 @@
+# Material mínimo para xeque-mate
+
+A tabela considera um rei atacante, um rei defensor isolado, tabuleiro retangular livre, eixos de tamanho pelo menos dois e a regra de último rei. Cada célula indica o menor número de peças adicionais daquela família que permite montar um mate em alguma posição. Os testes usam seis casas por eixo. Um tabuleiro menor pode ter menos espaço para a montagem.
+
+| Peça além do rei | 2D | 3D | 4D |
+|---|---:|---:|---:|
+| Dama | 1 | 1 | 1 |
+| Amazona | 1 | 1 | 1 |
+| Torre | 1 | 2 | 3 |
+| Bispo | 2 | 2 | 4 |
+| Cavalo | 2 | 2 | 4 |
+| Unicórnio | sem movimento | 4 | 3 |
+| Balão | sem movimento | sem movimento | 8 |
+
+A dama precisa de apoio no exemplo. Coloque o rei defensor na origem, a dama em (1,0,…) e o seu rei em (2,0,…). A dama dá xeque e cobre as fugas. O seu rei impede que o defensor capture a dama. Uma dama distante e sem apoio deixa uma fuga lateral ou diagonal ao longo da vizinhança do rei em tabuleiro livre.
+
+A tabela mede possibilidade de mate. Em 2D, por exemplo, dois cavalos conseguem montar uma posição de mate, mas o defensor pode evitar esse desfecho com jogo correto. A regra de posição morta exige impossibilidade de mate por qualquer sequência legal. [FIDE, artigo 5.2.2](https://handbook.fide.com/chapter/e012023) e [exemplo dos dois cavalos](https://support.chess.com/en/articles/8705277-what-does-insufficient-mating-material-mean).
+
+## Combinações mistas e exemplos
+
+Nas coordenadas abaixo, cada dígito representa um eixo na ordem X, Z, Y, W. O defensor está na origem e tem a vez. O rei atacante fica em 20, 200 ou 2000, salvo indicação em contrário. As letras T, B, C, U e L representam torre, bispo, cavalo, unicórnio e balão.
+
+- Em 2D, B10 + C21 também dá mate. Dois bispos precisam cobrir cores diferentes.
+- Em 3D, qualquer par entre T, B e C admite uma montagem. Exemplos mistos são T010 + B100, T010 + C211 e B100 + C210. Um unicórnio com apenas uma dessas peças deixa uma fuga. Com dois unicórnios há exemplos como T010 + U110 + U101.
+- Em 4D, um par dessas peças é insuficiente. Exemplos mínimos com três são T0100 + T0211 + B1000, T0100 + T0021 + C2110, T0200 + B1011 + C2111, T0200 + U1000 + U1100 e B1000 + C2111 + U0222. Com apenas bispos e cavalos são necessárias quatro peças, como B1000 + B0100 + C2100 + C2010. Com balões, T0100 + T0110 + L1100 + L1110 é outro exemplo mínimo.
+- Um peão pode promover. A escolha depende do plano, das opções de promoção e da posição. As peças opcionais, exceto a amazona da tabela, exigem análise individual.
+
+As montagens por família estão em [mating-material.test.ts](../core/src/tests/mating-material.test.ts). Os exemplos mistos são uma seleção. O motor conserva a partida em casos inconclusivos.
+
+## Como verificar os limites
+
+Em cada eixo escolha um passo que caiba no tabuleiro a partir do rei defensor. O rei e as casas vizinhas assim escolhidas formam um cubo de lado dois. Para evitar contato entre os reis, o atacante precisa estar a pelo menos dois passos em algum eixo. A face do cubo que contém o defensor e é perpendicular a esse eixo fica inteiramente fora do alcance do rei atacante. As outras peças precisam cobrir toda essa face, inclusive a casa do xeque. Uma peça atacante sobre uma fuga precisa de cobertura, pois pode ser capturada.
+
+A face tem 2, 4 ou 8 casas. Em 2D, a torre cobre até duas casas, o bispo e o cavalo até uma. Em 3D, uma torre, um bispo ou um cavalo cobre até duas casas, e o unicórnio cobre uma. Em 4D, o limite para torre, bispo, cavalo e unicórnio é de até três casas, e para balão é uma. Para o limite das torres, conte também as direções distintas quando a torre está dentro da face. Em 4D, bispos e cavalos atacam uma única cor por posição, portanto cada uma das duas cores da face requer ao menos duas peças entre bispos e cavalos. A paridade da soma das coordenadas define a cor.
+
+Para reproduzir a contagem, fixe a face em X=0 e as demais coordenadas em {0,1}. Enumere origens das peças entre −3 e 4 em cada eixo e conte os alvos distintos com `pieceAttacks` em tabuleiro livre. Isso inclui todos os saltos do cavalo. Para uma deslizante a mais de dois passos da face, as direções até duas casas vizinhas atingíveis têm os mesmos sinais e eixos ativos. Assim os alvos estão na mesma linha, com no máximo duas casas. Para unicórnio 3D e balão 4D o eixo X fixa a distância e há no máximo um alvo.
+
+## Aplicação às partidas
+
+- Em último rei, dois jogadores com apenas seus reis empatam. Contra rei isolado também há empate automático quando a cobertura é insuficiente. Bispos todos na mesma cor, inclusive dos dois lados, também deixam casas de fuga.
+- Paredes, peças inertes e peças do defensor podem ocupar fugas. A regra contra rei isolado exige tabuleiro livre. Se houver mais jogadores ou times, os aliados podem cobrir outras casas, e o rei exposto pode ser capturado antes do próprio turno. O empate automático por material nesse caso exige somente reis ativos e nenhum deles em xeque.
+- No Pato vence a captura do último rei rival ou o afogamento previsto pela variante. Por pontos, vale a apuração do placar.
+- Os níveis 2 a 5 avaliam o material ativo de cada lado, somando os aliados. Adotei três pontos de desvantagem frente ao lado mais forte como limiar para aceitar um empate sem penalidade. Com menos desvantagem, a busca penaliza o empate e a perda dos últimos recursos de mate. O mate tem prioridade. O nível 1 conserva o sorteio de lances.

@@ -1,24 +1,43 @@
+import { centralSquares, duckBlocks, positionalPlan, teamEndgame } from "./strategy";
 import { Board } from "./board";
 import { applyMoveOutcome, nextPlayer, type EngineGame } from "./engine";
 import { equals, posKey } from "./math";
+import { attackAfterMove } from "./moves";
+import { hasMatingMaterial, squareColor } from "./mating-material";
 import {
   defaultScoring, isInCheck, isSquareAttacked, kingUnderAttack, pieceAttacks, playersInCheck,
   type GameRules, type ScoringPieceKind,
 } from "./rules";
 import { displayMs } from "./time";
-import type { BoardSnapshot, GameResult, HistoryEntry, HistoryMoveEntry, Move, PieceKind, Position, TimeState } from "./types";
+import type { BoardSnapshot, GameResult, HistoryEntry, HistoryMoveEntry, Move, Piece, PieceKind, Position, TimeState } from "./types";
 
 export const BOT_LEVELS = {
-  aleatorio: { label: "Aleatório", depth: 0, nodes: 0, ms: 100 },
-  capturador: { label: "Capturador", depth: 1, nodes: 180, ms: 250 },
-  tatico: { label: "Tático", depth: 2, nodes: 1200, ms: 650 },
-  estrategista: { label: "Estrategista", depth: 4, nodes: 7000, ms: 1800 },
+  aleatorio: { number: 1, label: "Nível 1", depth: 0, nodes: 0, ms: 100 },
+  capturador: { number: 2, label: "Nível 2", depth: 1, nodes: 180, ms: 250 },
+  tatico: { number: 3, label: "Nível 3", depth: 2, nodes: 1200, ms: 650 },
+  estrategista: { number: 4, label: "Nível 4", depth: 4, nodes: 7000, ms: 1800 },
+  mestre: { number: 5, label: "Nível 5", depth: 5, nodes: 7000, ms: 1800 },
 } as const;
 
 export type BotLevel = keyof typeof BOT_LEVELS;
 
+/** IDs antigos continuam válidos em jogos salvos e nos clientes externos. */
+export function parseBotLevel(value: unknown): BotLevel | undefined {
+  if (isBotLevel(value)) return value;
+  return (Object.keys(BOT_LEVELS) as BotLevel[]).find(level => BOT_LEVELS[level].number === value);
+}
+
+export function defaultBotMs(level: BotLevel): number {
+  return hasDeepSearch(level) ? DEFAULT_STRATEGIST_MS : BOT_LEVELS[level].ms;
+}
+
+export function hasDeepSearch(level: unknown): boolean {
+  return level === "estrategista" || level === "mestre";
+}
+
 export const DEFAULT_STRATEGIST_MS = 10_000;
-export const MAX_STRATEGIST_MS = 60_000;
+export const BOT_HISTORY_TURNS = 8;
+export const MAX_BOT_MS = 60_000;
 export const STRATEGIST_NODE_LIMITS = [120, 950, 7000, 20_000] as const;
 export type StrategistNodeLimit = typeof STRATEGIST_NODE_LIMITS[number];
 
@@ -26,8 +45,8 @@ export function isStrategistNodeLimit(value: unknown): value is StrategistNodeLi
   return STRATEGIST_NODE_LIMITS.some((limit) => limit === value);
 }
 
-export function isStrategistBudget(value: unknown): value is number {
-  return typeof value === "number" && value >= 1000 && value <= MAX_STRATEGIST_MS && value % 1000 === 0;
+export function isBotBudget(value: unknown): value is number {
+  return typeof value === "number" && value >= 100 && value <= MAX_BOT_MS && value % 50 === 0;
 }
 
 export interface BotMove {
@@ -203,7 +222,7 @@ export interface BotOptions {
   maxMs?: number;
   maxNodes?: number;
   random?: () => number;
-  /** No Estrategista, usa o prazo para controlar o aprofundamento. */
+  /** Nos níveis 4 e 5, usa o prazo para controlar o aprofundamento. */
   timed?: boolean;
   onDepth?: (depth: number, nodes: number) => void;
 }
@@ -219,22 +238,38 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
   const deadline = Date.now() + (options.maxMs ?? profile.ms);
   const game = stateFrom(position);
   const root = game.board.currentPlayer;
-  const duel = game.board.duckChess ? duckOpponents(game).length === 1 : game.board.numPlayers === 2;
+  const duel = !game.board.teams && (game.board.duckChess ? duckOpponents(game).length === 1 : game.board.numPlayers === 2);
   const positional = profile.depth > 1;
-  const guideEndgame = level === "estrategista" && duel && game.board.d === 2 &&
+  const master = level === "mestre";
+  const centers = master || (game.board.teams && positional) ? centralSquares(game.board) : null;
+  const guideEndgame = hasDeepSearch(level) && duel && game.board.d === 2 &&
     !game.board.duckChess && game.rules.victory === "lastKing";
   const random = options.random ?? Math.random;
-  const timed = level === "estrategista" && options.timed;
+  const timed = hasDeepSearch(level) && options.timed;
   const maxDepth = timed ? 32 : profile.depth;
   const maxNodes = options.maxNodes ?? (timed ? Infinity : profile.nodes);
   const values = defaultScoring(game.board.d).capture;
   const scoreGame = game.rules.victory === "score" && !game.board.duckChess;
+  const guideTeams = master && game.board.d === 4 && !game.board.duckChess && !scoreGame &&
+    new Set(game.board.teams).size === 2;
+  // Com dois times, os saldos das equipes também são opostos.
+  const alphaBeta = duel || guideTeams;
+  const recentQuietMoves: HistoryMoveEntry[] = [];
+  if (guideTeams) {
+    const start = Math.max(0, position.history.length - game.board.numPlayers * BOT_HISTORY_TURNS);
+    for (let i = position.history.length - 1; i >= start; i--) {
+      const entry = position.history[i];
+      if (entry.type !== "move" || entry.captured || entry.promoted || entry.checkmate != null) break;
+      if (entry.player === root) recentQuietMoves.push(entry);
+      if (recentQuietMoves.length === BOT_HISTORY_TURNS) break;
+    }
+  }
   const recent = position.history.filter((entry): entry is HistoryMoveEntry => entry.type === "move" && entry.player === root).slice(-3);
   let nodes = 0;
   // Refutações silenciosas reaproveitadas na mesma distância da raiz.
   // A identidade só orienta a ordem; todo lance ainda passa pelo gerador legal.
   const cutoffMoves: (string | undefined)[] = [];
-  const orderCutoffs = timed && duel && !game.board.duckChess;
+  const orderCutoffs = (timed || master) && duel && !game.board.duckChess;
   const tacticalSearch = orderCutoffs && !scoreGame;
   const table = tacticalSearch ? new Map<string, SearchEntry>() : null;
   const moveKey = (move: BotMove) => posKey(move.from) + ">" + posKey(move.to) + ":" + (move.promotionKind ?? "");
@@ -245,6 +280,24 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
     return values[kind as ScoringPieceKind] ?? 0;
   }
 
+  // Compare exércitos inteiros na raiz, antes de simular qualquer troca.
+  // Uma peça menor de desvantagem já justifica assegurar o empate.
+  const playForMate = !scoreGame && !game.board.duckChess && profile.depth > 0 && hasMaterialToCompete();
+
+  function hasMaterialToCompete(): boolean {
+    const board = game.board;
+    const team = (player: number) => board.teams?.[player] ?? player;
+    const material = new Map<number, number>();
+    for (const [, piece] of board.iterPieces()) {
+      const p = piece.player;
+      if (p < 0 || board.inertPlayers.has(p) || game.eliminated.includes(p) || game.time.flagged[p]) continue;
+      const side = team(p);
+      material.set(side, (material.get(side) ?? 0) + value(piece.kind));
+    }
+    const own = material.get(team(root)) ?? 0;
+    return own + 3 > Math.max(...material.values());
+  }
+
   function center(board: Board, pos: Position): number {
     return pos.reduce((sum, x, axis) => sum + 1 - Math.abs(2 * x / (board.sizes[axis] - 1) - 1), 0) / board.d;
   }
@@ -253,25 +306,58 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
     const board = state.board;
     const totals = Array<number>(board.numPlayers).fill(0);
     if (state.result) {
+      if (state.result.type === "draw" && playForMate) {
+        return totals.map((_, p) => board.allied(p, root) ? -4 : 4);
+      }
       const winner = state.result.type === "draw" ? null : state.result.winner;
-      return totals.map((_, p) => winner === null ? 0 : p === winner ? WIN - ply : ply - WIN);
+      return totals.map((_, p) => winner === null ? 0 : board.allied(p, winner) ? WIN - ply : ply - WIN);
     }
     let piecesBesidesKings = 0;
+    let obstacles = false;
+    const pieces: [Position, Piece][] = [];
     for (const [pos, piece] of board.iterPieces()) {
-      if (piece.player < 0 || board.inertPlayers.has(piece.player) || state.eliminated.includes(piece.player)) continue;
+      if (piece.player < 0 || board.inertPlayers.has(piece.player) || state.eliminated.includes(piece.player)) {
+        obstacles = true;
+        continue;
+      }
       if (piece.kind !== "king") piecesBesidesKings++;
+      if (centers || playForMate) pieces.push([pos, piece]);
       const material = piece.kind === "joker"
         ? 1 + 0.75 * Math.min(15, value(board.jokerPattern(piece.player)))
         : value(piece.kind);
       let bonus = 0;
       if (positional && piece.kind !== "king") {
-        bonus += center(board, pos) * (piece.kind === "pawn" ? 0.28 : 0.55);
+        bonus += center(board, pos) * (master ? (piece.kind === "knight" ? 0.58 : 0.18) : (piece.kind === "pawn" ? 0.28 : 0.55));
         const plane = board.promotions[piece.player];
         if (piece.kind === "pawn" && plane) {
           bonus += 0.6 / Math.abs(plane.value - pos[plane.axis]);
         }
       }
       totals[piece.player] += material + bonus;
+    }
+    const teamEnding = guideTeams && pieces.length <= 12;
+    if (teamEnding) teamEndgame(board, totals, pieces);
+    if (centers) positionalPlan(board, totals, value, pieces, centers, master && !board.duckChess);
+    if (playForMate && piecesBesidesKings <= 8) {
+      const own = pieces.filter(([, piece]) => board.allied(root, piece.player) && piece.kind !== "king");
+      if (!own.length) totals[root] -= 6;
+      // Mesmo no horizonte da busca, verifique se o próximo adversário
+      // pode capturar legalmente a última peça que acompanha os reis.
+      if (own.length === 1 && !board.allied(root, board.currentPlayer)) {
+        const target = own[0][0];
+        for (const [from, attacker] of board.iterPieces(board.currentPlayer)) {
+          if (!pieceAttacks(board, attacker, from, target)) continue;
+          if (board.legalMoves(from, true).some(m => equals(m.to, target))) {
+            totals[root] -= 6;
+            break;
+          }
+        }
+      }
+      if (own.length && !obstacles && pieces.length - piecesBesidesKings === 2) {
+        const kinds = own.map(([, piece]) => piece.kind);
+        const oneColor = own.every(([pos, piece]) => piece.kind === "bishop" && squareColor(pos) === squareColor(own[0][0]));
+        if (oneColor || !hasMatingMaterial(board.d, kinds)) totals[root] -= 3;
+      }
     }
     // Com ampla vantagem no final, restringir o rei e aproximar o próprio
     // ajuda a converter material em mate em vez de repetir xeques.
@@ -291,9 +377,12 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
       for (const player of active) {
         const king = board.kingPos(player);
         if (!king) continue;
-        if (player !== current && isSquareAttacked(board, king, current)) totals[player] -= 38;
-        else if (player === current && kingUnderAttack(board, player, king)) totals[player] -= 2;
+        if (!board.allied(player, current) && isSquareAttacked(board, king, current)) {
+          if (master && duel) return totals.map((_, p) => p === current ? WIN - ply - 1 : ply + 1 - WIN);
+          totals[player] -= 38;
+        } else if (player === current && kingUnderAttack(board, player, king)) totals[player] -= 2;
       }
+      if (board.teams) return teamRatings(state, totals);
       return totals.map((total, player) => {
         if (!active.has(player)) return -WIN / 2;
         let bestOpponent = -Infinity;
@@ -308,9 +397,14 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
     }
     for (let player = 0; player < totals.length; player++) {
       if (scoreGame) totals[player] = totals[player] * 0.55 + state.scores[player];
-      if (state.eliminated.includes(player) || state.time.flagged[player]) totals[player] -= 250;
-      if (positional && isInCheck(board, player)) totals[player] -= 0.35;
+      if (!board.teams && (state.eliminated.includes(player) || state.time.flagged[player])) totals[player] -= 250;
+      if (positional && isInCheck(board, player)) {
+        const immediate = board.teams && !board.allied(player, board.currentPlayer) &&
+          isSquareAttacked(board, board.kingPos(player)!, board.currentPlayer);
+        totals[player] -= immediate ? 32 : board.teams && !teamEnding ? 2 : 0.35;
+      }
     }
+    if (board.teams) return teamRatings(state, totals);
     return totals.map((total, player) => {
       let bestOpponent = -Infinity;
       for (let p = 0; p < totals.length; p++) {
@@ -320,9 +414,28 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
     });
   }
 
+  // Cada participante avalia a posição pública no próprio turno. Pontos
+  // conquistados permanecem com o time mesmo após a eliminação do jogador.
+  function teamRatings(state: EngineGame, totals: number[]): number[] {
+    const teams = state.board.teams!;
+    const sides = new Map<number, number>();
+    for (const [p, team] of teams.entries()) {
+      const out = state.eliminated.includes(p) || state.time.flagged[p];
+      const contribution = out ? (scoreGame ? state.scores[p] : 0) : totals[p];
+      sides.set(team, (sides.get(team) ?? 0) + contribution);
+    }
+    return teams.map(team => {
+      let opponent = -Infinity;
+      for (const [other, score] of sides) {
+        if (team !== other) opponent = Math.max(opponent, score);
+      }
+      return Math.max(-WIN / 2, Math.min(WIN / 2, sides.get(team)! - opponent));
+    });
+  }
+
   function candidates(state: EngineGame, atRoot: boolean, tacticalOnly = false): Candidate[] {
     const { board } = state;
-    const opponents = board.duckChess ? duckOpponents(state) : [];
+    const opponents = board.duckChess ? duckOpponents(state).filter(p => !board.allied(p, board.currentPlayer)) : [];
     const list: Candidate[] = [];
     const player = board.currentPlayer;
     for (const [from, piece] of board.iterPieces(player)) {
@@ -331,14 +444,25 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
         const plane = board.promotions[player];
         const promotions = piece.kind === "pawn" && plane && move.to[plane.axis] === plane.value
           ? board.promotionOptions[player] : [undefined];
-        const places = board.requiresDuckPlacement(from, move.to)
-          ? duckSquares(board, move, opponents, profile.depth === 0 ? 3 : 6, random) : [undefined];
+        let places: (Position | undefined)[] = [undefined];
+        if (board.requiresDuckPlacement(from, move.to)) {
+          const next = capture?.kind === "king" ? opponents.find(p => p !== capture.player) : opponents[0];
+          places = master && next !== undefined
+            ? duckBlocks(board, piece, move, next, atRoot, random)
+            : duckSquares(board, move, opponents, profile.depth === 0 ? 3 : 6, random);
+        }
         for (const promotionKind of promotions) {
           for (const duckTo of places) {
-            const preference = atRoot && positional && !capture && recent[recent.length - 1] &&
+            let preference = atRoot && positional && !capture && recent[recent.length - 1] &&
               equals(recent[recent.length - 1].to, from) &&
               recent.some((past) => equals(past.from, move.to)) ? -0.22 : 0;
-            const priority = (capture ? 2 * value(capture.kind) - 0.15 * value(piece.kind) : 0)
+            if (atRoot && !capture && recentQuietMoves.some(m => equals(m.from, from) && equals(m.to, move.to))) {
+              preference -= 0.45;
+            }
+            // O gerador já garante que o rei não pode ser recapturado.
+            // O valor de 35 o fazia perder até para lances vazios no corte.
+            const attackerCost = piece.kind === "king" && !board.duckChess && !duel ? 0 : value(piece.kind);
+            const priority = (capture ? 2 * value(capture.kind) - 0.15 * attackerCost : 0)
               + (promotionKind ? value(promotionKind) : 0) + (move.castling ? 0.4 : 0)
               + (center(board, move.to) - center(board, from)) * 0.4 + preference + random() * 0.025;
             list.push({ from, to: move.to, promotionKind, duckTo, generated: move, priority, preference, quiet: !capture && !promotionKind });
@@ -348,6 +472,26 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
           if (!atRoot) throw LIMIT;
           return list;
         }
+      }
+    }
+    // Em equipes o gerador já protege o próprio rei. Antes de limitar a
+    // largura, preserve também defesas de aliados em xeque.
+    if (master && board.teams && !board.duckChess && list.length > width(state, atRoot)) {
+      const threatened: Position[] = [];
+      for (const p of board.turnOrder) {
+        if (p === player || !board.allied(player, p) || board.inertPlayers.has(p) || state.eliminated.includes(p)) continue;
+        const king = board.kingPos(p);
+        if (king && kingUnderAttack(board, p, king)) threatened.push(king);
+      }
+      if (!threatened.length) return list;
+      for (const candidate of list) {
+        if (Date.now() >= deadline) {
+          if (atRoot) break;
+          throw LIMIT;
+        }
+        const piece = board.get(candidate.from)!;
+        const after = attackAfterMove(board, piece, candidate.generated);
+        if (threatened.some(king => !kingUnderAttack(board, player, king, after))) candidate.priority += 24;
       }
     }
     return list;
@@ -372,9 +516,9 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
     const board = state.board;
     const last = state.history[0];
     const player = board.currentPlayer;
-    if (level !== "estrategista" || state.result || board.duckChess || last?.type !== "move" ||
-        !last.captured || last.player === player || isInCheck(board, player)) return best;
-    if (duel && (player === root ? best[root] >= beta : best[root] <= alpha)) return best;
+    if (!hasDeepSearch(level) || state.result || board.duckChess || last?.type !== "move" ||
+        !last.captured || board.allied(last.player, player) || isInCheck(board, player)) return best;
+    if (alphaBeta && (board.allied(player, root) ? best[root] >= beta : best[root] <= alpha)) return best;
 
     const replies: { move: BotMove; value: number }[] = [];
     for (const [from, piece] of board.iterPieces(player)) {
@@ -393,7 +537,7 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
     for (const { move } of replies.slice(0, 2)) {
       const reply = evaluate(advance(state, move, checkBefore), ply + 1);
       if (reply[player] > best[player]) best = reply;
-      if (duel && (player === root ? best[root] >= beta : best[root] <= alpha)) break;
+      if (alphaBeta && (board.allied(player, root) ? best[root] >= beta : best[root] <= alpha)) break;
     }
     return best;
   }
@@ -453,13 +597,20 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
     const checkBefore = new Set(playersInCheck(state.board));
     let best: number[] | undefined;
     let bestMove = moves[0];
+    let prediction: EngineGame | undefined;
+    // Para um aliado, prever só uma decisão local. Não construir uma
+    // sequência que dependa de ele seguir o plano do bot da raiz.
+    const allyTurn = player !== root && state.board.allied(root, player);
     for (const move of moves.slice(0, width(state))) {
-      const ratings = search(advance(state, move, checkBefore), depth - 1, ply + 1, alpha, beta);
+      const next = advance(state, move, checkBefore);
+      const ratings = allyTurn ? evaluate(next, ply + 1) : search(next, depth - 1, ply + 1, alpha, beta);
       if (!best || ratings[player] > best[player]) {
         best = ratings;
         bestMove = move;
+        if (allyTurn) prediction = next;
       }
-      if (duel) {
+      // A resposta local do aliado precisa ser escolhida antes do corte.
+      if (alphaBeta && !allyTurn) {
         if (player === root) alpha = Math.max(alpha, best[root]);
         else beta = Math.min(beta, best[root]);
         if (alpha >= beta) {
@@ -468,6 +619,7 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
         }
       }
     }
+    if (prediction && depth > 1) return search(prediction, depth - 1, ply + 1, alpha, beta);
     if (table && best && (!entry || entry.depth <= depth)) {
       if (table.size >= 24_000 && !entry) table.delete(table.keys().next().value!);
       table.set(key, { depth, score: best, move: moveKey(bestMove),
@@ -502,7 +654,7 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
         branches.sort((a, b) => b.score - a.score);
         let iterationMove = best;
         for (const branch of branches) {
-          const alpha = duel ? iterationBest - branch.move.preference : -Infinity;
+          const alpha = alphaBeta ? iterationBest - branch.move.preference : -Infinity;
           const score = search(branch.state, depth - 1, 1, alpha, Infinity)[root] + branch.move.preference;
           branch.score = score;
           if (score > iterationBest) {

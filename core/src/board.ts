@@ -125,12 +125,15 @@ export class Board {
   readonly duckChess: boolean;
   #duckKey: string | null = null;
   #jokerPatterns: (PieceKind | null)[];
-  #cells = new Map<string, Piece>();
+  // A busca percorre as mesmas casas muitas vezes em cada ramo.
+  // Guardar a posição evita reinterpretar a chave a cada teste de ataque.
+  #cells = new Map<string, { pos: Position; piece: Piece }>();
   #pawnMeta = new Map<string, PawnMeta>();
   #currentPlayer: number;
   #promotions: (PromotionPlane | null)[];
   #promotionOptions: PieceKind[][];
   #turnOrder: number[];
+  #teams: readonly number[] | undefined;
   #inertPlayers = new Set<number>();
   /** Estado de captura en passant disponível (a jogada anterior foi duplo passo de peão). */
   #enPassant: EnPassantState | null = null;
@@ -207,11 +210,31 @@ export class Board {
     this.d = d;
     this.sizes = sizes;
     this.numPlayers = numPlayers;
+    if (config.teams !== undefined) this.setTeams(config.teams);
     this.#promotions = promotions;
     this.#promotionOptions = promotionOptions;
     this.#turnOrder = [...config.turnOrder];
     this.#currentPlayer = initial;
     this.#jokerPatterns = Array(config.numPlayers).fill(null);
+  }
+
+  /** Sem agrupamento explícito, cada jogador é seu próprio time. */
+  get teams(): readonly number[] | undefined {
+    return this.#teams;
+  }
+
+  allied(a: number, b: number): boolean {
+    return a === b || (this.#teams !== undefined && this.#teams[a] === this.#teams[b]);
+  }
+
+  setTeams(teams: readonly number[]): void {
+    if (!Array.isArray(teams) || teams.length !== this.numPlayers ||
+        teams.some(t => !Number.isInteger(t) || t < 0 || t >= this.numPlayers)) {
+      throw new Error("Escolha um time válido para cada vaga.");
+    }
+    const count = new Set(teams).size;
+    if (count < 2) throw new Error("São necessários pelo menos dois times.");
+    this.#teams = count === this.numPlayers ? undefined : Object.freeze([...teams]);
   }
 
   get promotions(): (PromotionPlane | null)[] {
@@ -255,27 +278,27 @@ export class Board {
   /** Torres do jogador que AINDA não se moveram (para roque). */
   unmovedRooks(player: number): { id: number; pos: Position }[] {
     const out: { id: number; pos: Position }[] = [];
-    for (const [k, piece] of this.#cells.entries()) {
+    for (const { pos, piece } of this.#cells.values()) {
       if (piece.kind !== "rook" || piece.player !== player) continue;
       const id = piece.id;
       if (id === undefined || this.#movedRooks.has(id)) continue;
-      out.push({ id, pos: posFromKey(k) });
+      out.push({ id, pos });
     }
     return out;
   }
 
   /** Posições e peças, com filtro opcional por jogador. */
   *iterPieces(player?: number): IterableIterator<[Position, Piece]> {
-    for (const [k, piece] of this.#cells.entries()) {
-      if (player === undefined || piece.player === player) yield [posFromKey(k), piece];
+    for (const { pos, piece } of this.#cells.values()) {
+      if (player === undefined || piece.player === player) yield [pos, piece];
     }
   }
 
   /** Posição do rei do jogador (a primeira encontrada) ou `null` (sem rei). */
   kingPos(player: number): Position | null {
-    for (const [k, piece] of this.#cells.entries()) {
+    for (const { pos, piece } of this.#cells.values()) {
       if (piece.kind === "king" && piece.player === player) {
-        return posFromKey(k);
+        return pos;
       }
     }
     return null;
@@ -311,12 +334,12 @@ export class Board {
       if (p !== null) validatePromotion(p, this.sizes);
     }
     // Invariante (mesma regra de place): nenhum peão no próprio plano.
-    for (const [k, piece] of this.#cells.entries()) {
+    for (const { pos, piece } of this.#cells.values()) {
       if (piece.kind !== "pawn") continue;
       const plane = out[piece.player];
-      if (plane !== null && posFromKey(k)[plane.axis] === plane.value) {
+      if (plane !== null && pos[plane.axis] === plane.value) {
         throw new Error(
-          `peão em (${k.split("_").join(", ")}) ficaria sobre o próprio plano de promoção`
+          `peão em (${pos.join(", ")}) ficaria sobre o próprio plano de promoção`
         );
       }
     }
@@ -409,8 +432,7 @@ export class Board {
     if (!this.isInside(pos)) return null;
     const key = posKey(pos);
     if (key === this.#duckKey) return { kind: "duck", player: NO_PLAYER };
-    const piece = this.#cells.get(key);
-    return piece ?? null;
+    return this.#cells.get(key)?.piece ?? null;
   }
 
   place(pos: Position, piece: Piece): void {
@@ -443,15 +465,19 @@ export class Board {
       );
     }
     const id = piece.id ?? this.#nextPieceId++;
-    this.#cells.set(posKey(pos), { kind: piece.kind, player: piece.player, id });
+    const key = posKey(pos);
+    this.#cells.set(key, {
+      pos: Object.freeze([...pos]),
+      piece: { kind: piece.kind, player: piece.player, id },
+    });
     if (piece.kind === "pawn") {
-      this.#pawnMeta.set(posKey(pos), { firstMoveUsed: false });
+      this.#pawnMeta.set(key, { firstMoveUsed: false });
     }
   }
 
   take(pos: Position): Piece | null {
     const k = posKey(pos);
-    const piece = this.#cells.get(k) ?? null;
+    const piece = this.#cells.get(k)?.piece ?? null;
     if (piece) {
       this.#cells.delete(k);
       this.#pawnMeta.delete(k);
@@ -491,7 +517,7 @@ export class Board {
     const captured = this.get(to);
     if (captured?.kind !== "king") return true;
     const mover = this.get(from)?.player;
-    return this.#turnOrder.some((player) => player !== mover && player !== captured.player &&
+    return this.#turnOrder.some((player) => (mover === undefined || !this.allied(player, mover)) && player !== captured.player &&
       !this.#inertPlayers.has(player) && this.hasKing(player));
   }
 
@@ -685,10 +711,9 @@ export class Board {
 
   /** Checa que nenhum peão está no próprio plano de promoção. */
   hasPawnOnOwnPlane(): boolean {
-    for (const [k, piece] of this.#cells.entries()) {
+    for (const { pos, piece } of this.#cells.values()) {
       if (piece.kind !== "pawn") continue;
       const plane = this.promotions[piece.player];
-      const pos = posFromKey(k);
       if (plane !== null && pos[plane.axis] === plane.value) return true;
     }
     return false;
@@ -705,11 +730,12 @@ export class Board {
       duckChess: this.duckChess,
       sizes: this.sizes,
       numPlayers: this.numPlayers,
+      teams: this.#teams,
       promotions: this.#promotions.map((plane) => plane && { ...plane }),
       promotionOptions: this.#promotionOptions,
       turnOrder: this.#turnOrder,
     }, this.#currentPlayer);
-    for (const [key, piece] of this.#cells) board.#cells.set(key, { ...piece });
+    for (const [key, { pos, piece }] of this.#cells) board.#cells.set(key, { pos, piece: { ...piece } });
     for (const [key, meta] of this.#pawnMeta) board.#pawnMeta.set(key, { ...meta });
     board.#duckKey = this.#duckKey;
     board.#jokerPatterns = [...this.#jokerPatterns];
@@ -724,7 +750,7 @@ export class Board {
   /** Estado variável de uma posição. Use a chave apenas dentro da mesma partida. */
   searchKey(): string {
     const cells: string[] = [];
-    for (const [key, piece] of this.#cells) {
+    for (const [key, { piece }] of this.#cells) {
       const special = piece.kind === "pawn" ? this.#pawnMeta.get(key)?.firstMoveUsed === false :
         piece.kind === "rook" && !this.#kingMoved.has(piece.player) &&
         piece.id !== undefined && !this.#movedRooks.has(piece.id);
@@ -739,7 +765,7 @@ export class Board {
 
   snapshot(): BoardSnapshot {
     const cells: BoardSnapshot["cells"] = {};
-    for (const [k, piece] of this.#cells.entries()) {
+    for (const [k, { piece }] of this.#cells) {
       cells[k] = { kind: piece.kind, player: piece.player, id: piece.id };
     }
     if (this.#duckKey !== null) cells[this.#duckKey] = { kind: "duck", player: NO_PLAYER };
@@ -763,6 +789,7 @@ export class Board {
       movedRooks: [...this.#movedRooks],
       currentPlayer: this.#currentPlayer,
       numPlayers: this.numPlayers,
+      teams: this.#teams,
       promotions: [...this.#promotions],
       promotionOptions: this.#promotionOptions.map((o) => [...o]),
       turnOrder: [...this.#turnOrder],
@@ -777,6 +804,7 @@ export class Board {
         duckChess: snapshot.duckChess,
         sizes: snapshot.sizes,
         numPlayers: snapshot.numPlayers,
+        teams: snapshot.teams,
         promotions: snapshot.promotions,
         promotionOptions: Board.normalizePromotionOptions(
           snapshot.promotionOptions,

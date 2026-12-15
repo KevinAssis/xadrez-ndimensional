@@ -24,7 +24,7 @@ import {
   type TimeControl,
 } from "../../core/src/index";
 import { initStorage, loadState, saveState } from "./storage";
-import { isBotLevel, isStrategistBudget, isStrategistNodeLimit } from "../../core/src/bots";
+import { hasDeepSearch, BOT_LEVELS, parseBotLevel, isBotBudget, isStrategistNodeLimit } from "../../core/src/bots";
 import { BotDispatcher } from "./bot-dispatch";
 import { attachWs, notify } from "./ws";
 import {
@@ -276,6 +276,7 @@ function summary(g: GameRecord) {
     promotions: g.board.promotions,
     promotionOptions: g.board.promotionOptions,
     turnOrder: g.board.turnOrder,
+    teams: g.board.teams,
     // `serverNow` = agora (relógio do servidor): o client calibra o display
     // (displayMs) com `serverNow - Date.now()` e não trava se os relógios do
     // client e do servidor divergirem (ex.: celular fora de sincronia).
@@ -320,7 +321,12 @@ function nextActiveAfter(g: GameRecord, from: number): number {
 // vence quem estava na vez.
 function resignWinner(g: GameRecord, by: number | null): number {
   if (by === null) return g.board.currentPlayer;
-  return nextActiveAfter(g, by);
+  let winner = by;
+  for (let step = 0; step < g.board.numPlayers; step++) {
+    winner = nextActiveAfter(g, winner);
+    if (!g.board.allied(winner, by)) return winner;
+  }
+  return g.board.currentPlayer;
 }
 
 /**
@@ -329,15 +335,15 @@ function resignWinner(g: GameRecord, by: number | null): number {
  */
 function applyFlag(g: GameRecord, p: number, now: number): void {
   const t = g.time;
-  settleTime(t, p, now, g.board.duckChess ? g.eliminated : undefined); // consolida até o zero (hourglass: transfere o resto)
+  settleTime(t, p, now, g.board.duckChess || g.board.teams ? g.eliminated : undefined); // consolida até o zero (hourglass: transfere o resto)
   t.flagged[p] = true;
   t.updatedAt = now;
   g.drawProposal = null;
   const removedPieces: HistoryRemoval[] = [];
-  if (g.board.duckChess && g.board.numPlayers > 2) eliminatePlayer(g, p, null, removedPieces);
+  if (g.board.teams || (g.board.duckChess && g.board.numPlayers > 2)) eliminatePlayer(g, p, null, removedPieces);
   const active = g.board.turnOrder.filter((player) => !t.flagged[player] &&
-    (!g.board.duckChess || !g.eliminated.includes(player)));
-  if (active.length === 1 && g.rules.victory === "lastKing") {
+    (!(g.board.duckChess || g.board.teams) || !g.eliminated.includes(player)));
+  if (active.length && active.every(player => g.board.allied(player, active[0])) && g.rules.victory === "lastKing") {
     const winner = active[0]!;
     const at = new Date(now).toISOString();
     recordResult(g, { type: "timeout", by: p, winner, at });
@@ -887,6 +893,7 @@ app.post("/api/games", (req: Request, res: Response) => {
         numPlayers,
         promotions,
         promotionOptions,
+        teams: body.teams,
         turnOrder,
       });
 
@@ -1032,17 +1039,17 @@ app.post("/api/games/:id/guest", (req: Request, res: Response) => {
       .json({ error: "convidados apenas antes do inicio do jogo" });
   }
   const body = req.body ?? {};
-  const level: unknown = body.botLevel;
-  if (level !== undefined && !isBotLevel(level)) {
+  const level = parseBotLevel(body.botLevel);
+  if (body.botLevel !== undefined && !level) {
     return res.status(400).json({ error: "Nível de bot inválido." });
   }
   const thinkMs: unknown = body.botThinkMs;
-  if (thinkMs !== undefined && (level !== "estrategista" || !isStrategistBudget(thinkMs))) {
-    return res.status(400).json({ error: "O Estrategista aceita um tempo de 1 a 60 segundos." });
+  if (thinkMs !== undefined && (!level || !isBotBudget(thinkMs))) {
+    return res.status(400).json({ error: "O bot aceita um tempo de 0,1 a 60 segundos em passos de 0,05 s." });
   }
   const nodeLimit: unknown = body.botNodeLimit;
-  if (nodeLimit !== undefined && nodeLimit !== null && (level !== "estrategista" || !isStrategistNodeLimit(nodeLimit))) {
-    return res.status(400).json({ error: "Referência de Elo inválida." });
+  if (nodeLimit !== undefined && nodeLimit !== null && (!hasDeepSearch(level) || !isStrategistNodeLimit(nodeLimit))) {
+    return res.status(400).json({ error: "Limite de nós inválido." });
   }
   const name = (typeof body.name === "string" ? body.name.trim() : "") ||
     (level ? "Bot" : "");
@@ -1080,17 +1087,17 @@ app.post("/api/games/:id/bot-time", (req: Request, res: Response) => {
   if (!user) return res.status(401).json({ error: "Usuário não autenticado." });
   const slot = bodySlot(req);
   const bot = slot === null ? undefined : g.players[slot];
-  if (!bot || bot.userId !== user.id || bot.botLevel !== "estrategista") {
-    return res.status(403).json({ error: "Só o responsável pelo Estrategista pode ajustar seu tempo." });
+  if (!bot || bot.userId !== user.id || !bot.botLevel) {
+    return res.status(403).json({ error: "Só o responsável pelo bot pode ajustar seu tempo." });
   }
   if (g.status === "finished") return res.status(409).json({ error: "Jogo finalizado." });
   const thinkMs: unknown = req.body?.botThinkMs;
-  if (!isStrategistBudget(thinkMs)) {
-    return res.status(400).json({ error: "Escolha um tempo de 1 a 60 segundos." });
+  if (!isBotBudget(thinkMs)) {
+    return res.status(400).json({ error: "Escolha um tempo de 0,1 a 60 segundos em passos de 0,05 s." });
   }
   const requestedNodes: unknown = req.body?.botNodeLimit;
-  if (requestedNodes !== undefined && requestedNodes !== null && !isStrategistNodeLimit(requestedNodes)) {
-    return res.status(400).json({ error: "Referência de Elo inválida." });
+  if (requestedNodes !== undefined && requestedNodes !== null && (!hasDeepSearch(bot.botLevel) || !isStrategistNodeLimit(requestedNodes))) {
+    return res.status(400).json({ error: "Limite de nós inválido." });
   }
   const nodeLimit = requestedNodes === undefined ? bot.botNodeLimit : requestedNodes ?? undefined;
   if (bot.botThinkMs !== thinkMs || bot.botNodeLimit !== nodeLimit) {
@@ -1457,7 +1464,23 @@ app.post("/api/games/:id/promotions", (req: Request, res: Response) => {
   }
 });
 
-// Ordem de turnos: apenas o criador, antes do início.
+app.post("/api/games/:id/teams", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "Jogo não encontrado." });
+  const user = findUserFromReq(req);
+  if (!user) return res.status(401).json({ error: "Usuário não autenticado." });
+  if (!isGameAdmin(user, g) || g.status !== "pre") {
+    return res.status(403).json({ error: "Só o criador pode definir times antes do início." });
+  }
+  try {
+    g.board.setTeams(req.body?.teams);
+  } catch (err) {
+    return res.status(400).json({ error: err instanceof Error ? err.message : "Times inválidos." });
+  }
+  touch(g);
+  res.json({ ...summary(g), board: g.board.snapshot() });
+});
+
 app.post("/api/games/:id/reorder", (req: Request, res: Response) => {
   const g = games.get(req.params.id);
   if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
@@ -1716,8 +1739,8 @@ app.post("/api/games/:id/finish", (req: Request, res: Response) => {
     return res.status(409).json({ error: "jogo nao em andamento" });
   }
   const slot = g.players.find((p) => p.userId === u.id &&
-    (!g.board.duckChess || canVoteForDraw(g, p.id)));
-  if (g.board.duckChess && !slot && !isGameAdmin(u, g)) {
+    (!(g.board.duckChess || g.board.teams) || canVoteForDraw(g, p.id)));
+  if ((g.board.duckChess || g.board.teams) && !slot && !isGameAdmin(u, g)) {
     return res.status(403).json({ error: "você está fora do jogo" });
   }
   const by = slot?.id ?? null;
@@ -1733,7 +1756,7 @@ app.post("/api/games/:id/finish", (req: Request, res: Response) => {
 });
 
 function canVoteForDraw(g: GameRecord, player: number): boolean {
-  return !g.time.flagged[player] && (!g.board.duckChess || !g.eliminated.includes(player));
+  return !g.time.flagged[player] && (!(g.board.duckChess || g.board.teams) || !g.eliminated.includes(player));
 }
 
 // Empate: propor (só quem tem slot). Uma proposta por vez; quem joga um lance
@@ -1888,7 +1911,7 @@ app.post("/api/games/:id/move", (req: Request, res: Response) => {
         : parseKind(body.promotionKind),
       body.duckTo === undefined ? undefined : parsePosition(body.duckTo)
     );
-    settleTime(t, cur, now, board.duckChess ? g.eliminated : undefined);
+    settleTime(t, cur, now, board.duckChess || board.teams ? g.eliminated : undefined);
     applyMoveTime(t, cur, now);
     // Avança para o próximo jogador ATIVO (pula flagados/eliminados).
     board.setCurrentPlayer(nextActiveAfter(g, cur));

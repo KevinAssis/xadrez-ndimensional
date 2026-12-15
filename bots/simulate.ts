@@ -1,3 +1,4 @@
+import { pairs } from "./duplas";
 import { performance } from "node:perf_hooks";
 import { parseArgs } from "node:util";
 import { Board, defaultRules, resolveGame, standard2D, type EngineGame } from "../core/src/index";
@@ -9,6 +10,7 @@ const { values } = parseArgs({ options: {
   case: { type: "string" },
   nodes: { type: "string" },
   tempo: { type: "boolean" },
+  trace: { type: "boolean" },
 } });
 const rounds = Number(values.rounds);
 const maxPlies = Number(values.plies);
@@ -53,6 +55,10 @@ const cases: { name: string; board: () => Board; levels: BotLevel[] }[] = [
   { name: "pato", board: () => standard2D(true), levels: ["tatico", "estrategista"] },
   { name: "3d-pontos", board: () => custom(3), levels: ["capturador", "tatico", "estrategista"] },
   { name: "4d-pontos", board: () => custom(4), levels: ["capturador", "tatico", "estrategista"] },
+  ...[2, 3, 4].map(d => ({
+    name: d + "d-times", board: () => pairs(d),
+    levels: ["mestre", "estrategista", "mestre", "estrategista"] as BotLevel[],
+  })),
 ];
 
 if (values.case && !cases.some((item) => item.name === values.case)) {
@@ -64,10 +70,10 @@ for (const scenario of cases.filter((item) => !values.case || item.name === valu
   for (let round = 0; round < rounds; round++) {
     const board = scenario.board();
     const rules = defaultRules(board.d);
-    if (board.numPlayers > 2) {
+    if (board.numPlayers > 2 && (!board.teams || board.d === 3)) {
       rules.victory = "score";
-      rules.pieceFate = round % 2 === 0 ? "inert" : "remove";
-      rules.kingless = round % 2 === 0 ? "continue" : "eliminate";
+      rules.pieceFate = board.teams || round % 2 === 0 ? "inert" : "remove";
+      rules.kingless = board.teams || round % 2 === 0 ? "continue" : "eliminate";
     }
     const game: EngineGame = {
       board, rules, result: null, scores: Array(board.numPlayers).fill(0),
@@ -75,7 +81,7 @@ for (const scenario of cases.filter((item) => !values.case || item.name === valu
       time: { flagged: Array(board.numPlayers).fill(false) },
     };
     const lineup = scenario.levels.map((_, p) => scenario.levels[(p + round) % board.numPlayers]);
-    const seed = 1397 + Math.floor(round / board.numPlayers);
+    const seed = 1397 + Math.floor(round / (board.teams ? 2 : board.numPlayers));
     const random = seededRandom(seed);
     resolveGame(game);
     for (let ply = 0; !game.result && ply < maxPlies; ply++) {
@@ -94,6 +100,7 @@ for (const scenario of cases.filter((item) => !values.case || item.name === valu
       stat.nodes += decision.nodes;
       stats.set(level, stat);
       playBotMove(game, decision.move);
+      if (values.trace) console.log(JSON.stringify(game.history[ply]));
     }
     const result = game.result as EngineGame["result"];
     const winner = result && "winner" in result ? result.winner : null;
@@ -110,7 +117,7 @@ for (const scenario of cases.filter((item) => !values.case || item.name === valu
     console.log(JSON.stringify({
       caso: scenario.name, rodada: round + 1, seed, lineup, lances: game.history.length - Number(!!result),
       resultado: result?.type ?? "sem resultado", vencedor: winner === null ? null : lineup[winner],
-      pontos: game.scores, eliminados: game.eliminated, ...counts,
+      times: board.teams, pontos: game.scores, eliminados: game.eliminated, ...counts,
     }));
   }
 }

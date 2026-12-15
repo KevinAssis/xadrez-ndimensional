@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { chooseBotMove, playBotMove } from "../bots";
-import { Board, defaultRules, standard2D, type EngineGame } from "../index";
+import { Board, defaultRules, isInCheck, isSquareAttacked, standard2D, type EngineGame } from "../index";
 
 it("distingue direitos especiais e reconhece posições equivalentes na busca", () => {
   const board = standard2D();
@@ -87,6 +87,92 @@ it("retorna um turno completo de Pato mesmo sem orçamento para expandir nós", 
   expect(game.board.currentPlayer).toBe(1);
 });
 
+it("o nível 5 repõe o bloqueio do pato ao capturar, ignorando falsos atacantes alinhados", () => {
+  const setup = new Board({
+    dimensions: 2, sizes: [8, 8], numPlayers: 2, duckChess: true,
+    turnOrder: [0, 1], promotions: [null, null],
+  });
+  setup.place([0, 0], { player: 0, kind: "king" });
+  setup.place([2, 4], { player: 0, kind: "knight" });
+  setup.place([7, 7], { player: 1, kind: "king" });
+  setup.place([0, 5], { player: 1, kind: "bishop" });
+  setup.place([7, 0], { player: 1, kind: "rook" });
+  setup.place([4, 5], { player: 1, kind: "queen" });
+  const snapshot = setup.snapshot();
+  snapshot.cells["6_0"] = { player: -1, kind: "duck" };
+  const board = Board.fromSnapshot(snapshot);
+  const game = state(board);
+  const { move } = chooseBotMove({ ...game, board: snapshot }, "mestre", {
+    maxMs: Infinity, maxNodes: 1, random: () => 0,
+  });
+  expect(move?.to).toEqual([4, 5]);
+  expect(move?.duckTo).toEqual([5, 0]);
+  playBotMove(game, move!);
+  expect(isSquareAttacked(board, [0, 0], 1)).toBe(false);
+});
+
+it("o nível 5 prioriza a defesa do rei aliado antes de cortar os lances em 4D", () => {
+  const board = new Board({
+    dimensions: 4, sizes: [6, 6, 6, 6], numPlayers: 3, turnOrder: [0, 1, 2],
+    promotions: [null, null, null], teams: [0, 1, 0],
+  });
+  board.place([0, 0, 0, 0], { player: 0, kind: "king" });
+  board.place([2, 2, 2, 2], { player: 0, kind: "queen" });
+  board.place([5, 4, 5, 5], { player: 1, kind: "king" });
+  board.place([5, 4, 0, 0], { player: 1, kind: "rook" });
+  board.place([0, 4, 0, 0], { player: 2, kind: "king" });
+  const game = state(board);
+  expect(board.legalMoves([2, 2, 2, 2]).length).toBeGreaterThan(56);
+  expect(isInCheck(board, 2)).toBe(true);
+  const { move } = chooseBotMove({ ...game, board: board.snapshot() }, "mestre", {
+    maxMs: Infinity, maxNodes: 1, random: () => 0,
+  });
+  playBotMove(game, move!);
+  expect(isInCheck(board, 2)).toBe(false);
+});
+
+it("o nível 5 protege o avanço do peão aliado e alcança a vez dele na busca 4D", () => {
+  const board = new Board({
+    dimensions: 4, sizes: [6, 6, 2, 2], numPlayers: 4, turnOrder: [0, 1, 2, 3],
+    promotions: [5, 0, 5, 0].map(value => ({ axis: 0, value })), teams: [3, 1, 3, 1],
+  });
+  board.place([2, 0, 0, 0], { kind: "king", player: 0 });
+  board.place([5, 5, 0, 1], { kind: "king", player: 1 });
+  board.place([0, 5, 0, 0], { kind: "king", player: 2 });
+  board.place([5, 4, 1, 0], { kind: "king", player: 3 });
+  board.place([3, 2, 1, 1], { kind: "pawn", player: 2 });
+  const game = state(board);
+  const position = { ...game, board: board.snapshot() };
+  const options = { maxMs: Infinity, timed: true, random: () => 0 };
+  const quick = chooseBotMove(position, "mestre", { ...options, maxNodes: 23 });
+  playBotMove(game, quick.move!);
+  expect(isSquareAttacked(board, [4, 2, 1, 1], 0)).toBe(true);
+
+  const deeper = chooseBotMove(position, "mestre", { ...options, maxNodes: 950 });
+  expect(deeper.depth).toBeGreaterThanOrEqual(3);
+  expect(deeper.nodes).toBeLessThanOrEqual(950);
+});
+
+it("o nível 5 cobre a casa de promoção em vez de ganhar um cavalo e deixar uma dama livre", () => {
+  const board = new Board({
+    dimensions: 2, sizes: [8, 8], numPlayers: 2, turnOrder: [0, 1],
+    promotions: [{ axis: 0, value: 7 }, { axis: 0, value: 0 }],
+  });
+  board.place([0, 7], { player: 0, kind: "king" });
+  board.place([3, 3], { player: 0, kind: "rook" });
+  board.place([7, 7], { player: 1, kind: "king" });
+  board.place([1, 0], { player: 1, kind: "pawn" });
+  board.place([3, 6], { player: 1, kind: "knight" });
+  const game = state(board);
+  const decision = chooseBotMove({ ...game, board: board.snapshot() }, "mestre", {
+    maxMs: Infinity, maxNodes: 18, random: () => 0,
+  });
+  expect(decision.depth).toBe(1);
+  playBotMove(game, decision.move!);
+  playBotMove(game, { from: [1, 0], to: [0, 0], promotionKind: "queen" });
+  expect(board.legalMoves(decision.move!.to).some(m => m.captures && m.to[0] === 0 && m.to[1] === 0)).toBe(true);
+});
+
 it("vence no modo Pato ao capturar o rei sem enviar destino para o pato", () => {
   const board = new Board({
     dimensions: 2, sizes: [4, 4], numPlayers: 2, duckChess: true,
@@ -109,12 +195,13 @@ it("aprofunda além do perfil enquanto há orçamento e preserva a última itera
   });
   for (let row = 0; row < 5; row++) {
     for (let col = 0; col < 5; col++) {
-      if ((row === 0 && col <= 1) || (row === 4 && col >= 3)) continue;
+      if ((row === 0 && col <= 1) || (row === 4 && col >= 3) || (row === 2 && col === 2)) continue;
       board.place([row, col], { player: -1, kind: "wall" });
     }
   }
   board.place([0, 0], { player: 0, kind: "king" });
   board.place([4, 4], { player: 1, kind: "king" });
+  board.place([2, 2], { player: 1, kind: "rook" });
   const position = { ...state(board), board: board.snapshot() };
   const depths: number[] = [];
   const options = { maxNodes: 25, maxMs: Infinity, random: () => 0 };
@@ -237,4 +324,22 @@ it("copia a posição de busca com pato, Coringa, en passant e promoção sem co
   branch.move([6, 3], [4, 3], undefined, [5, 2]);
   branch.get([3, 4])!.kind = "rook";
   expect(board.snapshot()).toEqual(snapshot);
+});
+
+it("preserva a posição ao reutilizar coordenadas entre ramos de busca", () => {
+  const board = new Board({
+    dimensions: 4, sizes: [12, 13, 14, 15], numPlayers: 2, turnOrder: [0, 1], promotions: [null, null],
+  });
+  const from = [10, 11, 12, 13];
+  board.place(from, { kind: "king", player: 0 });
+  from[0] = 0;
+  const fork = board.forkPosition();
+  const [pos] = [...fork.iterPieces()][0];
+  expect(pos).toEqual([10, 11, 12, 13]);
+  expect(Object.isFrozen(pos)).toBe(true);
+  fork.move(pos, [9, 11, 12, 13]);
+  expect(fork.kingPos(0)).toEqual([9, 11, 12, 13]);
+  expect(board.kingPos(0)).toEqual(pos);
+  expect(board.snapshot().cells["10_11_12_13"]).toMatchObject({ kind: "king", player: 0 });
+  expect(Board.fromSnapshot(board.snapshot()).snapshot()).toEqual(board.snapshot());
 });

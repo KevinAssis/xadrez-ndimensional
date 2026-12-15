@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { isStrategistBudget, type StrategistNodeLimit } from "@core/bots";
-  import StrategistSettings from "./StrategistSettings.svelte";
+  import { isBotBudget, type BotLevel, type StrategistNodeLimit } from "@core/bots";
+  import BotSettings from "./BotSettings.svelte";
 
+  export let level: BotLevel;
   export let name: string;
   export let thinkMs: number;
   export let maxNodes: StrategistNodeLimit | null;
@@ -12,8 +13,8 @@
   let saving = false;
   $: seconds = thinkMs / 1000;
   $: nodeLimit = maxNodes;
-  $: ms = Number(seconds) * 1000;
-  $: valid = isStrategistBudget(ms);
+  $: ms = Math.round(Number(seconds) * 1000);
+  $: valid = isBotBudget(ms);
 
   async function submit() {
     if (!valid || saving) return;
@@ -24,7 +25,7 @@
 </script>
 
 <form on:submit|preventDefault={submit}>
-  <StrategistSettings {name} bind:seconds bind:nodeLimit />
+  <BotSettings {level} {name} bind:seconds bind:nodeLimit />
   <button type="submit" class="secondary" disabled={!valid || saving || (ms === thinkMs && nodeLimit === maxNodes)}>
     Salvar configuração
   </button>

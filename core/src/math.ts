@@ -2,6 +2,9 @@ import { Position } from "./types";
 
 /** Chave única de uma posição (ex.: "1_4" ou "2_0_3"). */
 export function posKey(pos: Position): string {
+  if (pos.length === 2) return pos[0] + "_" + pos[1];
+  if (pos.length === 3) return pos[0] + "_" + pos[1] + "_" + pos[2];
+  if (pos.length === 4) return pos[0] + "_" + pos[1] + "_" + pos[2] + "_" + pos[3];
   return pos.join("_");
 }
 

@@ -91,17 +91,16 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void battery() {
             runOnUiThread(() -> startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)));
         }
-        @JavascriptInterface public void start(int minutes) {
+        @JavascriptInterface public void start() {
             runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this)
                 .setTitle("Executar em segundo plano?")
-                .setMessage("O app acompanha os turnos e os relógios, mesmo com a tela apagada. Você pode parar pela notificação.")
+                .setMessage("O app acompanha os turnos e os relógios, mesmo com a tela apagada. O monitoramento não tem prazo. Você pode parar no app ou pela notificação.")
                 .setNegativeButton("Cancelar", null)
                 .setPositiveButton("Iniciar", (dialog, which) -> {
                     if (Build.VERSION.SDK_INT >= 33 && !allowed()) {
                         requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
                     }
-                    startForegroundService(new Intent(MainActivity.this, MonitorService.class)
-                        .putExtra("minutes", Math.max(1, Math.min(minutes, 1440))));
+                    startForegroundService(new Intent(MainActivity.this, MonitorService.class));
                 }).show());
         }
         @JavascriptInterface public void stop() {

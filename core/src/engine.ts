@@ -12,6 +12,7 @@
 import {
   hasLegalMove,
   isInCheck,
+  isSquareAttacked,
   playersInCheck,
   scoreEventBase,
   type GameRules,
@@ -20,6 +21,7 @@ import {
   type StaleCheckRule,
 } from "./rules";
 import { type Board } from "./board";
+import { insufficientMaterial } from "./mating-material";
 import {
   VARIANT_PIECES,
   type VariantPieceKind,
@@ -274,11 +276,19 @@ export function resolveGame(g: EngineGame, removed?: HistoryRemoval[]): GameResu
       } else {
         // eliminate/capture: rei removido como se capturado. Em score, a
         // regra `kingless` decide o destino do jogador sem rei.
-        if (g.rules.victory === "score" && g.rules.kingless === "continue") {
-          kinglessContinue(g, cur, g.lastMover, removed);
-        } else {
-          eliminatePlayer(g, cur, g.lastMover, removed);
+        // Um aliado pode ter jogado entre o xeque e a vez da vítima.
+        let cause = g.lastMover;
+        if (g.board.teams) {
+          const king = g.board.kingPos(cur)!;
+          const checks = (p: number) => !g.board.allied(p, cur) && isSquareAttacked(g.board, king, p);
+          if (cause === null || !checks(cause)) cause = g.board.turnOrder.find(checks) ?? null;
         }
+        if (g.rules.victory === "score" && g.rules.kingless === "continue") {
+          kinglessContinue(g, cur, cause, removed);
+        } else {
+          eliminatePlayer(g, cur, cause, removed);
+        }
+        if (g.board.teams && checkEnd(g)) break;
         g.board.setCurrentPlayer(nextPlayer(g, cur));
       }
     } else {
@@ -296,27 +306,29 @@ export function resolveGame(g: EngineGame, removed?: HistoryRemoval[]): GameResu
 
 /**
  * Condições de fim por estado (depois de cada lance):
- * - lastKing: sobrou exatamente 1 rei (entre jogadores no jogo) → checkmate
+ * - lastKing: sobrou um jogador ou time com rei → checkmate
  *   (em 2p o mate já foi decidido pelo `resolveGame`; aqui cobre a captura).
- * - score: 0 reis, ou no máximo 1 jogador no jogo → melhor pontuação
+ * - score: 0 reis, ou no máximo 1 lado com peças em jogo → melhor pontuação
  *   (empate técnico entre os melhores → winner null).
  */
 export function checkEnd(g: EngineGame): GameResult | null {
   if (g.result) return g.result;
   const n = g.board.numPlayers;
+  const teams = g.board.teams;
   const active = Array.from({ length: n }, (_, i) => i).filter((p) =>
-    inGame(g, p)
+    inGame(g, p) && (!teams || !g.time.flagged[p])
   );
+  const sides = (players: number[]) => teams ? new Set(players.map(p => teams[p])).size : players.length;
   if (g.board.duckChess) {
     const kings = active.filter((player) => !g.time.flagged[player] && g.board.hasKing(player));
-    if (kings.length === 1) {
+    if (sides(kings) === 1) {
       recordResult(g, { type: "duck", winner: kings[0], reason: "capture", at: new Date().toISOString() });
     }
     return g.result;
   }
   if (g.rules.victory === "lastKing") {
     const kings = active.filter((p) => g.board.hasKing(p));
-    if (kings.length === 1) {
+    if (sides(kings) === 1) {
       recordResult(g, {
         type: "checkmate",
         winner: kings[0],
@@ -326,10 +338,19 @@ export function checkEnd(g: EngineGame): GameResult | null {
             : null,
         at: new Date().toISOString(),
       });
+    } else if (kings.length >= 2 && insufficientMaterial(g.board, kings.length) &&
+        (n === 2 || !kings.some(p => isInCheck(g.board, p)))) {
+      recordResult(g, { type: "draw", reason: "material", at: new Date().toISOString() });
     }
   } else {
     const kingsLeft = active.filter((p) => g.board.hasKing(p)).length;
-    if (kingsLeft === 0 || active.length <= 1) {
+    // Continuar sem rei mantém o direito aos pontos, mas um time sem
+    // nenhuma peça jamais poderá voltar a jogar. Não deixar os aliados
+    // restantes jogando entre si indefinidamente.
+    const contenders = teams && g.rules.kingless === "continue"
+      ? active.filter(p => !g.board.iterPieces(p).next().done)
+      : active;
+    if (kingsLeft === 0 || sides(contenders) <= 1) {
       const pool =
         active.length > 0
           ? active
@@ -337,8 +358,12 @@ export function checkEnd(g: EngineGame): GameResult | null {
       let winner: number | null = null;
       let best = -Infinity;
       let tie = false;
+      const seen = new Set<number>();
       for (const p of pool) {
-        const s = g.scores[p] ?? 0;
+        if (teams && seen.has(teams[p])) continue;
+        // A equipe ativa conserva os pontos ganhos pelos aliados eliminados.
+        if (teams) seen.add(teams[p]);
+        const s = teams ? teamScore(teams, g.scores, teams[p]) : g.scores[p] ?? 0;
         if (s > best + 1e-9) {
           best = s;
           winner = p;
@@ -352,6 +377,10 @@ export function checkEnd(g: EngineGame): GameResult | null {
     }
   }
   return g.result;
+}
+
+export function teamScore(teams: readonly number[], scores: readonly number[], team: number): number {
+  return scores.reduce((sum, score, p) => teams[p] === team ? sum + score : sum, 0);
 }
 
 /** Contexto do lance para a entrada de histórico (o `board.move` já aplicado). */
@@ -424,7 +453,7 @@ export function applyMoveOutcome(
     }
   }
   const after = new Set(playersInCheck(board));
-  const newChecks = [...after].filter((p) => !checkBefore.has(p));
+  const newChecks = [...after].filter((p) => !checkBefore.has(p) && !board.allied(p, mover));
   for (const _p of newChecks) {
     applyScoreEvent(g, mover, { type: "check" });
   }
@@ -433,7 +462,7 @@ export function applyMoveOutcome(
   }
   syncInert(g);
   // No Pato, a captura final tem prioridade sobre o afogamento do sobrevivente.
-  if (board.duckChess) checkEnd(g);
+  if (board.duckChess || board.teams) checkEnd(g);
   resolveGame(g, removedPieces);
   checkEnd(g);
   // Xeque-mate causado por esta jogada: rei capturado, nova eliminação na

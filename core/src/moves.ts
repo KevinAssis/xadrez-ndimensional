@@ -1,7 +1,7 @@
 import { Move, Piece, Position } from "./types";
 import type { Board } from "./board";
 import { addPositions, posKey, signCombinations, subsets } from "./math";
-import { kingUnderAttack } from "./rules";
+import { kingUnderAttack, type AttackOverride } from "./rules";
 import { isVariantKind, jumpDirections, variantDestinations } from "./variant-moves";
 
 function slide(
@@ -216,7 +216,7 @@ function pawnMoves(board: Board, from: Position, piece: Piece): Move[] {
   const ep = piece.kind === "pawn" ? board.enPassant : null;
   if (
     ep !== null &&
-    ep.player !== piece.player &&
+    !board.allied(ep.player, piece.player) &&
     ep.axis === a &&
     from[a] === ep.pawnPos[a]
   ) {
@@ -300,6 +300,18 @@ function generateFor(
   }
 }
 
+export function attackAfterMove(board: Board, piece: Piece, move: Move): AttackOverride {
+  return {
+    fromKey: posKey(move.from),
+    toKey: posKey(move.to),
+    player: piece.player,
+    removeAt: move.enPassant ? posKey(move.enPassant.capturedAt) : undefined,
+    rookFrom: move.castling ? posKey(move.castling.rookFrom) : undefined,
+    rookTo: move.castling ? posKey(move.castling.rookTo) : undefined,
+    jokerPattern: board.movementKind(piece),
+  };
+}
+
 export function legalMovesFor(board: Board, from: Position, mode: "all" | "tactical" | "first" = "all"): Move[] {
   const piece = board.get(from);
   if (!piece) return [];
@@ -313,7 +325,7 @@ export function legalMovesFor(board: Board, from: Position, mode: "all" | "tacti
     if (mode === "tactical" && !m.captures && !(promotion && m.to[promotion.axis] === promotion.value)) return false;
     if (!board.isInside(m.to)) return false;
     const occ = board.get(m.to);
-    if (occ && occ.player === board.currentPlayer) return false;
+    if (occ && board.allied(occ.player, piece.player)) return false;
     // 2 jogadores: o rei não pode ser capturado (o jogo termina em
     // xeque-mate antes); em 3+, capturar o rei é o xeque-mate.
     if (board.duckChess) return true;
@@ -346,15 +358,7 @@ export function legalMovesFor(board: Board, from: Position, mode: "all" | "tacti
     const kp: Position | null = piece.kind === "king" ? m.to : ownKing;
     if (
       kp !== null &&
-      kingUnderAttack(board, piece.player, kp, {
-        fromKey: posKey(from),
-        toKey: posKey(m.to),
-        player: piece.player,
-        removeAt: m.enPassant ? posKey(m.enPassant.capturedAt) : undefined,
-        rookFrom: m.castling ? posKey(m.castling.rookFrom) : undefined,
-        rookTo: m.castling ? posKey(m.castling.rookTo) : undefined,
-        jokerPattern: board.movementKind(piece),
-      })
+      kingUnderAttack(board, piece.player, kp, attackAfterMove(board, piece, m))
     ) {
       return false;
     }

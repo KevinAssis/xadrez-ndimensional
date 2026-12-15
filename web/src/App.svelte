@@ -22,6 +22,7 @@
     defaultRules,
     PROMOTION_KINDS,
     playersInCheck,
+    teamScore,
     type TimeControl,
     type TimeState,
     type GameRules,
@@ -51,8 +52,8 @@
     type WsStatus,
   } from "./ws.js";
   import BotTimeForm from "./BotTimeForm.svelte";
-  import StrategistSettings from "./StrategistSettings.svelte";
-  import { DEFAULT_STRATEGIST_MS, isStrategistBudget, botMoveBody, botPaceMs, botTimeBudget, type BotDecision, type BotLevel, type BotTask, type StrategistNodeLimit } from "@core/bots";
+  import BotSettings from "./BotSettings.svelte";
+  import { hasDeepSearch, BOT_HISTORY_TURNS, BOT_LEVELS, defaultBotMs, isBotBudget, botMoveBody, botPaceMs, botTimeBudget, type BotDecision, type BotLevel, type BotTask, type StrategistNodeLimit } from "@core/bots";
   import { playPlaceSound, unlockPlaceSound } from "./sound.js";
   import { resolveMode, LEGACY_LAYOUT_KEY, type AutoLayout } from "./layout.js";
 
@@ -100,6 +101,7 @@
     /** Peças em que o peão pode se promover, por jogador (criador define em pre). */
     promotionOptions: string[][];
     turnOrder: number[];
+    teams?: number[];
     creator: { id: string; name: string };
     players: PlayerInfo[];
     createdAt: string;
@@ -1448,9 +1450,16 @@
     s === "pre" ? "não iniciado" : s === "active" ? "em andamento" : "finalizado";
 
   // Nome exibido do jogador em um slot (ou rótulo do slot).
-  function playerNameFor(g: GameDetail | null, i: number): string {
-    const p = g?.players.find((x) => x.id === i);
-    return p ? p.name : `J${i + 1}`;
+  function playerNameFor(g: GameSummary | null, i: number): string {
+    const name = g?.players.find((x) => x.id === i)?.name ?? `J${i + 1}`;
+    return g?.teams ? `${name} · T${g.teams[i] + 1}` : name;
+  }
+
+  function winnerName(g: GameSummary, i: number): string {
+    if (!g.teams) return playerNameFor(g, i);
+    const team = g.teams[i];
+    const members = g.players.filter(p => g.teams?.[p.id] === team).map(p => p.name);
+    return `Time ${team + 1} (${members.join(", ")})`;
   }
 
   // Editor de plano de promoção (um slot por vez; só o criador edita).
@@ -1469,7 +1478,7 @@
   let guestSlot: number | null = null;
   let guestName = "";
   let guestBotLevel: BotLevel | null = null;
-  let guestBotSeconds: number | undefined = DEFAULT_STRATEGIST_MS / 1000;
+  let guestBotSeconds: number | undefined;
   let guestBotNodes: StrategistNodeLimit | null = null;
 
   type AppearanceEdit = { color?: string | null; outline?: string | null };
@@ -1796,10 +1805,10 @@
     if (game === null || game.status !== "active" || game.time.control.kind === "none") return 0;
     let min = Infinity;
     for (const pid of game.turnOrder) {
-      if (game.time.flagged[pid] || (game.duckChess && game.eliminated.includes(pid))) continue;
+      if (game.time.flagged[pid] || ((game.duckChess || game.teams) && game.eliminated.includes(pid))) continue;
       // Date.now() (não nowTick) para não criar ciclo: nowTick é escrito pelo timer
       // que depende deste valor; o derived reavalia a cada polling (5s) via `game`.
-      const ms = displayMs(game.time, pid, game.board.currentPlayer, Date.now(), game.duckChess ? game.eliminated : undefined);
+      const ms = displayMs(game.time, pid, game.board.currentPlayer, Date.now(), game.duckChess || game.teams ? game.eliminated : undefined);
       if (ms < min) min = ms;
     }
     if (min === Infinity) return 0;
@@ -1834,7 +1843,7 @@
     const out = new Set<number>();
     if (game !== null && game.status === "active" && game.time.control.kind !== "none") {
       for (const pid of game.turnOrder) {
-        if (!game.time.flagged[pid] && (!game.duckChess || !game.eliminated.includes(pid)) && displayMs(game.time, pid, game.board.currentPlayer, serverNowTick, game.duckChess ? game.eliminated : undefined) < CLOCK_LOW_MS) out.add(pid);
+        if (!game.time.flagged[pid] && (!(game.duckChess || game.teams) || !game.eliminated.includes(pid)) && displayMs(game.time, pid, game.board.currentPlayer, serverNowTick, game.duckChess || game.teams ? game.eliminated : undefined) < CLOCK_LOW_MS) out.add(pid);
       }
     }
     return out;
@@ -2029,9 +2038,9 @@
   async function addGuest(i: number): Promise<void> {
     if (!game) return;
     const level = guestBotLevel;
-    const botThinkMs = level === "estrategista" ? Number(guestBotSeconds) * 1000 : undefined;
-    if (level === "estrategista" && !isStrategistBudget(botThinkMs)) {
-      error = "Escolha um tempo de 1 a 60 segundos.";
+    const botThinkMs = level ? Math.round(Number(guestBotSeconds) * 1000) : undefined;
+    if (level && !isBotBudget(botThinkMs)) {
+      error = "Escolha um tempo de 0,1 a 60 segundos em passos de 0,05 s.";
       return;
     }
     const name = guestName.trim() || (level ? "Bot" : "");
@@ -2042,7 +2051,7 @@
     loading = true;
     error = "";
     try {
-      const g = await post<GameDetail>(`/games/${game.id}/guest`, { slot: i, name, botLevel: level ?? undefined, botThinkMs, botNodeLimit: level ? guestBotNodes : undefined });
+      const g = await post<GameDetail>(`/games/${game.id}/guest`, { slot: i, name, botLevel: level ?? undefined, botThinkMs, botNodeLimit: hasDeepSearch(level) ? guestBotNodes : undefined });
       game = g;
       selected = null;
       legal = new Set();
@@ -2089,7 +2098,7 @@
     guestSlot = i;
     guestName = "";
     guestBotLevel = level;
-    guestBotSeconds = DEFAULT_STRATEGIST_MS / 1000;
+    guestBotSeconds = level ? defaultBotMs(level) / 1000 : undefined;
     guestBotNodes = null;
   }
 
@@ -2100,6 +2109,30 @@
     } else {
       void registerSlot(i);
     }
+  }
+
+  async function saveTeams(teams: number[]): Promise<void> {
+    if (!game || loading) return;
+    const id = game.id;
+    loading = true;
+    error = "";
+    try {
+      const updated = await post<GameDetail>(`/games/${id}/teams`, { teams });
+      if (game?.id === id) game = updated;
+    } catch (e) {
+      error = e instanceof Error ? e.message : "Erro ao salvar times.";
+    } finally {
+      loading = false;
+    }
+  }
+
+  function changeTeam(player: number, select: HTMLSelectElement) {
+    if (!game) return;
+    const teams = [...(game.teams ?? range(game.numPlayers))];
+    const next = Number(select.value);
+    select.value = String(teams[player]);
+    teams[player] = next;
+    void saveTeams(teams);
   }
 
   // Troca a posição de um slot na ordem de turnos (criador).
@@ -2826,46 +2859,49 @@
     if (!g.drawProposal) return 0;
     const byUserId = g.drawProposal.byUserId;
     return g.players.filter((p) => p.userId !== byUserId &&
-      !g.time.flagged[p.id] && (!g.duckChess || !g.eliminated.includes(p.id))).length;
+      !g.time.flagged[p.id] && (!(g.duckChess || g.teams) || !g.eliminated.includes(p.id))).length;
   }
 
   function duckResultLabel(g: GameSummary, result: Extract<GameResult, { type: "duck" }>): string {
     const reason = result.reason === "stalemate" ? "ficou sem lances" :
       g.numPlayers === 2 ? "capturou o rei" : "ficou com o último rei";
-    return `🦆 ${playerNameFor(g, result.winner)} venceu (${reason})`;
+    return `🦆 ${winnerName(g, result.winner)} venceu (${reason})`;
   }
 
   // Rótulo do resultado (tela do jogo). "" = jogo ainda sem resultado.
   function resultLabel(g: GameSummary): string {
     if (!g.result) return "";
     if (g.result.type === "duck") return duckResultLabel(g, g.result);
-    if (g.result.type === "draw") return "🤝 Empate";
-    if (g.result.type === "checkmate")
-      return `♚ Xeque-mate — ${playerNameFor(g, g.result.winner)} venceu (eliminou ${playerNameFor(g, g.result.mated)})`;
+    if (g.result.type === "draw") return g.result.reason === "material" ? "🤝 Empate por material insuficiente" : "🤝 Empate";
+    if (g.result.type === "checkmate") {
+      const victim = g.result.mated === null ? "" : ` (eliminou ${playerNameFor(g, g.result.mated)})`;
+      return `♚ Xeque-mate — ${winnerName(g, g.result.winner)} venceu${victim}`;
+    }
     if (g.result.type === "score")
       return g.result.winner === null
         ? "🏆 Empate por pontuação"
-        : `🏆 Vitória por pontuação: ${playerNameFor(g, g.result.winner)}`;
+        : `🏆 Vitória por pontuação: ${winnerName(g, g.result.winner)}`;
     if (g.result.type === "timeout")
-      return `⏰ Tempo esgotado — vencedor: ${playerNameFor(g, g.result.winner)}`;
+      return `⏰ Tempo esgotado — vencedor: ${winnerName(g, g.result.winner)}`;
     const by = g.result.by === null ? "o criador" : playerNameFor(g, g.result.by);
-    return `🏆 Vencedor: ${playerNameFor(g, g.result.winner)} (desistiu ${by})`;
+    return `🏆 Vencedor: ${winnerName(g, g.result.winner)} (desistiu ${by})`;
   }
 
   // Rótulo curto (listagem).
   function resultShort(g: GameSummary): string {
     if (!g.result) return "";
+    if (g.teams && g.result.type !== "draw" && g.result.winner !== null) return `Venceu o time ${g.teams[g.result.winner] + 1}`;
     if (g.result.type === "duck") return duckResultLabel(g, g.result);
-    if (g.result.type === "draw") return "🤝 empate";
+    if (g.result.type === "draw") return g.result.reason === "material" ? "🤝 empate por material insuficiente" : "🤝 empate";
     if (g.result.type === "checkmate")
       return `♚ venceu (xeque-mate em ${playerNameFor(g, g.result.mated)})`;
     if (g.result.type === "score")
       return g.result.winner === null
         ? "🤝 empate por pontuação"
-        : `🏆 venceu por pontuação (${playerNameFor(g, g.result.winner)})`;
+        : `🏆 venceu por pontuação (${winnerName(g, g.result.winner)})`;
     if (g.result.type === "timeout")
       return `⏰ venceu (tempo esgotado de ${playerNameFor(g, g.result.by)})`;
-    return `🏆 venceu ${playerNameFor(g, g.result.winner)}`;
+    return `🏆 venceu ${winnerName(g, g.result.winner)}`;
   }
 
   // ---------- tempo ----------
@@ -2971,8 +3007,8 @@
     return `Mova uma peça e coloque o pato em outra casa vazia. A captura do último rei adversário encerra a partida antes de mover o pato. Não há xeque. ${end} Quem começa o turno sem lances legais também vence por afogamento.`;
   }
 
-  function canVoteInDuckGame(g: GameSummary, u: User | null): boolean {
-    return !g.duckChess || (u !== null && g.players.some((p) =>
+  function canVoteInGame(g: GameSummary, u: User | null): boolean {
+    return !(g.duckChess || g.teams) || (u !== null && g.players.some((p) =>
       p.userId === u.id && !g.eliminated.includes(p.id) && !g.time.flagged[p.id]));
   }
 
@@ -2980,7 +3016,7 @@
   function rulesSummary(g: GameSummary): string {
     if (g.duckChess) return duckRulesSummary(g.numPlayers);
     if (g.numPlayers < 3) {
-      return "Regras clássicas de 2 jogadores: o rei não pode ser capturado; xeque-mate encerra o jogo e afogamento dá empate.";
+      return "O rei não pode ser capturado. Xeque-mate vence. Afogamento ou material insuficiente para mate dá empate.";
     }
     const v = g.rules.victory === "score" ? "Pontuação" : "Último rei vivo";
     const f = g.rules.pieceFate === "inert" ? "peças inertes" : "peças removidas";
@@ -3064,21 +3100,21 @@
       case "resign":
         return `🏳️ Desistência de ${
           e.by === null ? "o criador" : playerNameFor(g, e.by)
-        } — venceu ${playerNameFor(g, e.winner)}`;
+        } — venceu ${winnerName(g, e.winner)}`;
       case "timeout":
-        return `⏰ Tempo esgotado: ${playerNameFor(g, e.by)} perdeu — venceu ${playerNameFor(g, e.winner)}`;
+        return `⏰ Tempo esgotado: ${playerNameFor(g, e.by)} perdeu — venceu ${winnerName(g, e.winner)}`;
       case "flag":
         return `⏰ Tempo esgotado: ${playerNameFor(g, e.by)} · peças retiradas: ${e.removedPieces.length}`;
       case "draw":
-        return "🤝 Empate";
+        return e.reason === "material" ? "🤝 Empate por material insuficiente" : "🤝 Empate";
       case "checkmate":
-        return `♛ Xeque-mate! Venceu ${playerNameFor(g, e.winner)}${
+        return `♛ Xeque-mate! Venceu ${winnerName(g, e.winner)}${
           e.mated === null ? "" : ` — ${playerNameFor(g, e.mated)} foi mateado`
         }`;
       case "score":
         return e.winner === null
           ? "🤝 Empate por pontuação"
-          : `🏆 Vitória por pontuação: ${playerNameFor(g, e.winner)}`;
+          : `🏆 Vitória por pontuação: ${winnerName(g, e.winner)}`;
       default:
         return "";
     }
@@ -3887,7 +3923,7 @@
       if (user?.id !== owner || sessionToken !== auth || current.status !== "active" ||
           current.currentPlayer !== task.player || current.history.length !== task.historyLength ||
           slot?.userId !== owner || slot.botLevel !== task.level || current.time.flagged[task.player] ||
-          (task.thinkMs !== undefined && ((slot.botThinkMs ?? DEFAULT_STRATEGIST_MS) !== task.thinkMs ||
+          (task.thinkMs !== undefined && ((slot.botThinkMs ?? defaultBotMs(task.level)) !== task.thinkMs ||
             (slot.botNodeLimit ?? undefined) !== task.maxNodes))) {
         failBotTask(task);
         return;
@@ -3915,7 +3951,7 @@
       worker.postMessage({
         position: { board: current.board, rules: current.rules, scores: current.scores,
           eliminated: current.eliminated, lastMover: current.lastMover, time: { flagged: current.time.flagged },
-          result: current.result, history: current.history.slice(-current.numPlayers * 4) },
+          result: current.result, history: current.history.slice(-current.numPlayers * BOT_HISTORY_TURNS) },
         level: task.level, maxMs: botTimeBudget(current.time, task.player, task.level, task.thinkMs),
         timed: task.thinkMs !== undefined, maxNodes: task.maxNodes,
         paceMs: botPaceMs(current.time, task.player),
@@ -6006,6 +6042,8 @@
     font-style: italic;
   }
   .slot-btns {
+    min-width: 0;
+    flex-wrap: wrap;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -7369,6 +7407,20 @@
               </div>
             {/if}
 
+            {#if game.numPlayers > 2 && (isCreatorGame() || game.teams)}
+              <div class="help-text">
+                {#if isCreatorGame()}
+                  Escolha o mesmo time nas vagas que vão jogar juntas. Mantenha pelo menos dois times.
+                  {#if game.teams}
+                    <button class="tiny" disabled={loading} on:click={() => saveTeams(range(game.numPlayers))}>Voltar ao modo individual</button>
+                  {/if}
+                {/if}
+                {#if game.teams}
+                  Aliados não se capturam nem dão xeque entre si. Cada um move suas peças e defende seu rei.
+                  {game.rules.victory === "score" ? "Os pontos dos integrantes se somam, mesmo após a eliminação." : "Vence o último time com rei."}
+                {/if}
+              </div>
+            {/if}
             <div class="slot-list">
               {#each game.turnOrder as pid, pos (pid)}
                 <div class="player-card {openPlayerCard === pid ? 'open' : ''}">
@@ -7394,6 +7446,14 @@
                     <span class="slot-swatch" style="background:{playerColor(game.id, pid, colorEdits)}"></span>
                     <span class="slot-name">{playerNameFor(game, pid)}</span>
                     <span class="slot-turno">#{pos + 1}</span>
+                    {#if game.numPlayers > 2 && isCreatorGame()}
+                      <select aria-label={"Time da vaga " + (pid + 1)} disabled={loading}
+                        value={game.teams?.[pid] ?? pid} on:change={(e) => changeTeam(pid, e.currentTarget)}>
+                        {#each range(game.numPlayers) as team}
+                          <option value={team}>Time {team + 1}</option>
+                        {/each}
+                      </select>
+                    {/if}
                     <span class="slot-promo {game.promotions[pid] === null ? 'unset' : ''}">
                       {#if game.promotions[pid]}
                         {AXIS_LABELS[game.promotions[pid].axis]} = {game.promotions[pid].value}
@@ -7424,7 +7484,18 @@
                             on:keydown={(e) => { if (e.key === "Enter") void addGuest(pid); }}
                           />
                           {#if guestBotLevel}
-                            <StrategistSettings bind:seconds={guestBotSeconds} bind:nodeLimit={guestBotNodes} />
+                            <label>Nível
+                              <select aria-label="Nível do bot" value={guestBotLevel} on:change={(e) => {
+                                guestBotLevel = e.currentTarget.value as BotLevel;
+                                guestBotSeconds = defaultBotMs(guestBotLevel) / 1000;
+                                guestBotNodes = null;
+                              }}>
+                                {#each Object.entries(BOT_LEVELS) as [key, profile]}
+                                  <option value={key}>{profile.label}</option>
+                                {/each}
+                              </select>
+                            </label>
+                            <BotSettings level={guestBotLevel} bind:seconds={guestBotSeconds} bind:nodeLimit={guestBotNodes} />
                           {/if}
                           <button class="tiny" title={guestBotLevel ? "Confirmar bot" : "Confirmar co-jogador"} disabled={loading} on:click={() => addGuest(pid)}>
                             ✓
@@ -7471,9 +7542,9 @@
                     {/if}
                   </div>
 
-                  {#if game.players[pid]?.botLevel === "estrategista" && game.players[pid]?.userId === user?.id}
-                    <BotTimeForm name={game.players[pid].name}
-                      thinkMs={game.players[pid].botThinkMs ?? DEFAULT_STRATEGIST_MS}
+                  {#if game.players[pid]?.botLevel && game.players[pid]?.userId === user?.id}
+                    <BotTimeForm level={game.players[pid].botLevel} name={game.players[pid].name}
+                      thinkMs={game.players[pid].botThinkMs ?? defaultBotMs(game.players[pid].botLevel)}
                       maxNodes={game.players[pid].botNodeLimit ?? null}
                       save={(ms, nodes) => saveBotTime(pid, ms, nodes)} />
                   {/if}
@@ -7851,10 +7922,10 @@
             {#if game.status === "active" && game.time.control.kind !== "none" && !simMode}
               <div class="strip-clocks" role="timer">
                 {#each game.turnOrder as pid (pid)}
-                  <span class="clock {game.board.currentPlayer === pid ? 'current' : ''} {displayMs(game.time, pid, game.board.currentPlayer, serverNowTick, game.duckChess ? game.eliminated : undefined) === 0 ? 'flagged' : ''} {clockLowSet.has(pid) ? 'low' : ''}" title={playerNameFor(game, pid)}>
+                  <span class="clock {game.board.currentPlayer === pid ? 'current' : ''} {displayMs(game.time, pid, game.board.currentPlayer, serverNowTick, game.duckChess || game.teams ? game.eliminated : undefined) === 0 ? 'flagged' : ''} {clockLowSet.has(pid) ? 'low' : ''}" title={playerNameFor(game, pid)}>
                     <span class="slot-swatch" style="background:{playerColor(game.id, pid, game.playerColors)}"></span>
                     <span class="clock-name">{playerNameFor(game, pid)}</span>
-                    <strong>{formatClock(displayMs(game.time, pid, game.board.currentPlayer, serverNowTick, game.duckChess ? game.eliminated : undefined))}</strong>
+                    <strong>{formatClock(displayMs(game.time, pid, game.board.currentPlayer, serverNowTick, game.duckChess || game.teams ? game.eliminated : undefined))}</strong>
                   </span>
                 {/each}
               </div>
@@ -7890,10 +7961,8 @@
           {/if}
           {#if turnBot && !simMode}
             <div class="strip-banner turn-line" role="status">
-              🤖 Vez de {playerNameFor(game, game.currentPlayer)}.
-              {#if turnBot === "estrategista"}
-                Até {(game.players[game.currentPlayer]?.botThinkMs ?? DEFAULT_STRATEGIST_MS) / 1000} s.
-              {/if}
+              🤖 Vez de {playerNameFor(game, game.currentPlayer)} · {BOT_LEVELS[turnBot].label}.
+              Até {((game.players[game.currentPlayer]?.botThinkMs ?? defaultBotMs(turnBot)) / 1000).toLocaleString("pt-BR")} s.
               {#if botTask?.gameId === game.id}Calculando neste navegador.
               {:else}A jogada depende de um navegador conectado à conta do responsável.{/if}
             </div>
@@ -7961,17 +8030,24 @@
                     {/each}
                   </div>
                   {#if game.status === "active"}
-                    {#each game.players.filter((slot) => slot.botLevel === "estrategista" && slot.userId === user?.id && !game.eliminated.includes(slot.id) && !game.time.flagged[slot.id]) as slot (slot.id)}
-                      <BotTimeForm name={slot.name} thinkMs={slot.botThinkMs ?? DEFAULT_STRATEGIST_MS}
+                    {#each game.players.filter((slot) => slot.botLevel && slot.userId === user?.id && !game.eliminated.includes(slot.id) && !game.time.flagged[slot.id]) as slot (slot.id)}
+                      <BotTimeForm level={slot.botLevel} name={slot.name} thinkMs={slot.botThinkMs ?? defaultBotMs(slot.botLevel)}
                         maxNodes={slot.botNodeLimit ?? null} save={(ms, nodes) => saveBotTime(slot.id, ms, nodes)} />
                     {/each}
                   {/if}
                   <p class="hint">{game.d}D · {game.sizes.join(" × ")} · {rulesLabel(game) || "Regras clássicas"}</p>
                   {#if game.duckChess}<p class="hint">{rulesSummary(game)}</p>{/if}
                 </section>
-                {#if game.status === "active" && game.rules.victory === "score"}
+                {#if game.rules.victory === "score" && (game.status === "active" || game.teams)}
                   <section class="drawer-section">
                     <h3>Placar</h3>
+                    {#if game.teams}
+                      <div class="scores">
+                        {#each [...new Set(game.teams)] as team}
+                          <strong>Time {team + 1} · {formatScore(teamScore(game.teams, viewScores, team))}</strong>
+                        {/each}
+                      </div>
+                    {/if}
                     <div class="scores" role="status">
                       {#each game.turnOrder as pid (pid)}
                         <span
@@ -8068,7 +8144,7 @@
             title: "Iniciar o jogo (requer todos os slots preenchidos e planos definidos)",
           }]
         : []),
-      ...(game !== null && game.status === "active" && isPlayerGame() && (canVoteInDuckGame(game, user) || isCreatorGame())
+      ...(game !== null && game.status === "active" && isPlayerGame() && (canVoteInGame(game, user) || isCreatorGame())
         ? [{
             label: "Desistir",
             danger: true,
@@ -8076,13 +8152,13 @@
             title: "Desistir do jogo (unilateral) — vence o próximo jogador da vez",
           }]
         : []),
-      ...(game !== null && game.status === "active" && isPlayerGame() && canVoteInDuckGame(game, user) && !game.drawProposal
+      ...(game !== null && game.status === "active" && isPlayerGame() && canVoteInGame(game, user) && !game.drawProposal
         ? [{ label: "Empate", on: proposeDraw, title: "Propor empate aos outros jogadores" }]
         : []),
-      ...(game !== null && game.status === "active" && game.drawProposal && isPlayerGame() && canVoteInDuckGame(game, user) && !isDrawProposer()
+      ...(game !== null && game.status === "active" && game.drawProposal && isPlayerGame() && canVoteInGame(game, user) && !isDrawProposer()
         ? [{ label: "Aceitar empate", on: acceptDraw, title: "Aceitar a proposta de empate pendente" }]
         : []),
-      ...(game !== null && game.status === "active" && game.drawProposal && isPlayerGame() && canVoteInDuckGame(game, user)
+      ...(game !== null && game.status === "active" && game.drawProposal && isPlayerGame() && canVoteInGame(game, user)
         ? [{
             label: isDrawProposer() ? "Cancelar proposta" : "Rejeitar empate",
             danger: true,

@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
-import { BOT_LEVELS, botMoveBody, botPaceMs, botTimeBudget, chooseBotMove, type BotLevel, type BotPosition } from "../core/src/bots";
+import { BOT_LEVELS, botMoveBody, botPaceMs, botTimeBudget, chooseBotMove, parseBotLevel, type BotPosition } from "../core/src/bots";
 import type { TimeState } from "../core/src/types";
 
 const { values } = parseArgs({ options: {
@@ -12,19 +12,20 @@ const { values } = parseArgs({ options: {
   ajuda: { type: "boolean" },
 } });
 if (values.ajuda) {
-  console.log("npm run bot -- --url URL --jogo ID [--nivel aleatorio|capturador|tatico|estrategista] [--vaga 0] [--tempo-seg 10]");
+  console.log("npm run bot -- --url URL --jogo ID [--nivel 1..5] [--vaga 0] [--tempo-seg 10]");
   console.log("Defina XADREZ_BOT_TOKEN ou XADREZ_BOT_USER e XADREZ_BOT_PASSWORD.");
   process.exit(0);
 }
 const seconds = values["tempo-seg"] === undefined ? undefined : Number(values["tempo-seg"]);
 const requestedSlot = values.vaga === undefined ? undefined : Number(values.vaga);
-if (!values.url || !values.jogo || !Object.hasOwn(BOT_LEVELS, values.nivel!) ||
-    (seconds !== undefined && (!Number.isFinite(seconds) || seconds < 1 || seconds > 300)) ||
+const requestedLevel = parseBotLevel(Number(values.nivel)) ?? parseBotLevel(values.nivel);
+if (!values.url || !values.jogo || !requestedLevel ||
+    (seconds !== undefined && (!Number.isFinite(seconds) || seconds < 0.1 || seconds > 300)) ||
     (requestedSlot !== undefined && (!Number.isInteger(requestedSlot) || requestedSlot < 0 || requestedSlot > 23))) {
   throw new Error("Informe --url, --jogo e parâmetros válidos. Consulte --ajuda.");
 }
 
-const level = values.nivel as BotLevel;
+const level = requestedLevel;
 const server = new URL(values.url);
 if (server.protocol !== "https:" && server.protocol !== "http:") throw new Error("Use uma URL HTTP ou HTTPS.");
 const path = "/games/" + encodeURIComponent(values.jogo);
@@ -56,7 +57,10 @@ async function request<T>(path: string, body?: object): Promise<T> {
     signal: AbortSignal.timeout(10000),
   });
   const data = await response.json().catch(() => null);
-  if (!response.ok) throw new HttpError(data?.error ?? "HTTP " + response.status, response.status);
+  if (!response.ok) {
+    const message = data && typeof data === "object" && "error" in data ? data.error : null;
+    throw new HttpError(typeof message === "string" ? message : "HTTP " + response.status, response.status);
+  }
   return data as T;
 }
 
