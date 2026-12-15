@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { Board, checkEnd, defaultRules, resolveGame, type EngineGame, type PieceKind } from "../index";
+import { Board, checkEnd, defaultRules, pieceAttacks, resolveGame, type EngineGame, type PieceKind } from "../index";
 import { chooseBotMove, playBotMove } from "../bots";
 
 function setup(d: number, players = 2, duckChess = false): EngineGame {
@@ -39,6 +39,24 @@ it.each(mates)("confirma o mate mínimo em %iD com %s", (d, kind, squares) => {
   reduced.board = board.forkPosition();
   reduced.board.take(positions[0]);
   expect(checkEnd(reduced)).toMatchObject({ type: "draw", reason: "material" });
+});
+
+it("deixa pelo menos duas fugas na face 4D se a dama não estiver adjacente", () => {
+  // O eixo 0 separa os reis por pelo menos dois passos. Em cada um dos
+  // outros eixos, oriente um passo para dentro. Ignore bloqueios, dando à
+  // dama a maior cobertura possível. Ver a redução em docs/mates-minimos.md.
+  const { board } = setup(4);
+  const king = [2, 2, 2, 2];
+  const face = Array.from({ length: 7 }, (_, i) =>
+    king.map((x, a) => a === 0 ? x : x + (((i + 1) >> (a - 1)) & 1)));
+  let minimum = Infinity;
+  for (let n = 0; n < 6 ** 4; n++) {
+    const queen = king.map((_, i) => Math.floor(n / 6 ** i) % 6);
+    if (queen.every((x, i) => Math.abs(x - king[i]) <= 1)) continue;
+    const escapes = face.filter(to => !pieceAttacks(board, { player: 0, kind: "queen" }, queen, to));
+    minimum = Math.min(minimum, escapes.length);
+  }
+  expect(minimum).toBe(2);
 });
 
 it("mantém o jogo com bispos de cores opostas, mas encerra se todos cobrem a mesma cor", () => {

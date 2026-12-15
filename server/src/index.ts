@@ -24,7 +24,7 @@ import {
   type TimeControl,
 } from "../../core/src/index";
 import { initStorage, loadState, saveState } from "./storage";
-import { hasDeepSearch, BOT_LEVELS, parseBotLevel, isBotBudget, isStrategistNodeLimit } from "../../core/src/bots";
+import { hasDeepSearch, isBotStyle, BOT_LEVELS, parseBotLevel, isBotBudget, isStrategistNodeLimit } from "../../core/src/bots";
 import { BotDispatcher } from "./bot-dispatch";
 import { attachWs, notify } from "./ws";
 import {
@@ -288,6 +288,7 @@ function summary(g: GameRecord) {
       name: playerNameOrEmpty(p),
       guestName: p.guestName,
       botLevel: p.botLevel ?? null,
+      botStyle: p.botStyle ?? null,
       botThinkMs: p.botThinkMs ?? null,
       botNodeLimit: p.botNodeLimit ?? null,
       registered: slotOccupied(p),
@@ -1043,6 +1044,10 @@ app.post("/api/games/:id/guest", (req: Request, res: Response) => {
   if (body.botLevel !== undefined && !level) {
     return res.status(400).json({ error: "Nível de bot inválido." });
   }
+  const style: unknown = body.botStyle;
+  if (style !== undefined && (!hasDeepSearch(level) || !isBotStyle(style))) {
+    return res.status(400).json({ error: "Escolha um estilo válido para os níveis 4 e 5." });
+  }
   const thinkMs: unknown = body.botThinkMs;
   if (thinkMs !== undefined && (!level || !isBotBudget(thinkMs))) {
     return res.status(400).json({ error: "O bot aceita um tempo de 0,1 a 60 segundos em passos de 0,05 s." });
@@ -1074,6 +1079,7 @@ app.post("/api/games/:id/guest", (req: Request, res: Response) => {
   p.userId = u.id;
   p.guestName = name;
   p.botLevel = level;
+  p.botStyle = style;
   p.botThinkMs = thinkMs;
   p.botNodeLimit = nodeLimit ?? undefined;
   touch(g);
@@ -1088,7 +1094,7 @@ app.post("/api/games/:id/bot-time", (req: Request, res: Response) => {
   const slot = bodySlot(req);
   const bot = slot === null ? undefined : g.players[slot];
   if (!bot || bot.userId !== user.id || !bot.botLevel) {
-    return res.status(403).json({ error: "Só o responsável pelo bot pode ajustar seu tempo." });
+    return res.status(403).json({ error: "Só o responsável pelo bot pode alterar sua configuração." });
   }
   if (g.status === "finished") return res.status(409).json({ error: "Jogo finalizado." });
   const thinkMs: unknown = req.body?.botThinkMs;
@@ -1100,7 +1106,12 @@ app.post("/api/games/:id/bot-time", (req: Request, res: Response) => {
     return res.status(400).json({ error: "Limite de nós inválido." });
   }
   const nodeLimit = requestedNodes === undefined ? bot.botNodeLimit : requestedNodes ?? undefined;
-  if (bot.botThinkMs !== thinkMs || bot.botNodeLimit !== nodeLimit) {
+  const style: unknown = req.body?.botStyle === undefined ? bot.botStyle : req.body.botStyle;
+  if (style !== undefined && (!hasDeepSearch(bot.botLevel) || !isBotStyle(style))) {
+    return res.status(400).json({ error: "Escolha um estilo válido para os níveis 4 e 5." });
+  }
+  if (bot.botThinkMs !== thinkMs || bot.botNodeLimit !== nodeLimit || bot.botStyle !== style) {
+    bot.botStyle = style;
     bot.botThinkMs = thinkMs;
     bot.botNodeLimit = nodeLimit;
     botDispatcher.invalidate(g.id, bot.id);
@@ -1135,6 +1146,7 @@ app.post("/api/games/:id/unregister", (req: Request, res: Response) => {
     ps.userId = null;
     ps.guestName = null;
     delete ps.botLevel;
+    delete ps.botStyle;
     delete ps.botThinkMs;
     delete ps.botNodeLimit;
     touch(g);

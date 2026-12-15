@@ -75,6 +75,7 @@ export class BotDispatcher {
     const slot = game.players[player];
     return game.board.currentPlayer === player && game.history.length === historyLength &&
       game.time.updatedAt === lease.clockUpdatedAt && slot?.botLevel === level && slot.userId === lease.browser.owner &&
+      slot.botStyle === lease.task.style &&
       (slot.botThinkMs ?? defaultBotMs(level)) === lease.task.thinkMs && slot.botNodeLimit === lease.task.maxNodes;
   }
 
@@ -125,7 +126,7 @@ export class BotDispatcher {
         type: "bot-task", id: randomUUID(), gameId: game.id,
         player, historyLength: game.history.length, level: slot.botLevel,
         thinkMs: slot.botThinkMs ?? defaultBotMs(slot.botLevel),
-        maxNodes: slot.botNodeLimit,
+        maxNodes: slot.botNodeLimit, style: slot.botStyle,
       };
       const budget = botTimeBudget({ ...game.time, serverNow: now }, player, slot.botLevel, task.thinkMs);
       const lease = {

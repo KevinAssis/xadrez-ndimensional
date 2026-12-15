@@ -12,7 +12,7 @@ Jogue xadrez clássico ou invente sua própria variante em um tabuleiro 2D, 3D o
 - **Variantes.** Com três ou mais jogadores, escolha entre pontuação e eliminação. Acrescente paredes e peças de variantes. No modo Pato, mova o pato depois do lance para bloquear uma casa. O guia ilustrado no jogo mostra como as peças se movem.
 - **Multijogador.** Combine contas em navegadores diferentes, convidados no mesmo aparelho e bots. As partidas têm chat, histórico com replay e relógio opcional.
 
-A interface do jogo está em português do Brasil.
+A interface do jogo está em português do Brasil. Veja também [como os bots avaliam a estrutura dos peões e procuram mate em 4D](docs/estrategias-nd.md).
 
 ## Capturas de tela
 

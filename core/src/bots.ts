@@ -1,4 +1,8 @@
-import { centralSquares, duckBlocks, positionalPlan, teamEndgame } from "./strategy";
+import { stylePlan, type BotStyle } from "./bot-style";
+export { BOT_STYLES, isBotStyle, type BotStyle } from "./bot-style";
+import { structurePlan, type Structure } from "./pawn-structure";
+import { defaultDevelopment, developmentPlan, type Development } from "./development";
+import { centralSquares, chooseEscortPlan, duckBlocks, escortProgress, positionalPlan, queenEndgame, queenSiege, teamEndgame, type SiegeMode } from "./strategy";
 import { Board } from "./board";
 import { applyMoveOutcome, nextPlayer, type EngineGame } from "./engine";
 import { equals, posKey } from "./math";
@@ -149,6 +153,12 @@ interface Candidate extends BotMove {
   priority: number;
   preference: number;
   quiet: boolean;
+  // Só até a busca conseguir avaliar também a resposta do defensor.
+  firstPlyBonus?: number;
+  escapes?: number;
+  // O cerco só influencia a escolha com a resposta do defensor avaliada.
+  siege?: number;
+  matePlan?: { queenPos: Position; finishes: Map<string, Position> };
 }
 
 interface SearchEntry {
@@ -219,6 +229,14 @@ const WIN = 1_000_000;
 const LIMIT = Symbol("limite de busca");
 
 export interface BotOptions {
+  style?: BotStyle;
+  /** Configuração de avaliação para comparação de finais 4D. */
+  mate4d?: "atual" | "ordem" | "canto" | "fugas" | "combinado" | "pressao" | "forcado" | "tres" | SiegeMode;
+  /** Perfil experimental para a bancada 4D. A continuidade é por vaga. */
+  escort?: { previousPawn?: number };
+  /** Sobrescreve a avaliação de meio-jogo na bancada. */
+  development?: Development | false;
+  structure?: Structure | false;
   maxMs?: number;
   maxNodes?: number;
   random?: () => number;
@@ -231,6 +249,10 @@ export interface BotDecision {
   move: BotMove | null;
   nodes: number;
   depth: number;
+  escortPawn?: number;
+  /** Defesas legais verificadas na primeira resposta ao mate forçado. */
+  mateReplies?: number;
+  forcedMateIn?: 2 | 3;
 }
 
 export function chooseBotMove(position: BotPosition, level: BotLevel, options: BotOptions = {}): BotDecision {
@@ -250,10 +272,22 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
   const maxNodes = options.maxNodes ?? (timed ? Infinity : profile.nodes);
   const values = defaultScoring(game.board.d).capture;
   const scoreGame = game.rules.victory === "score" && !game.board.duckChess;
+  const style = hasDeepSearch(level) && !game.board.duckChess && !scoreGame ? options.style : undefined;
+  const customStyle = style && style !== "equilibrado" ? style : undefined;
+  const development = !customStyle && master && !game.board.duckChess && !scoreGame &&
+    (options.development ?? defaultDevelopment(game.board, maxNodes));
   const guideTeams = master && game.board.d === 4 && !game.board.duckChess && !scoreGame &&
     new Set(game.board.teams).size === 2;
   // Com dois times, os saldos das equipes também são opostos.
   const alphaBeta = duel || guideTeams;
+  // O ganho em 6⁴ não se repetiu em 8⁴. Preserve os outros tamanhos.
+  const mate4d = options.mate4d ?? (game.board.sizes.every(n => n === 6) ? "apoio" : "tres");
+  const guide = mate4d === "cerco" || mate4d === "apoio" || mate4d === "territorio";
+  const three = mate4d === "tres" || guide;
+  const forceMate = mate4d === "forcado" || three;
+  const guide4d = master && game.board.d === 4 && !game.board.duckChess && !scoreGame && mate4d !== "atual";
+  const escort = guideTeams && options.escort && !playersInCheck(game.board).some(p => game.board.allied(p, root)) &&
+    chooseEscortPlan(game.board, root, options.escort.previousPawn);
   const recentQuietMoves: HistoryMoveEntry[] = [];
   if (guideTeams) {
     const start = Math.max(0, position.history.length - game.board.numPlayers * BOT_HISTORY_TURNS);
@@ -338,6 +372,9 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
     const teamEnding = guideTeams && pieces.length <= 12;
     if (teamEnding) teamEndgame(board, totals, pieces);
     if (centers) positionalPlan(board, totals, value, pieces, centers, master && !board.duckChess);
+    if (guide4d && mate4d !== "ordem" && piecesBesidesKings === 1) {
+      queenEndgame(board, pieces, totals, mate4d === "pressao" || forceMate ? "canto" : mate4d);
+    }
     if (playForMate && piecesBesidesKings <= 8) {
       const own = pieces.filter(([, piece]) => board.allied(root, piece.player) && piece.kind !== "king");
       if (!own.length) totals[root] -= 6;
@@ -459,6 +496,7 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
             if (atRoot && !capture && recentQuietMoves.some(m => equals(m.from, from) && equals(m.to, move.to))) {
               preference -= 0.45;
             }
+            if (atRoot && escort) preference += escortProgress(escort, move, piece);
             // O gerador já garante que o rei não pode ser recapturado.
             // O valor de 35 o fazia perder até para lances vazios no corte.
             const attackerCost = piece.kind === "king" && !board.duckChess && !duel ? 0 : value(piece.kind);
@@ -483,8 +521,7 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
         const king = board.kingPos(p);
         if (king && kingUnderAttack(board, p, king)) threatened.push(king);
       }
-      if (!threatened.length) return list;
-      for (const candidate of list) {
+      for (const candidate of threatened.length ? list : []) {
         if (Date.now() >= deadline) {
           if (atRoot) break;
           throw LIMIT;
@@ -494,13 +531,132 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
         if (threatened.some(king => !kingUnderAttack(board, player, king, after))) candidate.priority += 24;
       }
     }
+    if (atRoot && customStyle && Date.now() < deadline) {
+      const plan = stylePlan(board, customStyle);
+      if (plan) {
+        for (const candidate of list) {
+          if (Date.now() >= deadline) break;
+          if (candidate.promotionKind) continue;
+          const bonus = plan(candidate.generated, board.get(candidate.from)!);
+          candidate.priority += bonus;
+          candidate.preference += bonus;
+        }
+      }
+    }
+    if (atRoot && development && Date.now() < deadline) {
+      const plan = developmentPlan(board, centers!, development);
+      if (plan) {
+        for (const candidate of list) {
+          if (Date.now() >= deadline) break;
+          if (!candidate.quiet) continue;
+          const bonus = plan(candidate.generated, board.get(candidate.from)!);
+          candidate.priority += bonus;
+          candidate.preference += bonus;
+        }
+      }
+    }
+    if (atRoot && master && options.structure && !board.duckChess && !scoreGame && Date.now() < deadline) {
+      const plan = structurePlan(board, options.structure);
+      if (plan) {
+        for (const candidate of list) {
+          if (Date.now() >= deadline) break;
+          if (candidate.promotionKind) continue;
+          const bonus = plan(candidate.generated, board.get(candidate.from)!);
+          candidate.priority += bonus;
+          candidate.preference += bonus;
+        }
+      }
+    }
+    if (guide4d && atRoot) {
+      // Um rei isolado só pode fugir ou capturar. Antecipe xeques diretos
+      // antes do corte de largura e confirme o resultado no motor de regras.
+      const next = nextPlayer(state, player);
+      const king = !board.allied(player, next) && board.kingPos(next);
+      if (king && [...board.iterPieces(next)].length === 1) {
+        const plan = duel && (mate4d === "pressao" || forceMate) &&
+          queenSiege(board, player, king, forceMate, guide ? { history: position.history, mode: mate4d } : undefined);
+        for (const candidate of list) {
+          if (Date.now() >= deadline) break;
+          const piece = board.get(candidate.from)!;
+          if (plan) {
+            const { priority, firstPlyBonus, matePlan, escapes, siege } = plan(candidate.generated, piece)!;
+            candidate.priority += priority;
+            candidate.firstPlyBonus = firstPlyBonus;
+            candidate.matePlan = matePlan;
+            candidate.escapes = escapes;
+            candidate.siege = siege;
+          } else {
+            const moved = candidate.promotionKind ? { ...piece, kind: candidate.promotionKind } : piece;
+            if (pieceAttacks(board, moved, candidate.to, king, attackAfterMove(board, piece, candidate.generated))) {
+              candidate.priority += 30;
+            }
+          }
+        }
+      }
+    }
     return list;
   }
 
-  function advance(state: EngineGame, move: BotMove, checkBefore: ReadonlySet<number>): EngineGame {
+  function advance(state: EngineGame, move: BotMove & { generated?: Move }, checkBefore: ReadonlySet<number>): EngineGame {
     if (nodes >= maxNodes || Date.now() >= deadline) throw LIMIT;
     nodes++;
     return childOf(state, move, checkBefore);
+  }
+
+  // A geometria só propõe o plano. Verifique cada resposta sem corte de
+  // largura, usando o mesmo orçamento e as mesmas regras da busca principal.
+  function verifyMate(state: EngineGame, plan: NonNullable<Candidate["matePlan"]>): number {
+    const board = state.board;
+    const king = board.kingPos(board.currentPlayer)!;
+    const replies = board.legalMoves(king);
+    if (nodes + 2 * replies.length > maxNodes) return 0;
+    const before = new Set(playersInCheck(board));
+    for (const reply of replies) {
+      const target = plan.finishes.get(posKey(reply.to));
+      if (!target || reply.captures) return 0;
+      const next = advance(state, reply, before);
+      if (next.result) return 0;
+      const generated = next.board.legalMoves(plan.queenPos).find(move => equals(move.to, target));
+      if (!generated) return 0;
+      const finish = { from: plan.queenPos, to: target, generated };
+      const { result } = advance(next, finish, new Set(playersInCheck(next.board)));
+      if (result?.type !== "checkmate" || result.winner !== root) return 0;
+    }
+    return replies.length;
+  }
+
+  // No duelo de rei e dama contra rei, basta uma continuação vencedora
+  // por defesa. Uma única fuga sem prova invalida a preparação inteira.
+  function verifyMateInThree(state: EngineGame): number {
+    const board = state.board;
+    const replies = board.legalMoves(board.kingPos(board.currentPlayer)!);
+    if (nodes + 2 * replies.length > maxNodes) return 0;
+    const before = new Set(playersInCheck(board));
+    for (const reply of replies) {
+      if (reply.captures) return 0;
+      const next = advance(state, reply, before);
+      if (next.result) return 0;
+      const plan = queenSiege(next.board, root, reply.to, true);
+      if (!plan) return 0;
+      const checks = new Set(playersInCheck(next.board));
+      let won = false;
+      for (const [from, piece] of next.board.iterPieces(root)) {
+        for (const generated of next.board.legalMoves(from)) {
+          if (Date.now() >= deadline) throw LIMIT;
+          const line = plan(generated, piece, true);
+          if (!line?.mateNow && !line?.matePlan) continue;
+          const child = advance(next, { ...generated, generated }, checks);
+          if ((child.result?.type === "checkmate" && child.result.winner === root) ||
+              (!child.result && line.matePlan && verifyMate(child, line.matePlan))) {
+            won = true;
+            break;
+          }
+        }
+        if (won) break;
+      }
+      if (!won) return 0;
+    }
+    return replies.length;
   }
 
   function width(state: EngineGame, atRoot = false): number {
@@ -643,19 +799,34 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
       if (depth === 1) {
         for (const move of ordered.slice(0, width(game, true))) {
           const state = advance(game, move, checkBefore);
-          const score = evaluate(state, 1)[root] + move.preference;
+          if (move.matePlan && !state.result) {
+            const mateReplies = verifyMate(state, move.matePlan);
+            if (mateReplies) return { move: { from: move.from, to: move.to }, nodes, depth: 3, mateReplies, forcedMateIn: 2 };
+          }
+          const score = evaluate(state, 1)[root] + move.preference + (move.firstPlyBonus ?? 0);
           branches.push({ move, state, score });
           if (score > bestScore) {
             best = move;
             bestScore = score;
           }
+          if (guide4d && state.result?.type === "checkmate" && game.board.allied(root, state.result.winner)) break;
         }
       } else {
         branches.sort((a, b) => b.score - a.score);
+        // Preserve a resposta da profundidade 2 se o orçamento acabar.
+        if (depth === 3 && guide4d && three) {
+          const attempts = branches.filter(b => b.move.escapes && !b.state.result)
+            .sort((a, b) => a.move.escapes! - b.move.escapes!).slice(0, 4);
+          for (const { move, state } of attempts) {
+            const mateReplies = verifyMateInThree(state);
+            if (mateReplies) return { move: { from: move.from, to: move.to }, nodes, depth: 5, mateReplies, forcedMateIn: 3 };
+          }
+        }
         let iterationMove = best;
         for (const branch of branches) {
-          const alpha = alphaBeta ? iterationBest - branch.move.preference : -Infinity;
-          const score = search(branch.state, depth - 1, 1, alpha, Infinity)[root] + branch.move.preference;
+          const preference = branch.move.preference + (branch.move.siege ?? 0);
+          const alpha = alphaBeta ? iterationBest - preference : -Infinity;
+          const score = search(branch.state, depth - 1, 1, alpha, Infinity)[root] + preference;
           branch.score = score;
           if (score > iterationBest) {
             iterationBest = score;
@@ -673,7 +844,8 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
     if (error !== LIMIT) throw error;
   }
   const { from, to, promotionKind, duckTo } = best;
-  return { move: { from, to, promotionKind, duckTo }, nodes, depth: completeDepth };
+  return { move: { from, to, promotionKind, duckTo }, nodes, depth: completeDepth,
+    ...(escort ? { escortPawn: escort.pawnId } : {}) };
 }
 
 export function isBotLevel(value: unknown): value is BotLevel {
@@ -687,6 +859,7 @@ export interface BotTask {
   player: number;
   historyLength: number;
   level: BotLevel;
+  style?: BotStyle;
   thinkMs?: number;
   maxNodes?: StrategistNodeLimit;
 }

@@ -35,6 +35,16 @@ A face tem 2, 4 ou 8 casas. Em 2D, a torre cobre até duas casas, o bispo e o ca
 
 Para reproduzir a contagem, fixe a face em X=0 e as demais coordenadas em {0,1}. Enumere origens das peças entre −3 e 4 em cada eixo e conte os alvos distintos com `pieceAttacks` em tabuleiro livre. Isso inclui todos os saltos do cavalo. Para uma deslizante a mais de dois passos da face, as direções até duas casas vizinhas atingíveis têm os mesmos sinais e eixos ativos. Assim os alvos estão na mesma linha, com no máximo duas casas. Para unicórnio 3D e balão 4D o eixo X fixa a distância e há no máximo um alvo.
 
+## Pode haver afogamento em 4D com rei e dama contra rei?
+
+Em um tabuleiro retangular livre, com ao menos duas casas por eixo, o rei isolado não pode ficar afogado nesse final. Se a dama está adjacente, ela dá xeque. Se está mais longe, há pelo menos duas fugas. Isso também implica que o mate nessa situação exige a dama adjacente e protegida.
+
+Para conferir, use a face de oito casas descrita acima. O rei atacante não alcança nenhuma delas. Ponha o defensor na origem e escolha as sete vizinhas com coordenadas em {0,1} e X=0. Calcule os ataques da dama sem bloqueios, inclusive sem o rei defensor na origem, pois ele sairá de lá ao fugir. O rei atacante só poderia reduzir essa cobertura.
+
+O [teste de cobertura](../core/src/tests/mating-material.test.ts) enumera as posições da dama entre −2 e 3 em cada eixo, excluindo a vizinhança imediata do defensor. Ela cobre no máximo cinco das sete fugas. Se alguma coordenada da dama estiver fora desse intervalo, qualquer raio até a face tem pelo menos três passos. Como dois alvos da face diferem por no máximo um em cada eixo, esses raios precisam usar os mesmos eixos e sinais. Nessa única linha cabem no máximo dois alvos da face.
+
+Paredes, outras peças e regras especiais exigem uma nova análise. A possibilidade de capturar uma dama desprotegida e empatar por material também continua relevante.
+
 ## Aplicação às partidas
 
 - Em último rei, dois jogadores com apenas seus reis empatam. Contra rei isolado também há empate automático quando a cobertura é insuficiente. Bispos todos na mesma cor, inclusive dos dois lados, também deixam casas de fuga.

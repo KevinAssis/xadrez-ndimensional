@@ -57,6 +57,10 @@ function slideMoves(board: Board, from: Position, axes: number): Move[] {
   return directions.flatMap((dir) => slide(board, from, dir));
 }
 
+export function kingNeighbors(board: Board, from: Position): Position[] {
+  return directionsByDimension[board.d - 2].king.map(dir => addPositions(from, dir)).filter(to => board.isInside(to));
+}
+
 function kingMoves(board: Board, from: Position): Move[] {
   const res = castleMoves(board, from);
   for (const dir of directionsByDimension[board.d - 2].king) {

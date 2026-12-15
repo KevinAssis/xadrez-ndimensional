@@ -1,4 +1,4 @@
-import { hasDeepSearch, isBotLevel, isBotBudget, isStrategistNodeLimit } from "../../core/src/bots";
+import { hasDeepSearch, isBotStyle, isBotLevel, isBotBudget, isStrategistNodeLimit } from "../../core/src/bots";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -76,6 +76,8 @@ export async function loadState(): Promise<{
           guestName: p.botLevel === "estrategista" && p.guestName === "Bot Estrategista"
             ? "Bot" : p.guestName ?? null,
           botLevel: p.userId && p.guestName && isBotLevel(p.botLevel) ? p.botLevel : undefined,
+          botStyle: p.userId && p.guestName && hasDeepSearch(p.botLevel) && isBotStyle(p.botStyle)
+            ? p.botStyle : undefined,
           botThinkMs: p.userId && p.guestName && isBotLevel(p.botLevel) && isBotBudget(p.botThinkMs)
             ? p.botThinkMs : undefined,
           botNodeLimit: p.userId && p.guestName && hasDeepSearch(p.botLevel) && isStrategistNodeLimit(p.botNodeLimit)

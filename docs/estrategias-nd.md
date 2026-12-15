@@ -1,0 +1,64 @@
+# Estratégias do xadrez clássico nos tabuleiros de 2 a 4 dimensões
+
+A ideia que se conserva entre dimensões é a relação entre as peças. Para saber se um peão consegue expulsar uma peça, o bot consulta o eixo e o sentido de promoção do dono do peão. A orientação da tela é irrelevante. Os pesos, os limites e as extensões para equipes são hipóteses deste projeto.
+
+## Do clássico para o jogo
+
+| Conceito e referência | Como o bot o interpreta |
+|---|---|
+| [Posto avançado](https://www.chess.com/terms/outpost-chess) | Procura uma casa avançada para uma peça, com cobertura de um peão do time e sem expulsão previsível por peões rivais. Descarta uma chegada sob ataque imediato. |
+| [Ruptura de peões](https://www.chess.com/terms/pawn-break-chess) | Procura um avanço que ataque um peão que sustenta outro ou obstrui o caminho de um aliado. Também considera a captura desse bloqueador. Sob ameaça imediata, exige apoio de outro peão. |
+| [Peão passado](https://www.chess.com/terms/passed-pawn) e [proteção por outro peão](https://www.chess.com/terms/protected-passed-pawn-chess) | Examina o caminho de promoção de cada peão do time a até seis casas do plano. Valoriza avanços apoiados, cobertura da próxima casa e a retirada de uma peça do caminho. |
+| [Projeções dos peões na programação de xadrez](https://chessprogramming.org/Pawn_Spans) | Calcula se um peão rival, depois de avanços retos, poderia ocupar ou atacar uma casa do caminho. A captura admite deslocamento em vários eixos laterais ao mesmo tempo. |
+
+### Exemplo de uma fraqueza territorial
+
+Em 4D, um cavalo quer chegar a `(3,3,1,1)`. O peão amigo em `(2,2,0,0)` avança no primeiro eixo e protege essa casa. O peão adversário em `(4,6,2,2)` avança no segundo eixo em direção a zero. Quando chegar a `(4,4,2,2)`, poderá atacar o cavalo. Uma parede em `(4,5,2,2)` impede esse plano e muda a avaliação do posto.
+
+A projeção admite que peças móveis saiam do caminho. Examina paredes nos primeiros oito passos do possível agressor. Ignora desvios por capturas futuras e o tempo exato da corrida. Serve para escolher candidatos a investigar. A busca de lances legais continua responsável pelas consequências táticas.
+
+### Equipes
+
+A opção `parceria` identifica peças de outro integrante que estão sob ataque de um rival cuja vez chega antes da vez do dono da peça. Dá preferência a eliminar o ataque, bloquear a linha ou acrescentar defesa. Uma ameaça geométrica pode vir de uma peça cravada. O cálculo de cobertura não garante que a captura seja legal. Com um rei aliado em xeque, o bot suspende as preferências estruturais.
+
+## Como comparar
+
+As opções de estrutura ficam na bancada do nível 5 por último rei, sem Pato. `postos`, `ruptura` e `apoio` isolam os três critérios. `completa` reúne os três. `parceria` avalia separadamente a defesa dos aliados pela ordem de turno. Os cenários `3d-cadeias` e `4d-cadeias` colocam 24 peças em duas duplas, com peões que podem defender os de outro jogador. Cada abertura é jogada dos dois lados.
+
+```sh
+npm run bot:duelo -- --caso 4d-cadeias --rival 5 --estrutura parceria --nodes 950 --seed 5601 --pairs 4 --plies 120 --trace
+```
+
+## Como o bot confirma mate
+
+Em duelos 4D de rei e dama contra rei em tabuleiro livre por último rei, o nível 5 tenta confirmar mate em até três lances. Após avaliar a primeira resposta adversária, examina até quatro preparações que restringem as fugas. Para cada defesa legal, precisa encontrar mate imediato ou um novo lance com mate confirmado contra todas as respostas seguintes. O procedimento é seletivo na escolha dos ataques. Pode deixar de encontrar uma vitória. Uma tentativa interrompida pelo orçamento não vale como prova.
+
+O [teste de regressão](../core/src/tests/bots.test.ts) joga todas as respostas de uma posição em 4×4×4×4. O módulo de [estrutura de peões](../core/src/pawn-structure.ts) tem [exemplos verificáveis](../core/src/tests/pawn-structure.test.ts) de paredes, eixos de promoção diferentes, rupturas e coordenação de aliados.
+
+### Como o rei prepara o cerco em 4D
+
+Em tabuleiro 6×6×6×6, no duelo de rei e dama contra rei, o nível 5 projeta o defensor em cada face possível. A dama pode dar mate uma casa para dentro, protegida pelo próprio rei duas casas para dentro. Para escolher a face, o bot considera a distância do defensor até ela, o alinhamento do rei atacante e as últimas posições do defensor. Basta uma face para esse padrão de mate.
+
+A partir da segunda profundidade completa, o bot favorece o avanço do rei distante. Quando os reis ficam a menos de quatro passos, a preferência cede à busca tática. Se o defensor deixa de perder terreno por várias respostas, o bot reavalia a direção e dá mais peso a xeques com proteção. A distância até as bordas é uma aproximação do espaço disponível. Uma jogada sem fuga só serve se der xeque. O motor confirma o resultado e distingue afogamento de mate.
+
+Nos outros tamanhos, o padrão continua sendo a busca anterior com confirmação de mate em até três lances. Na bancada, `bots/mate-4d.ts --config apoio` usa esse comportamento. A opção `cerco` mantém a preferência perto do alvo. A opção `territorio` também conta as casas distintas alcançáveis em até dois passos do defensor quando ele persiste no interior. Essa projeção mantém o ataque parado e não prova vitória. Use `--plies 160` para estender o limite padrão de 64 meios-lances.
+
+## Estilos nos níveis 4 e 5
+
+Em partidas por último rei sem Pato, escolha o **Estilo** ao adicionar o bot ou ajuste-o no painel de jogadores. O nível define a busca. Tempo e limite de nós controlam os recursos. A troca de estilo durante a vez do bot cancela o cálculo pendente.
+
+| Estilo | Preferências |
+|---|---|
+| Equilibrado | Conserva as prioridades do nível, inclusive em jogos antigos. |
+| Agressivo | Xeques diretos, capturas e rupturas de peões. |
+| Defensivo | Retirada e defesa de peças atacadas, roque e proteção de peões. |
+| Posicional | Mobilidade, controle do centro e postos defendidos por peões. |
+| Cooperativo | Proteção de peões em avanço e, nas equipes, defesa de aliados ameaçados antes da vez deles. |
+
+O estilo altera a ordem e a avaliação das alternativas no primeiro lance. O ajuste fica entre −0,35 e +0,35. Ele é suspenso com um rei aliado em xeque, com até três peças ativas ou com mais de 64. As estimativas de Elo da interface valem apenas para o nível 4 equilibrado no clássico. Os demais estilos não têm calibração de força.
+
+O cliente de terminal aceita `--nivel 5 --estilo defensivo`. Para jogar com as cores alternadas contra o equilibrado, use por exemplo
+
+```sh
+npm run bot:duelo -- --caso 4d-cadeias --rival 5 --estilo cooperativo --nodes 120 --pairs 4 --seed 9101 --plies 100 --trace
+```

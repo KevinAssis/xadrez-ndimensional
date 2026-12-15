@@ -53,7 +53,7 @@
   } from "./ws.js";
   import BotTimeForm from "./BotTimeForm.svelte";
   import BotSettings from "./BotSettings.svelte";
-  import { hasDeepSearch, BOT_HISTORY_TURNS, BOT_LEVELS, defaultBotMs, isBotBudget, botMoveBody, botPaceMs, botTimeBudget, type BotDecision, type BotLevel, type BotTask, type StrategistNodeLimit } from "@core/bots";
+  import { hasDeepSearch, type BotStyle, BOT_STYLES, BOT_HISTORY_TURNS, BOT_LEVELS, defaultBotMs, isBotBudget, botMoveBody, botPaceMs, botTimeBudget, type BotDecision, type BotLevel, type BotTask, type StrategistNodeLimit } from "@core/bots";
   import { playPlaceSound, unlockPlaceSound } from "./sound.js";
   import { resolveMode, LEGACY_LAYOUT_KEY, type AutoLayout } from "./layout.js";
 
@@ -84,6 +84,7 @@
     /** Convidado sem conta: joga no mesmo aparelho (criador joga na tela). */
     guest: boolean;
     botLevel?: BotLevel | null;
+    botStyle?: BotStyle | null;
     botThinkMs?: number | null;
     botNodeLimit?: StrategistNodeLimit | null;
   };
@@ -1479,6 +1480,7 @@
   let guestName = "";
   let guestBotLevel: BotLevel | null = null;
   let guestBotSeconds: number | undefined;
+  let guestBotStyle: BotStyle = "equilibrado";
   let guestBotNodes: StrategistNodeLimit | null = null;
 
   type AppearanceEdit = { color?: string | null; outline?: string | null };
@@ -2051,7 +2053,9 @@
     loading = true;
     error = "";
     try {
-      const g = await post<GameDetail>(`/games/${game.id}/guest`, { slot: i, name, botLevel: level ?? undefined, botThinkMs, botNodeLimit: hasDeepSearch(level) ? guestBotNodes : undefined });
+      const g = await post<GameDetail>(`/games/${game.id}/guest`, { slot: i, name, botLevel: level ?? undefined, botThinkMs,
+        botStyle: hasDeepSearch(level) && stylesEnabled ? guestBotStyle : undefined,
+        botNodeLimit: hasDeepSearch(level) ? guestBotNodes : undefined });
       game = g;
       selected = null;
       legal = new Set();
@@ -2098,6 +2102,7 @@
     guestSlot = i;
     guestName = "";
     guestBotLevel = level;
+    guestBotStyle = "equilibrado";
     guestBotSeconds = level ? defaultBotMs(level) / 1000 : undefined;
     guestBotNodes = null;
   }
@@ -3877,17 +3882,20 @@
   $: configureBotBrowser(user ? sessionToken : "", botVisible);
   $: turnBot = game?.status === "active" ? game.players[game.currentPlayer]?.botLevel : null;
 
-  async function saveBotTime(slot: number, botThinkMs: number, botNodeLimit: StrategistNodeLimit | null): Promise<void> {
+  $: stylesEnabled = !!game && !game.duckChess && game.rules.victory === "lastKing";
+
+  async function saveBotSettings(slot: number, botThinkMs: number, botNodeLimit: StrategistNodeLimit | null, style: BotStyle): Promise<void> {
     if (!game) return;
     const id = game.id;
     try {
-      const updated = await post<GameDetail>(`/games/${id}/bot-time`, { slot, botThinkMs, botNodeLimit });
+      const botStyle = stylesEnabled && hasDeepSearch(game.players[slot].botLevel) ? style : undefined;
+      const updated = await post<GameDetail>(`/games/${id}/bot-time`, { slot, botThinkMs, botNodeLimit, botStyle });
       if (game?.id === id && game.history.length <= updated.history.length) {
         game = updated;
         error = "";
       }
     } catch (e) {
-      if (game?.id === id) error = e instanceof Error ? e.message : "Não foi possível alterar o tempo.";
+      if (game?.id === id) error = e instanceof Error ? e.message : "Não foi possível alterar a configuração do bot.";
     }
   }
 
@@ -3923,6 +3931,7 @@
       if (user?.id !== owner || sessionToken !== auth || current.status !== "active" ||
           current.currentPlayer !== task.player || current.history.length !== task.historyLength ||
           slot?.userId !== owner || slot.botLevel !== task.level || current.time.flagged[task.player] ||
+          (slot.botStyle ?? undefined) !== task.style ||
           (task.thinkMs !== undefined && ((slot.botThinkMs ?? defaultBotMs(task.level)) !== task.thinkMs ||
             (slot.botNodeLimit ?? undefined) !== task.maxNodes))) {
         failBotTask(task);
@@ -3952,7 +3961,7 @@
         position: { board: current.board, rules: current.rules, scores: current.scores,
           eliminated: current.eliminated, lastMover: current.lastMover, time: { flagged: current.time.flagged },
           result: current.result, history: current.history.slice(-current.numPlayers * BOT_HISTORY_TURNS) },
-        level: task.level, maxMs: botTimeBudget(current.time, task.player, task.level, task.thinkMs),
+        level: task.level, style: task.style, maxMs: botTimeBudget(current.time, task.player, task.level, task.thinkMs),
         timed: task.thinkMs !== undefined, maxNodes: task.maxNodes,
         paceMs: botPaceMs(current.time, task.player),
       });
@@ -7495,7 +7504,7 @@
                                 {/each}
                               </select>
                             </label>
-                            <BotSettings level={guestBotLevel} bind:seconds={guestBotSeconds} bind:nodeLimit={guestBotNodes} />
+                            <BotSettings level={guestBotLevel} {stylesEnabled} bind:style={guestBotStyle} bind:seconds={guestBotSeconds} bind:nodeLimit={guestBotNodes} />
                           {/if}
                           <button class="tiny" title={guestBotLevel ? "Confirmar bot" : "Confirmar co-jogador"} disabled={loading} on:click={() => addGuest(pid)}>
                             ✓
@@ -7543,10 +7552,10 @@
                   </div>
 
                   {#if game.players[pid]?.botLevel && game.players[pid]?.userId === user?.id}
-                    <BotTimeForm level={game.players[pid].botLevel} name={game.players[pid].name}
+                    <BotTimeForm {stylesEnabled} botStyle={game.players[pid].botStyle ?? "equilibrado"} level={game.players[pid].botLevel} name={game.players[pid].name}
                       thinkMs={game.players[pid].botThinkMs ?? defaultBotMs(game.players[pid].botLevel)}
                       maxNodes={game.players[pid].botNodeLimit ?? null}
-                      save={(ms, nodes) => saveBotTime(pid, ms, nodes)} />
+                      save={(ms, nodes, style) => saveBotSettings(pid, ms, nodes, style)} />
                   {/if}
                   {#if isCreatorGame() && openPlayerCard === pid}
                     <div class="pc-body">
@@ -7961,7 +7970,7 @@
           {/if}
           {#if turnBot && !simMode}
             <div class="strip-banner turn-line" role="status">
-              🤖 Vez de {playerNameFor(game, game.currentPlayer)} · {BOT_LEVELS[turnBot].label}.
+              🤖 Vez de {playerNameFor(game, game.currentPlayer)} · {BOT_LEVELS[turnBot].label}{#if stylesEnabled && hasDeepSearch(turnBot)} · {BOT_STYLES[game.players[game.currentPlayer].botStyle ?? "equilibrado"].label}{/if}.
               Até {((game.players[game.currentPlayer]?.botThinkMs ?? defaultBotMs(turnBot)) / 1000).toLocaleString("pt-BR")} s.
               {#if botTask?.gameId === game.id}Calculando neste navegador.
               {:else}A jogada depende de um navegador conectado à conta do responsável.{/if}
@@ -8031,8 +8040,8 @@
                   </div>
                   {#if game.status === "active"}
                     {#each game.players.filter((slot) => slot.botLevel && slot.userId === user?.id && !game.eliminated.includes(slot.id) && !game.time.flagged[slot.id]) as slot (slot.id)}
-                      <BotTimeForm level={slot.botLevel} name={slot.name} thinkMs={slot.botThinkMs ?? defaultBotMs(slot.botLevel)}
-                        maxNodes={slot.botNodeLimit ?? null} save={(ms, nodes) => saveBotTime(slot.id, ms, nodes)} />
+                      <BotTimeForm {stylesEnabled} botStyle={slot.botStyle ?? "equilibrado"} level={slot.botLevel} name={slot.name} thinkMs={slot.botThinkMs ?? defaultBotMs(slot.botLevel)}
+                        maxNodes={slot.botNodeLimit ?? null} save={(ms, nodes, style) => saveBotSettings(slot.id, ms, nodes, style)} />
                     {/each}
                   {/if}
                   <p class="hint">{game.d}D · {game.sizes.join(" × ")} · {rulesLabel(game) || "Regras clássicas"}</p>

@@ -100,6 +100,7 @@ export interface PublicUser {
 }
 
 export interface GamePlayer {
+  botStyle?: import("../../core/src/bots").BotStyle;
   botLevel?: import("../../core/src/bots").BotLevel;
   botThinkMs?: number;
   botNodeLimit?: import("../../core/src/bots").StrategistNodeLimit;

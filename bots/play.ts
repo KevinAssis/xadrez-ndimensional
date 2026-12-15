@@ -1,9 +1,10 @@
 import { parseArgs } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
-import { BOT_LEVELS, botMoveBody, botPaceMs, botTimeBudget, chooseBotMove, parseBotLevel, type BotPosition } from "../core/src/bots";
+import { BOT_LEVELS, botMoveBody, botPaceMs, botTimeBudget, chooseBotMove, parseBotLevel, isBotStyle, hasDeepSearch, type BotPosition } from "../core/src/bots";
 import type { TimeState } from "../core/src/types";
 
 const { values } = parseArgs({ options: {
+  estilo: { type: "string" },
   url: { type: "string" },
   jogo: { type: "string" },
   nivel: { type: "string", default: "tatico" },
@@ -12,7 +13,7 @@ const { values } = parseArgs({ options: {
   ajuda: { type: "boolean" },
 } });
 if (values.ajuda) {
-  console.log("npm run bot -- --url URL --jogo ID [--nivel 1..5] [--vaga 0] [--tempo-seg 10]");
+  console.log("npm run bot -- --url URL --jogo ID [--nivel 1..5] [--estilo equilibrado|agressivo|defensivo|posicional|cooperativo] [--vaga 0] [--tempo-seg 10]");
   console.log("Defina XADREZ_BOT_TOKEN ou XADREZ_BOT_USER e XADREZ_BOT_PASSWORD.");
   process.exit(0);
 }
@@ -26,6 +27,10 @@ if (!values.url || !values.jogo || !requestedLevel ||
 }
 
 const level = requestedLevel;
+const style = isBotStyle(values.estilo) ? values.estilo : undefined;
+if (values.estilo !== undefined && (!hasDeepSearch(level) || !style)) {
+  throw Error("Informe um estilo válido para os níveis 4 e 5.");
+}
 const server = new URL(values.url);
 if (server.protocol !== "https:" && server.protocol !== "http:") throw new Error("Use uma URL HTTP ou HTTPS.");
 const path = "/games/" + encodeURIComponent(values.jogo);
@@ -137,7 +142,7 @@ async function refresh() {
     const { move, depth, nodes } = chooseBotMove(game, level, {
       maxMs: Math.max(1, botTimeBudget(game.time, slot, level, seconds === undefined ? undefined : seconds * 1000) -
         (Date.now() - started)),
-      timed: seconds !== undefined,
+      style, timed: seconds !== undefined,
     });
     if (!move) {
       console.log("A posição está sem lances legais.");

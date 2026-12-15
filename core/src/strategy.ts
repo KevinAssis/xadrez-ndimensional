@@ -1,14 +1,82 @@
 import type { Board } from "./board";
-import { equals } from "./math";
-import { attackAfterMove } from "./moves";
+import { equals, posKey } from "./math";
+import { attackAfterMove, kingNeighbors } from "./moves";
 import { kingUnderAttack, pieceAttacks } from "./rules";
-import type { Move, PieceKind, Position, Piece } from "./types";
+import type { HistoryEntry, Move, PieceKind, Position, Piece } from "./types";
+
+/** Distância total às bordas mais próximas em cada eixo. */
+function cornerDistance(board: Board, pos: Position): number {
+  return pos.reduce((sum, x, axis) => sum + Math.min(x, board.sizes[axis] - 1 - x), 0);
+}
+
+/** Mede as fugas legais do rei isolado, inclusive a captura da dama. */
+function kingEscapes(board: Board, king: Position, player: number): number {
+  const current = board.currentPlayer;
+  board.setCurrentPlayer(player);
+  try {
+    return board.legalMoves(king).length;
+  } finally {
+    board.setCurrentPlayer(current);
+  }
+}
+
+export function queenEndgame(
+  board: Board, pieces: [Position, Piece][], totals: number[],
+  method: "canto" | "fugas" | "combinado",
+): void {
+  const queen = pieces.find(([, piece]) => piece.kind === "queen");
+  if (!queen) return;
+  const attacker = queen[1].player;
+  const enemies = pieces.filter(([, piece]) => !board.allied(piece.player, attacker));
+  if (enemies.length !== 1 || enemies[0][1].kind !== "king") return;
+  const [king, defender] = enemies[0];
+  if (method !== "fugas") totals[defender.player] += 0.75 * cornerDistance(board, king);
+  if (method !== "canto") totals[defender.player] += 0.08 * kingEscapes(board, king, defender.player);
+  const support = board.kingPos(attacker);
+  if (support) totals[attacker] -= 0.35 * kingDistance(king, support);
+}
 
 // O rei pode andar em vários eixos no mesmo lance.
 function kingDistance(a: Position, b: Position): number {
   let distance = 0;
   for (let i = 0; i < a.length; i++) distance = Math.max(distance, Math.abs(a[i] - b[i]));
   return distance;
+}
+
+export interface EscortPlan {
+  pawnId: number;
+  next: Position;
+}
+
+/** Escolha um peão que o jogador possa avançar ou que seu rei possa apoiar. */
+export function chooseEscortPlan(board: Board, player: number, previousPawn?: number): EscortPlan | undefined {
+  const king = board.kingPos(player);
+  if (!king) return;
+  let best: EscortPlan | undefined;
+  let bestScore = 0;
+  for (const [pawn, piece] of board.iterPieces()) {
+    if (piece.kind !== "pawn" || piece.id === undefined ||
+        !board.allied(player, piece.player) || board.inertPlayers.has(piece.player)) continue;
+    const plane = board.promotions[piece.player];
+    if (!plane) continue;
+    const left = plane.value - pawn[plane.axis];
+    const next = pawn.map((x, axis) => axis === plane.axis ? x + Math.sign(left) : x);
+    const blocker = board.get(next);
+    if (blocker && (blocker.player < 0 || board.allied(player, blocker.player))) continue;
+    const score = 3 / Math.abs(left) + (blocker ? -0.30 : 0.30)
+      - 0.4 * kingDistance(king, next) + (previousPawn === piece.id ? 0.45 : 0);
+    if (score > bestScore) {
+      bestScore = score;
+      best = { pawnId: piece.id, next };
+    }
+  }
+  return best;
+}
+
+export function escortProgress(plan: EscortPlan, move: Move, piece: Piece): number {
+  if (piece.id === plan.pawnId) return 0.22;
+  if (piece.kind !== "king" || equals(move.to, plan.next)) return 0;
+  return 0.16 * (kingDistance(move.from, plan.next) - kingDistance(move.to, plan.next));
 }
 
 /** Aproxime os reis dos peões disputados e preserve material para dar mate. */
@@ -197,4 +265,164 @@ export function positionalPlan(
       scores[p] -= (p === board.currentPlayer ? 0.08 : 0.36) * risk;
     }
   }
+}
+
+// A dama cobre toda a vizinhança ao dar um passo para dentro em um
+// ou mais eixos de borda. O rei atacante precisa proteger a casa escolhida.
+function matingSquares(board: Board, king: Position): Position[] {
+  const squares = [king];
+  for (let i = 0; i < board.d; i++) {
+    if (king[i] !== 0 && king[i] !== board.sizes[i] - 1) continue;
+    const step = king[i] === 0 ? 1 : -1;
+    squares.push(...squares.map(pos => pos.map((x, axis) => axis === i ? x + step : x)));
+  }
+  return squares.slice(1);
+}
+
+export type SiegeMode = "cerco" | "apoio" | "territorio";
+
+// Projete o defensor sobre uma face, a dama uma casa para dentro e o
+// rei atacante duas. A distância lateral distingue aproximações em 4D.
+function supportPlan(
+  board: Board, player: number, king: Position, support: Position,
+  history: readonly HistoryEntry[], mode: SiegeMode,
+) {
+  const trail = [king];
+  for (let i = history.length - 1; i >= 0 && trail.length < 5; i--) {
+    const entry = history[i];
+    if (entry.type !== "move" || entry.captured || entry.promoted) break;
+    if (entry.player !== player) trail.push(entry.from);
+  }
+  // Se o rei não cedeu ao menos duas casas de distância total nas
+  // últimas respostas, reconsidere a face e privilegie xeques apoiados.
+  const center = cornerDistance(board, king);
+  const stalled = trail.length >= 4 && trail.every(p => cornerDistance(board, p) <= center + 1);
+  if (mode === "apoio" && kingDistance(support, king) < 4 && !stalled) return;
+  const stuck = stalled && trail.length === 5 && trail.every(p => p.every((x, i) => x > 0 && x < board.sizes[i] - 1));
+  if (mode === "territorio" && kingDistance(support, king) < 4 && !stuck) return;
+  let best = Infinity;
+  let target = king;
+  const distance = (a: Position, b: Position) => a.reduce((sum, x, i) => sum + Math.abs(x - b[i]), 0);
+  for (let i = 0; i < board.d; i++) {
+    if (board.sizes[i] < 3) continue;
+    for (const edge of [0, board.sizes[i] - 1]) {
+      const goal = [...king];
+      goal[i] = edge === 0 ? 2 : edge - 2;
+      const route = 2 * Math.abs(king[i] - edge) + distance(support, goal)
+        + (stalled ? 0 : trail.reduce((sum, p) => sum + Math.abs(p[i] - edge), 0) / trail.length);
+      if (route < best) {
+        best = route;
+        target = goal;
+      }
+    }
+  }
+  const initial = distance(support, target);
+  const before = distance(support, king);
+  return {
+    measure: mode === "territorio" && stuck,
+    bonus: (own: Position, pressure: number, escapes: number) =>
+      0.32 * (initial - distance(own, target)) + 0.18 * (before - distance(own, king))
+      + (stalled ? 0.9 : 0.55) * pressure - 0.008 * escapes,
+  };
+}
+
+// União das casas alcançáveis em até dois passos com o ataque imóvel.
+// A primeira camada já foi contada. A origem não é território novo.
+function secondRing(board: Board, king: Position, neighbors: Position[]) {
+  const index = new Map<string, number>();
+  const squares: Position[] = [];
+  const routes = neighbors.map(first => {
+    const ids: number[] = [];
+    for (const second of kingNeighbors(board, first)) {
+      if (kingDistance(king, second) <= 1) continue;
+      const key = posKey(second);
+      let id = index.get(key);
+      if (id === undefined) {
+        id = squares.length;
+        index.set(key, id);
+        squares.push(second);
+      }
+      ids.push(id);
+    }
+    return ids;
+  });
+  const seen = new Uint8Array(squares.length);
+  return (exits: number[], safe: (pos: Position) => boolean) => {
+    seen.fill(0);
+    let count = exits.length;
+    for (const exit of exits) {
+      for (const id of routes[exit]) {
+        if (seen[id]) continue;
+        seen[id] = 1;
+        if (safe(squares[id])) count++;
+      }
+    }
+    return count;
+  };
+}
+
+/** Só no duelo de rei e dama contra rei, sem obstáculos. As fugas do
+ * defensor ficam nas mesmas casas vizinhas para todos os lances da raiz. */
+export function queenSiege(
+  board: Board, player: number, king: Position, force: boolean,
+  plan?: { history: readonly HistoryEntry[]; mode: SiegeMode },
+) {
+  const support = board.kingPos(player);
+  if (!support) return;
+  const pieces = [...board.iterPieces()];
+  if (pieces.length !== 3) return;
+  const queen = pieces.find(([, p]) => p.player === player && p.kind === "queen");
+  if (!queen) return;
+
+  const distance = (pos: Position) => pos.reduce((sum, x, i) => sum + Math.abs(x - king[i]), 0);
+  const guide = plan && supportPlan(board, player, king, support, plan.history, plan.mode);
+  const initialDistance = distance(support);
+  const center = cornerDistance(board, king);
+  const neighbors = kingNeighbors(board, king).map(to => ({
+    to, center: cornerDistance(board, to), targets: force ? matingSquares(board, to) : [],
+  }));
+  const measure = guide?.measure && secondRing(board, king, neighbors.map(s => s.to));
+  const kingKey = posKey(king);
+  return (move: Move, piece: Piece, proofOnly = false) => {
+    const ownKing = piece.kind === "king" ? move.to : support;
+    const queenPos = piece.kind === "queen" ? move.to : queen[0];
+    const after = attackAfterMove(board, piece, move);
+    const check = pieceAttacks(board, queen[1], queenPos, king, after);
+    // A casa de origem do defensor deixa de bloquear os raios da dama na fuga.
+    after.removeAt = kingKey;
+    const exits: number[] | undefined = measure ? [] : undefined;
+    let escapes = 0;
+    let mostCentral = 0;
+    let finishes = force ? new Map<string, Position>() : undefined;
+    for (let index = 0; index < neighbors.length; index++) {
+      const square = neighbors[index];
+      if (kingDistance(ownKing, square.to) <= 1) continue;
+      if (equals(queenPos, square.to)) return { priority: -10, firstPlyBonus: -5 };
+      if (pieceAttacks(board, queen[1], queenPos, square.to, after)) continue;
+      escapes++;
+      exits?.push(index);
+      mostCentral = Math.max(mostCentral, square.center);
+      if (finishes) {
+        const target = square.targets.find(to => kingDistance(ownKing, to) === 1 &&
+          pieceAttacks(board, queen[1], queenPos, to, after));
+        if (target) finishes.set(posKey(square.to), target);
+        else if (proofOnly) return;
+        else finishes = undefined;
+      }
+    }
+    // O motor ainda vai confirmar mate ou afogamento ao simular o lance.
+    if (!escapes) return check ? { priority: 60, firstPlyBonus: 0, mateNow: true } : { priority: -10, firstPlyBonus: -5 };
+
+    if (finishes) return { priority: 45, firstPlyBonus: 0, matePlan: { queenPos, finishes } };
+
+    // A distância de Chebyshev não distingue quantos eixos já estão alinhados.
+    // Um xeque de perto com apoio obriga o rei a sair da vizinhança da dama.
+    const approach = initialDistance - distance(ownKing);
+    const pressure = check && kingDistance(queenPos, king) === 1 ? 1.5 : 0;
+    const firstPlyBonus = pressure + 0.22 * approach + 0.8 * (center - mostCentral) - 0.01 * escapes;
+    const territory = measure && exits ? measure(exits, to => kingDistance(ownKing, to) > 1 &&
+      (equals(to, queenPos) || !pieceAttacks(board, queen[1], queenPos, to, after))) : 0;
+    return { priority: (check ? 30 : 0) + 2 * firstPlyBonus, firstPlyBonus, escapes,
+      siege: guide && guide.bonus(ownKing, pressure, escapes) - 0.008 * territory };
+  };
 }
