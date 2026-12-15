@@ -1,3 +1,4 @@
+import { loadQueenValue } from "./valor-4d";
 import { pcPonder } from "./ponder";
 import { parseArgs } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
@@ -5,6 +6,7 @@ import { BOT_HISTORY_TURNS, BotMemory, BOT_LEVELS, botMoveBody, botPaceMs, botTi
 import type { TimeState } from "../core/src/types";
 
 const { values } = parseArgs({ options: {
+  modelo: { type: "string" },
   estilo: { type: "string" },
   memoria: { type: "boolean" },
   "antecipar-ms": { type: "string" },
@@ -17,7 +19,7 @@ const { values } = parseArgs({ options: {
   ajuda: { type: "boolean" },
 } });
 if (values.ajuda) {
-  console.log("npm run bot -- --url URL --jogo ID [--nivel 1..5] [--estilo equilibrado|agressivo|defensivo|posicional|cooperativo] [--memoria] [--antecipar-ms 2500 --threads 2] [--vaga 0] [--tempo-seg 10]");
+  console.log("npm run bot -- --url URL --jogo ID [--nivel 1..5] [--estilo equilibrado|agressivo|defensivo|posicional|cooperativo] [--memoria] [--modelo valor.json] [--antecipar-ms 2500 --threads 2] [--vaga 0] [--tempo-seg 10]");
   console.log("Defina XADREZ_BOT_TOKEN ou XADREZ_BOT_USER e XADREZ_BOT_PASSWORD.");
   process.exit(0);
 }
@@ -31,6 +33,8 @@ if (!values.url || !values.jogo || !requestedLevel ||
 }
 
 const level = requestedLevel;
+if (values.modelo && level !== "mestre") throw Error("A rede de finais 4D exige nível 5.");
+const queenValue = values.modelo ? loadQueenValue(values.modelo) : undefined;
 const style = isBotStyle(values.estilo) ? values.estilo : undefined;
 if (values.estilo !== undefined && (!hasDeepSearch(level) || !style)) {
   throw Error("Informe um estilo válido para os níveis 4 e 5.");
@@ -178,7 +182,7 @@ async function refresh() {
     const { move, depth, nodes, reused } = chooseBotMove(game, level, {
       maxMs: Math.max(1, botTimeBudget(game.time, slot, level, seconds === undefined ? undefined : seconds * 1000) -
         (Date.now() - started)),
-      memory, style, timed: seconds !== undefined,
+      memory, style, queenValue, timed: seconds !== undefined,
     });
     if (!move) {
       console.log("A posição está sem lances legais.");

@@ -230,6 +230,8 @@ export interface BotOptions {
   /** Observa a primeira avaliação dos candidatos para simular respostas alternativas. */
   onCandidate?: (move: BotMove, score: number) => void;
   style?: BotStyle;
+  /** Estimativa experimental de conversão em 8⁴, aplicada apenas na raiz. */
+  queenValue?: (own: Position, queen: Position, enemy: Position) => number;
   /** Configuração de avaliação para comparação de finais 4D. */
   mate4d?: "atual" | "ordem" | "canto" | "fugas" | "combinado" | "pressao" | "forcado" | "tres" | SiegeMode;
   /** Perfil experimental para a bancada 4D. A continuidade é por vaga. */
@@ -591,6 +593,8 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
       if (king && [...board.iterPieces(next)].length === 1) {
         const plan = duel && (mate4d === "pressao" || forceMate) &&
           queenSiege(board, player, king, forceMate, guide ? { history: position.history, mode: mate4d } : undefined);
+        const estimate = plan && options.queenValue && board.sizes.every(n => n === 8) ? options.queenValue : null;
+        const queen = estimate && [...board.iterPieces(player)].find(([, p]) => p.kind === "queen")?.[0];
         for (const candidate of list) {
           if (Date.now() >= deadline) break;
           const piece = board.get(candidate.from)!;
@@ -602,6 +606,11 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
             candidate.escapes = escapes;
             candidate.siege = siege;
             candidate.deepEscape = deepEscape;
+            if (estimate && queen && escapes) {
+              const own = piece.kind === "king" ? candidate.to : board.kingPos(player)!;
+              const probability = estimate(own, piece.kind === "queen" ? candidate.to : queen, king);
+              candidate.preference += 0.15 * Math.log1p(100 * probability);
+            }
           } else {
             const moved = candidate.promotionKind ? { ...piece, kind: candidate.promotionKind } : piece;
             if (pieceAttacks(board, moved, candidate.to, king, attackAfterMove(board, piece, candidate.generated))) {

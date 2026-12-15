@@ -1,3 +1,4 @@
+import { loadQueenValue } from "./valor-4d";
 import { SIEGE_MODES } from "../core/src/strategy";
 import { Board, defaultRules, isInCheck, type EngineGame } from "../core/src/index";
 import { chooseBotMove, playBotMove, type BotOptions } from "../core/src/bots";
@@ -5,6 +6,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 const { values } = parseArgs({ options: {
+  modelo: { type: "string" },
   referencia: { type: "string" },
   config: { type: "string", default: "atual" },
   serie: { type: "string", default: "finais" },
@@ -26,6 +28,8 @@ if (!values.referencia || !["atual", "ordem", "canto", "fugas", "combinado", "pr
     ![first, amount, budget, defense, plies].every(n => Number.isSafeInteger(n) && n > 0)) {
   throw Error("Informe --referencia, uma configuração válida e um orçamento positivo em --nos ou --ms.");
 }
+if (values.modelo && (config === "atual" || series !== "cubo8")) throw Error("Escolha --serie cubo8 e uma configuração de ataque.");
+const queenValue = values.modelo ? loadQueenValue(values.modelo) : undefined;
 const mode = config as BotOptions["mate4d"];
 const reference: typeof chooseBotMove = (await import(pathToFileURL(resolve(values.referencia)).href)).chooseBotMove;
 function randomSource(seed: number) {
@@ -77,6 +81,7 @@ for (let seed = first; seed < first + amount; seed++) {
     const decision = pick({ ...game, board: game.board.snapshot() }, "mestre", {
       maxMs: values.ms === undefined ? Infinity : budget,
       maxNodes: values.ms === undefined ? (attacker ? budget : defense) : Infinity, timed: true,
+      queenValue: attacker ? queenValue : undefined,
       random: randomSource(seed * 1009 + ply), mate4d: attacker && config !== "atual" ? mode : undefined,
     });
     if (attacker) {
@@ -91,7 +96,7 @@ for (let seed = first; seed < first + amount; seed++) {
     playBotMove(game, decision.move);
   }
   const result = game.result?.type;
-  console.log(JSON.stringify({ config, series, seed, budget, defense, plies, unidade: values.ms === undefined ? "nos" : "ms",
+  console.log(JSON.stringify({ config, modelo: !!queenValue, series, seed, budget, defense, plies, unidade: values.ms === undefined ? "nos" : "ms",
     outcome: result ?? "limite", nodes, depth, turns, ms, initial, mateReplies, mate3,
     trace: game.history.filter(h => h.type === "move").map(h => [h.from, h.to]) }));
 }
