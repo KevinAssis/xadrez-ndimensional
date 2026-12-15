@@ -1,3 +1,4 @@
+import { SIEGE_MODES } from "../core/src/strategy";
 import { Board, defaultRules, isInCheck, type EngineGame } from "../core/src/index";
 import { chooseBotMove, playBotMove, type BotOptions } from "../core/src/bots";
 import { resolve } from "node:path";
@@ -20,7 +21,7 @@ const plies = series === "mate1" ? 1 : Number(values.plies);
 const budget = Number(values.nos ?? values.ms ?? 240);
 const defense = Number(values.defesa ?? budget);
 const cubes: Record<string, number> = { cubo4: 4, cubo5: 5, cubo6: 6, cubo8: 8 };
-if (!values.referencia || !["atual", "ordem", "canto", "fugas", "combinado", "pressao", "forcado", "tres", "cerco", "apoio", "territorio"].includes(config) ||
+if (!values.referencia || !["atual", "ordem", "canto", "fugas", "combinado", "pressao", "forcado", "tres", ...SIEGE_MODES].includes(config) ||
     !["mate1", "finais", "amplo", ...Object.keys(cubes)].includes(series) || ((values.nos !== undefined || values.defesa !== undefined) && values.ms !== undefined) ||
     ![first, amount, budget, defense, plies].every(n => Number.isSafeInteger(n) && n > 0)) {
   throw Error("Informe --referencia, uma configuração válida e um orçamento positivo em --nos ou --ms.");

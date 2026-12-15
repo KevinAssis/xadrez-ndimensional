@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import { Board, checkEnd, defaultRules, pieceAttacks, resolveGame, type EngineGame, type PieceKind } from "../index";
 import { chooseBotMove, playBotMove } from "../bots";
+import { kingNeighbors, legalMovesFor } from "../moves";
+import { queenSiege } from "../strategy";
 
 function setup(d: number, players = 2, duckChess = false): EngineGame {
   const order = Array.from({ length: players }, (_, i) => i);
@@ -57,6 +59,49 @@ it("deixa pelo menos duas fugas na face 4D se a dama não estiver adjacente", ()
     minimum = Math.min(minimum, escapes.length);
   }
   expect(minimum).toBe(2);
+});
+
+it("sempre permite fuga no interior 4D contra uma dama adjacente protegida", () => {
+  const { board } = setup(4);
+  const defender = [2, 2, 2, 2];
+  board.place(defender, { player: 1, kind: "king" });
+  board.setCurrentPlayer(1);
+  const neighbors = kingNeighbors(board, defender);
+  expect(neighbors).toHaveLength(80);
+  for (const queen of neighbors) {
+    board.place(queen, { player: 0, kind: "queen" });
+    for (const support of kingNeighbors(board, queen)) {
+      if (support.every((x, i) => Math.abs(x - defender[i]) <= 1)) continue;
+      board.place(support, { player: 0, kind: "king" });
+      expect(legalMovesFor(board, defender, "first")).not.toHaveLength(0);
+      board.take(support);
+    }
+    board.take(queen);
+  }
+});
+
+it("identifica uma fuga que impede chegar à borda a tempo do mate em três", () => {
+  const { board } = setup(4);
+  const king = [1, 1, 1, 1];
+  const from = [5, 5, 5, 4];
+  board.place(king, { player: 1, kind: "king" });
+  board.place([4, 0, 0, 0], { player: 0, kind: "king" });
+  board.place(from, { player: 0, kind: "queen" });
+  const assess = queenSiege(board, 0, king, true)!;
+  const cases = new Set<boolean>();
+  for (const move of board.legalMoves(from)) {
+    const plan = assess(move, board.get(from)!)!;
+    if (!plan.escapes) continue;
+    const next = board.forkPosition();
+    next.applyGeneratedMove(move);
+    next.setCurrentPlayer(1);
+    const replies = next.legalMoves(king);
+    expect(plan.escapes).toBe(replies.length);
+    const reachesInterior = replies.some(r => r.to.every(x => x >= 2 && x <= 3));
+    expect(plan.deepEscape).toBe(reachesInterior);
+    cases.add(reachesInterior);
+  }
+  expect(cases.size).toBe(2);
 });
 
 it("mantém o jogo com bispos de cores opostas, mas encerra se todos cobrem a mesma cor", () => {

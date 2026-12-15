@@ -279,7 +279,14 @@ function matingSquares(board: Board, king: Position): Position[] {
   return squares.slice(1);
 }
 
-export type SiegeMode = "cerco" | "apoio" | "territorio";
+export const SIEGE_MODES = [
+  "cerco", "apoio", "territorio", "rede", "passo", "contato", "eixo", "barreira",
+] as const;
+export type SiegeMode = typeof SIEGE_MODES[number];
+
+export function isSiegeMode(mode: string): mode is SiegeMode {
+  return SIEGE_MODES.some(value => value === mode);
+}
 
 // Projete o defensor sobre uma face, a dama uma casa para dentro e o
 // rei atacante duas. A distância lateral distingue aproximações em 4D.
@@ -287,6 +294,7 @@ function supportPlan(
   board: Board, player: number, king: Position, support: Position,
   history: readonly HistoryEntry[], mode: SiegeMode,
 ) {
+  if (mode !== "cerco" && mode !== "apoio" && mode !== "territorio") return;
   const trail = [king];
   for (let i = history.length - 1; i >= 0 && trail.length < 5; i--) {
     const entry = history[i];
@@ -380,6 +388,8 @@ export function queenSiege(
   const center = cornerDistance(board, king);
   const neighbors = kingNeighbors(board, king).map(to => ({
     to, center: cornerDistance(board, to), targets: force ? matingSquares(board, to) : [],
+    // Depois desta fuga ainda há um único passo do defensor até o terceiro ataque.
+    interior: force && board.d === 4 && to.every((x, i) => x >= 2 && x < board.sizes[i] - 2),
   }));
   const measure = guide?.measure && secondRing(board, king, neighbors.map(s => s.to));
   const kingKey = posKey(king);
@@ -393,6 +403,8 @@ export function queenSiege(
     const exits: number[] | undefined = measure ? [] : undefined;
     let escapes = 0;
     let mostCentral = 0;
+    let deepEscape = false;
+    let losingReplies = 0;
     let finishes = force ? new Map<string, Position>() : undefined;
     for (let index = 0; index < neighbors.length; index++) {
       const square = neighbors[index];
@@ -400,13 +412,16 @@ export function queenSiege(
       if (equals(queenPos, square.to)) return { priority: -10, firstPlyBonus: -5 };
       if (pieceAttacks(board, queen[1], queenPos, square.to, after)) continue;
       escapes++;
+      if (square.interior) deepEscape = true;
       exits?.push(index);
       mostCentral = Math.max(mostCentral, square.center);
-      if (finishes) {
+      if (finishes || plan?.mode === "rede") {
         const target = square.targets.find(to => kingDistance(ownKing, to) === 1 &&
           pieceAttacks(board, queen[1], queenPos, to, after));
-        if (target) finishes.set(posKey(square.to), target);
-        else if (proofOnly) return;
+        if (target) {
+          losingReplies++;
+          finishes?.set(posKey(square.to), target);
+        } else if (proofOnly) return;
         else finishes = undefined;
       }
     }
@@ -422,7 +437,17 @@ export function queenSiege(
     const firstPlyBonus = pressure + 0.22 * approach + 0.8 * (center - mostCentral) - 0.01 * escapes;
     const territory = measure && exits ? measure(exits, to => kingDistance(ownKing, to) > 1 &&
       (equals(to, queenPos) || !pieceAttacks(board, queen[1], queenPos, to, after))) : 0;
-    return { priority: (check ? 30 : 0) + 2 * firstPlyBonus, firstPlyBonus, escapes,
-      siege: guide && guide.bonus(ownKing, pressure, escapes) - 0.008 * territory };
+    // A fração de respostas que permitem mate é só uma preferência.
+    // Somente a confirmação no motor de regras pode encerrar a busca.
+    let siege: number | undefined;
+    switch (plan?.mode) {
+      case "passo": siege = kingDistance(support, king) >= 4 ? 0.28 * approach : 0; break;
+      case "eixo": siege = 0.14 * approach + (distance(queenPos) === 1 ? 0.7 : 0.12) * pressure; break;
+      case "barreira": siege = 0.16 * approach + 0.12 * pressure - 0.012 * escapes; break;
+      case "contato": siege = 0.16 * approach + 0.23 * pressure; break;
+      case "rede": siege = 0.12 * approach + 0.18 * pressure + 0.9 * losingReplies / escapes; break;
+      default: siege = guide && guide.bonus(ownKing, pressure, escapes) - 0.008 * territory;
+    }
+    return { priority: (check ? 30 : 0) + 2 * firstPlyBonus, firstPlyBonus, escapes, deepEscape, siege };
   };
 }

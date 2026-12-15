@@ -2,7 +2,7 @@ import { stylePlan, type BotStyle } from "./bot-style";
 export { BOT_STYLES, isBotStyle, type BotStyle } from "./bot-style";
 import { structurePlan, type Structure } from "./pawn-structure";
 import { defaultDevelopment, developmentPlan, type Development } from "./development";
-import { centralSquares, chooseEscortPlan, duckBlocks, escortProgress, positionalPlan, queenEndgame, queenSiege, teamEndgame, type SiegeMode } from "./strategy";
+import { centralSquares, chooseEscortPlan, duckBlocks, escortProgress, positionalPlan, queenEndgame, queenSiege, teamEndgame, isSiegeMode, type SiegeMode } from "./strategy";
 import { Board } from "./board";
 import { applyMoveOutcome, nextPlayer, type EngineGame } from "./engine";
 import { equals, posKey } from "./math";
@@ -156,6 +156,7 @@ interface Candidate extends BotMove {
   // Só até a busca conseguir avaliar também a resposta do defensor.
   firstPlyBonus?: number;
   escapes?: number;
+  deepEscape?: boolean;
   // O cerco só influencia a escolha com a resposta do defensor avaliada.
   siege?: number;
   matePlan?: { queenPos: Position; finishes: Map<string, Position> };
@@ -280,9 +281,10 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
     new Set(game.board.teams).size === 2;
   // Com dois times, os saldos das equipes também são opostos.
   const alphaBeta = duel || guideTeams;
-  // O ganho em 6⁴ não se repetiu em 8⁴. Preserve os outros tamanhos.
-  const mate4d = options.mate4d ?? (game.board.sizes.every(n => n === 6) ? "apoio" : "tres");
-  const guide = mate4d === "cerco" || mate4d === "apoio" || mate4d === "territorio";
+  // Cada preferência foi validada separadamente contra o mesmo defensor.
+  const mate4d = options.mate4d ?? (game.board.sizes.every(n => n === 6) ? "apoio"
+    : maxNodes === 950 && game.board.sizes.every(n => n === 8) ? "contato" : "tres");
+  const guide = isSiegeMode(mate4d);
   const three = mate4d === "tres" || guide;
   const forceMate = mate4d === "forcado" || three;
   const guide4d = master && game.board.d === 4 && !game.board.duckChess && !scoreGame && mate4d !== "atual";
@@ -579,12 +581,13 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
           if (Date.now() >= deadline) break;
           const piece = board.get(candidate.from)!;
           if (plan) {
-            const { priority, firstPlyBonus, matePlan, escapes, siege } = plan(candidate.generated, piece)!;
+            const { priority, firstPlyBonus, matePlan, escapes, deepEscape, siege } = plan(candidate.generated, piece)!;
             candidate.priority += priority;
             candidate.firstPlyBonus = firstPlyBonus;
             candidate.matePlan = matePlan;
             candidate.escapes = escapes;
             candidate.siege = siege;
+            candidate.deepEscape = deepEscape;
           } else {
             const moved = candidate.promotionKind ? { ...piece, kind: candidate.promotionKind } : piece;
             if (pieceAttacks(board, moved, candidate.to, king, attackAfterMove(board, piece, candidate.generated))) {
@@ -815,7 +818,10 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
         branches.sort((a, b) => b.score - a.score);
         // Preserve a resposta da profundidade 2 se o orçamento acabar.
         if (depth === 3 && guide4d && three) {
-          const attempts = branches.filter(b => b.move.escapes && !b.state.result)
+          // Um rei que consegue ficar a dois passos de todas as bordas
+          // ainda estará no interior no terceiro ataque. O lance continua
+          // na busca normal, mas não ocupa uma das quatro tentativas.
+          const attempts = branches.filter(b => b.move.escapes && !b.move.deepEscape && !b.state.result)
             .sort((a, b) => a.move.escapes! - b.move.escapes!).slice(0, 4);
           for (const { move, state } of attempts) {
             const mateReplies = verifyMateInThree(state);

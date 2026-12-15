@@ -45,6 +45,14 @@ O [teste de cobertura](../core/src/tests/mating-material.test.ts) enumera as pos
 
 Paredes, outras peças e regras especiais exigem uma nova análise. A possibilidade de capturar uma dama desprotegida e empatar por material também continua relevante.
 
+## Por que o mate em 4D exige chegar à borda?
+
+No mesmo final livre de rei e dama contra rei, o defensor no interior dispõe de 80 casas vizinhas antes de descontar ataques. Já vimos que só uma dama adjacente e protegida pode dar mate. Para cada uma das 80 posições possíveis da dama, o [teste de fugas](../core/src/tests/mating-material.test.ts) coloca o rei atacante em cada casa de apoio que não encosta no defensor. O gerador de lances encontra pelo menos uma fuga em todas essas combinações.
+
+Um tabuleiro de lado seis basta para esse teste. As posições dos três envolvidos ficam a no máximo dois passos do defensor. Se alguma casa de apoio não existir em outro tabuleiro, ela também não poderá produzir um mate novo. Por isso, é preciso alcançar uma borda, embora uma única coordenada na borda possa bastar.
+
+Se a primeira resposta a uma preparação deixa o rei a dois ou mais passos de todas as bordas, resta só mais uma jogada do defensor antes do terceiro ataque. O bot pode descartar essa preparação da prova de mate em três e continuar considerando o lance na busca normal.
+
 ## Aplicação às partidas
 
 - Em último rei, dois jogadores com apenas seus reis empatam. Contra rei isolado também há empate automático quando a cobertura é insuficiente. Bispos todos na mesma cor, inclusive dos dois lados, também deixam casas de fuga.

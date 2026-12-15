@@ -209,6 +209,23 @@ it("antecipa o apoio do rei mesmo cedendo mais fugas imediatas no hipercubo", ()
   expect(move.forcedMateIn).toBeUndefined();
 });
 
+it("aproxima o rei antes dos xeques do final 8⁴ com 950 nós", () => {
+  const board = new Board({ dimensions: 4, sizes: [8, 8, 8, 8], numPlayers: 2,
+    turnOrder: [0, 1], promotions: [null, null] });
+  board.place([5, 2, 3, 6], { kind: "king", player: 0 });
+  board.place([0, 7, 2, 7], { kind: "king", player: 1 });
+  board.place([6, 7, 1, 4], { kind: "queen", player: 0 });
+  const position = { ...state(board), board: board.snapshot() };
+  const options = { maxMs: Infinity, maxNodes: 950, random: () => 0 };
+  const decision = chooseBotMove(position, "mestre", options);
+  expect(decision.move).toMatchObject({ from: [5, 2, 3, 6], to: [4, 3, 2, 7] });
+  expect(decision.nodes).toBeLessThanOrEqual(950);
+  expect(decision.forcedMateIn).toBeUndefined();
+  const other = { ...options, maxNodes: 1200 };
+  expect(chooseBotMove(position, "mestre", other))
+    .toEqual(chooseBotMove(position, "mestre", { ...other, mate4d: "tres" }));
+});
+
 it("confirma um mate em dois em 4D somente depois de verificar todas as fugas", () => {
   const board = new Board({
     dimensions: 4, sizes: [6, 6, 6, 6], numPlayers: 2, turnOrder: [0, 1],

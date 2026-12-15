@@ -41,7 +41,7 @@ Em tabuleiro 6×6×6×6, no duelo de rei e dama contra rei, o nível 5 projeta o
 
 A partir da segunda profundidade completa, o bot favorece o avanço do rei distante. Quando os reis ficam a menos de quatro passos, a preferência cede à busca tática. Se o defensor deixa de perder terreno por várias respostas, o bot reavalia a direção e dá mais peso a xeques com proteção. A distância até as bordas é uma aproximação do espaço disponível. Uma jogada sem fuga só serve se der xeque. O motor confirma o resultado e distingue afogamento de mate.
 
-Nos outros tamanhos, o padrão continua sendo a busca anterior com confirmação de mate em até três lances. Na bancada, `bots/mate-4d.ts --config apoio` usa esse comportamento. A opção `cerco` mantém a preferência perto do alvo. A opção `territorio` também conta as casas distintas alcançáveis em até dois passos do defensor quando ele persiste no interior. Essa projeção mantém o ataque parado e não prova vitória. Use `--plies 160` para estender o limite padrão de 64 meios-lances.
+Em 8×8×8×8 com limite de 950 nós, o nível 5 usa a preferência por contato descrita abaixo. Nos demais casos, permanece a busca com confirmação de mate em até três lances. Na bancada, `bots/mate-4d.ts --config apoio` usa esse comportamento. A opção `cerco` mantém a preferência perto do alvo. A opção `territorio` também conta as casas distintas alcançáveis em até dois passos do defensor quando ele persiste no interior. Essa projeção mantém o ataque parado e não prova vitória. Use `--plies 160` para estender o limite padrão de 64 meios-lances.
 
 ## Estilos nos níveis 4 e 5
 
@@ -61,4 +61,26 @@ O cliente de terminal aceita `--nivel 5 --estilo defensivo`. Para jogar com as c
 
 ```sh
 npm run bot:duelo -- --caso 4d-cadeias --rival 5 --estilo cooperativo --nodes 120 --pairs 4 --seed 9101 --plies 100 --trace
+```
+
+### Comparar formas de conduzir o rei em 8⁴
+
+A bancada de finais 4D compara os seguintes critérios a partir da segunda profundidade completa, quando o bot já avaliou pelo menos uma resposta do defensor.
+
+| Opção de `--config` | Preferência na avaliação |
+|---|---|
+| `passo` | Aproximar o rei quando os reis estão a pelo menos quatro passos. |
+| `contato` | Aproximar o rei em vários eixos e dar xeque com a dama adjacente protegida. |
+| `eixo` | Valorizar em especial o xeque adjacente em um único eixo. |
+| `barreira` | Reduzir as fugas imediatas, mantendo algum peso para a aproximação e o xeque. |
+| `rede` | Aumentar a fração de respostas que permitem dar mate no lance seguinte. |
+
+Na série de validação com 80 posições novas em 8⁴ e 950 nós por lado, o modo `contato` reduziu de dez para duas as partidas com mais de 25 meios-lances. A mediana da diferença entre partidas pareadas foi zero. As partidas interrompidas aos 64 meios-lances contam como 64. O resultado mede a duração contra o defensor da v1.1.0 e não estabelece uma diferença de Elo.
+
+A opção `rede` estima oportunidades pela geometria. Para declarar mate forçado, o motor ainda precisa verificar todas as respostas. A [distância do rei à borda](mates-minimos.md) permite descartar tentativas impossíveis antes dessa verificação.
+
+Para repetir uma série, passe o caminho de uma cópia local de `core/src/bots.ts` e seus módulos da versão de referência. O defensor usa essa versão em todas as partidas. Rode também com `--config atual` para ter a referência nos dois lados.
+
+```sh
+node --import tsx bots/mate-4d.ts --referencia /caminho/da/referencia/bots.ts --config contato --serie cubo8 --seed 11501 --partidas 80 --nos 950
 ```
