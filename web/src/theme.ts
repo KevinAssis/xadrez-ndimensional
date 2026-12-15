@@ -85,6 +85,7 @@ export interface SettingsConfig {
   /** Ao concluir a jogada, salta automaticamente para o próximo jogo ativo em
    * que é a vez do usuário (se houver outro; senão fica na tela atual). */
   autoNextGame: boolean;
+  botMemory: boolean;
   /** Intervalo de atualização da tela do jogo (ms). Limitado a 500–5000.
    * Jogos com relógio podem forçar um intervalo menor — ver poll.ts. */
   pollIntervalMs: number;
@@ -149,6 +150,7 @@ export const DEFAULT_SETTINGS: SettingsConfig = {
   moveSound: true,
   confirmRequired: false,
   autoNextGame: false,
+  botMemory: false,
   pollIntervalMs: POLL_MAX_MS,
 };
 
@@ -307,6 +309,7 @@ function mergeConfig(raw: unknown): ThemeConfig {
         if (typeof s[key] === "boolean") theme.settings[key] = s[key];
       }
       if (typeof s.moveSound === "boolean") theme.settings.moveSound = s.moveSound;
+      if (typeof s.botMemory === "boolean") theme.settings.botMemory = s.botMemory;
       if (typeof s.autoNextGame === "boolean") theme.settings.autoNextGame = s.autoNextGame;
       if (typeof s.pollIntervalMs === "number") theme.settings.pollIntervalMs = clampPollMs(s.pollIntervalMs);
       // Migração (v13): a confirmação automática por tempo virou um toggle

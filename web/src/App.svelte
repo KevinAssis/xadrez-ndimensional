@@ -3877,9 +3877,16 @@
 
   let botTask: BotTask | null = null;
   let botWorker: Worker | null = null;
+  let idleBotWorker: Worker | null = null;
   let botVisible = true;
 
   $: configureBotBrowser(user ? sessionToken : "", botVisible);
+  $: if (!theme.settings.botMemory || !user || !sessionToken) discardBotMemory();
+
+  function discardBotMemory(): void {
+    idleBotWorker?.terminate();
+    idleBotWorker = null;
+  }
   $: turnBot = game?.status === "active" ? game.players[game.currentPlayer]?.botLevel : null;
 
   $: stylesEnabled = !!game && !game.duckChess && game.rules.victory === "lastKing";
@@ -3937,13 +3944,21 @@
         failBotTask(task);
         return;
       }
-      const worker = new Worker(new URL("./bot.worker.ts", import.meta.url), { type: "module" });
+      const memoryKey = theme.settings.botMemory && hasDeepSearch(task.level) && !current.duckChess
+        ? JSON.stringify([owner, task.gameId, task.player]) : undefined;
+      const worker = (memoryKey && idleBotWorker) ||
+        new Worker(new URL("./bot.worker.ts", import.meta.url), { type: "module" });
+      if (worker === idleBotWorker) idleBotWorker = null;
       botWorker = worker;
       worker.onerror = () => { if (botTask === task) failBotTask(task); };
       worker.onmessage = async ({ data }: MessageEvent<BotDecision>) => {
         if (botTask !== task) return;
-        worker.terminate();
         botWorker = null;
+        if (memoryKey && theme.settings.botMemory && user?.id === owner && sessionToken === auth) {
+          worker.onmessage = null;
+          worker.onerror = null;
+          idleBotWorker = worker;
+        } else worker.terminate();
         if (!data.move || user?.id !== owner || sessionToken !== auth) {
           failBotTask(task);
           return;
@@ -3961,7 +3976,7 @@
         position: { board: current.board, rules: current.rules, scores: current.scores,
           eliminated: current.eliminated, lastMover: current.lastMover, time: { flagged: current.time.flagged },
           result: current.result, history: current.history.slice(-current.numPlayers * BOT_HISTORY_TURNS) },
-        level: task.level, style: task.style, maxMs: botTimeBudget(current.time, task.player, task.level, task.thinkMs),
+        memoryKey, level: task.level, style: task.style, maxMs: botTimeBudget(current.time, task.player, task.level, task.thinkMs),
         timed: task.thinkMs !== undefined, maxNodes: task.maxNodes,
         paceMs: botPaceMs(current.time, task.player),
       });
@@ -4058,6 +4073,7 @@
       document.removeEventListener("click", unlockPlaceSound, true);
       document.removeEventListener("keydown", unlockPlaceSound, true);
       cancelBotSearch();
+      discardBotMemory();
       offWsStatus();
       offWsMessage();
       closeWs();

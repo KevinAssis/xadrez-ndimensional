@@ -1,3 +1,5 @@
+import { BotMemory, type SearchEntry } from "./bot-memory";
+export { BotMemory } from "./bot-memory";
 import { stylePlan, type BotStyle } from "./bot-style";
 export { BOT_STYLES, isBotStyle, type BotStyle } from "./bot-style";
 import { structurePlan, type Structure } from "./pawn-structure";
@@ -162,13 +164,6 @@ interface Candidate extends BotMove {
   matePlan?: { queenPos: Position; finishes: Map<string, Position> };
 }
 
-interface SearchEntry {
-  depth: number;
-  score: number[];
-  bound: "exact" | "lower" | "upper";
-  move: string;
-}
-
 function duckSquares(
   board: Board, move: Move, opponents: readonly number[], samples: number, random: () => number,
 ): Position[] {
@@ -230,6 +225,8 @@ const WIN = 1_000_000;
 const LIMIT = Symbol("limite de busca");
 
 export interface BotOptions {
+  /** Memória limitada de uma única vaga, opcional nos níveis 4 e 5. */
+  memory?: BotMemory;
   style?: BotStyle;
   /** Configuração de avaliação para comparação de finais 4D. */
   mate4d?: "atual" | "ordem" | "canto" | "fugas" | "combinado" | "pressao" | "forcado" | "tres" | SiegeMode;
@@ -247,6 +244,7 @@ export interface BotOptions {
 }
 
 export interface BotDecision {
+  reused?: { scores: number; hints: number };
   move: BotMove | null;
   nodes: number;
   depth: number;
@@ -319,6 +317,20 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
   // Compare exércitos inteiros na raiz, antes de simular qualquer troca.
   // Uma peça menor de desvantagem já justifica assegurar o empate.
   const playForMate = !scoreGame && !game.board.duckChess && profile.depth > 0 && hasMaterialToCompete();
+
+  // O tabuleiro inclui o turno, roque, en passant, peões, coringas e inertes
+  // em searchKey(). Estes campos adicionais eram constantes só dentro do turno.
+  const memory = hasDeepSearch(level) && !game.board.duckChess && options.memory
+    ? options.memory.begin(JSON.stringify([
+        root, level, style, guide4d ? mate4d : null, playForMate, tacticalSearch, position.rules, position.time.flagged,
+        position.board.sizes, position.board.turnOrder, position.board.teams,
+        position.board.promotions, position.board.promotionOptions,
+      ]))
+    : undefined;
+  function positionKey(state: EngineGame) {
+    const scores = scoreGame ? state.scores.join(",") : "";
+    return `${state.lastMover}/${state.eliminated.join(",")}/${scores}/${state.board.searchKey()}`;
+  }
 
   function hasMaterialToCompete(): boolean {
     const board = game.board;
@@ -733,11 +745,22 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
     }
     // O ply faz parte da chave porque a pontuação de mate depende da distância da raiz.
     // As regras, os planos de promoção e os jogadores sinalizados são fixos por busca.
-    const key = table ? `${ply}/${state.lastMover}/${state.eliminated.join(",")}/${state.board.searchKey()}` : "";
+    const position = table || memory ? positionKey(state) : "";
+    const key = table ? `${ply}/${position}` : "";
     const entry = table?.get(key);
     if (entry && entry.depth >= depth &&
         (entry.bound === "exact" || (entry.bound === "lower" && entry.score[root] >= beta) ||
          (entry.bound === "upper" && entry.score[root] <= alpha))) return entry.score;
+    const saved = memory?.previous(position);
+    // Em duelos completos, só reutilize um valor da mesma profundidade.
+    // O lance da raiz sempre recebe de novo os ajustes de estilo e histórico.
+    const cached = saved?.result;
+    if (memory && tacticalSearch && cached?.depth === depth &&
+        (cached.bound === "exact" || (cached.bound === "lower" && cached.score[root] >= beta) ||
+         (cached.bound === "upper" && cached.score[root] <= alpha))) {
+      memory.stats.scores++;
+      return cached.score;
+    }
     const initialAlpha = alpha;
     const initialBeta = beta;
     const player = state.board.currentPlayer;
@@ -745,11 +768,15 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
     const cutoff = orderCutoffs ? cutoffMoves[cutoffIndex] : undefined;
     const moves = candidates(state, false);
     if (moves.length === 0) return evaluate(state, ply);
-    if (cutoff || entry) {
+    if (cutoff || entry || saved) {
       for (const move of moves) {
         const key = moveKey(move);
         if (move.quiet && key === cutoff) move.priority += 1.4;
         if (key === entry?.move) move.priority += WIN;
+        else if (!entry && memory && key === saved?.move) {
+          move.priority += 1.4;
+          memory.stats.hints++;
+        }
       }
     }
     moves.sort((a, b) => b.priority - a.priority);
@@ -779,6 +806,16 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
       }
     }
     if (prediction && depth > 1) return search(prediction, depth - 1, ply + 1, alpha, beta);
+    if (memory && best) {
+      const move = moveKey(bestMove);
+      // O valor de mate depende da distância da raiz. Em equipes ou buscas
+      // seletivas, as escolhas dos outros jogadores também podem mudar.
+      const result: SearchEntry | undefined = tacticalSearch && Math.abs(best[root]) < WIN / 2
+        ? { depth, move, score: best,
+            bound: best[root] <= initialAlpha ? "upper" : best[root] >= initialBeta ? "lower" : "exact" }
+        : undefined;
+      memory.remember(position, move, result);
+    }
     if (table && best && (!entry || entry.depth <= depth)) {
       if (table.size >= 24_000 && !entry) table.delete(table.keys().next().value!);
       table.set(key, { depth, score: best, move: moveKey(bestMove),
@@ -790,6 +827,15 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
   if (game.result) return { move: null, nodes: 0, depth: 0 };
   const candidatesAtRoot = candidates(game, true);
   if (candidatesAtRoot.length === 0) return { move: null, nodes: 0, depth: 0 };
+  const rootKey = memory ? positionKey(game) : "";
+  const previous = memory?.previous(rootKey);
+  if (memory && previous) {
+    const legal = candidatesAtRoot.find(move => moveKey(move) === previous.move);
+    if (legal) {
+      legal.priority += 1.4;
+      memory.stats.hints++;
+    }
+  }
   const ordered = candidatesAtRoot.sort((a, b) => b.priority - a.priority);
   let best = profile.depth === 0 ? ordered[Math.floor(random() * ordered.length)] : ordered[0];
   let completeDepth = 0;
@@ -849,8 +895,10 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
   } catch (error) {
     if (error !== LIMIT) throw error;
   }
+  if (memory && completeDepth) memory.remember(rootKey, moveKey(best));
   const { from, to, promotionKind, duckTo } = best;
   return { move: { from, to, promotionKind, duckTo }, nodes, depth: completeDepth,
+    ...(memory ? { reused: memory.stats } : {}),
     ...(escort ? { escortPawn: escort.pawnId } : {}) };
 }
 

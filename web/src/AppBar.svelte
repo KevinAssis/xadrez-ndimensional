@@ -266,6 +266,7 @@
         moveSound: DEFAULT_SETTINGS.moveSound,
         confirmRequired: DEFAULT_SETTINGS.confirmRequired,
         autoNextGame: DEFAULT_SETTINGS.autoNextGame,
+        botMemory: DEFAULT_SETTINGS.botMemory,
         pollIntervalMs: DEFAULT_SETTINGS.pollIntervalMs,
       },
     };
@@ -697,6 +698,17 @@
               <p class="panel-hint">
                 Ao concluir a sua jogada, o app abre o próximo jogo ativo em
                 que é a sua vez (se houver; senão fica na tela atual).
+              </p>
+
+              <div class="color-row">
+                <span class="color-label">Reaproveitar análises dos bots</span>
+                <input type="checkbox" aria-label="Reaproveitar análises dos bots"
+                  checked={theme.settings.botMemory}
+                  on:change={() => { theme.settings.botMemory = !theme.settings.botMemory; commitTheme(); }} />
+              </div>
+              <p class="panel-hint">
+                Níveis 4 e 5, exceto Pato. Guarda em memória as análises das quatro
+                últimas vagas calculadas nesta aba. Sair da conta apaga os dados.
               </p>
 
               <p class="section-title" style="margin-top: 10px">Atualização da tela</p>

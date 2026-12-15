@@ -84,3 +84,11 @@ Para repetir uma série, passe o caminho de uma cópia local de `core/src/bots.t
 ```sh
 node --import tsx bots/mate-4d.ts --referencia /caminho/da/referencia/bots.ts --config contato --serie cubo8 --seed 11501 --partidas 80 --nos 950
 ```
+
+## Memória entre turnos
+
+Em **Configurações → Interface**, marque **Reaproveitar análises dos bots** para os níveis 4 e 5, exceto Pato. A opção começa desligada. Cada aba mantém em RAM as quatro vagas calculadas mais recentemente. Cada vaga retém até 4.096 posições, com limite adicional de dois milhões de caracteres nas chaves. Fechar a aba, sair da conta ou cancelar um cálculo em andamento pode liberar a memória. O cliente de terminal aceita `--memoria`.
+
+O bot gera os lances legais novamente. Em um duelo com busca tática completa por último rei, o motor pode recuperar a avaliação de uma subárvore já calculada na mesma profundidade. Os limites inferior e superior só permitem o corte quando bastam para a janela de busca atual. Valores de mate dependem da distância à raiz e ficam fora dessa reutilização. A raiz recebe novamente as preferências de estilo e histórico. Em equipes, com vários adversários ou por pontos, o bot reaproveita apenas a ordem sugerida para os lances.
+
+Execute `node --import tsx bots/medir-memoria.ts` para comparar a busca com e sem memória nas mesmas posições do clássico. Os dois lados usam 7.000 nós e desempate determinístico. O número de nós por profundidade indica se a busca economizou trabalho antes de aprofundar. O tempo total pode continuar semelhante quando o bot reaplica o orçamento restante.
