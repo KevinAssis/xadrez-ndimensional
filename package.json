@@ -17,6 +17,7 @@
     "android:build": "bash android/build.sh",
     "bot:elo": "node --import tsx bots/elo.ts",
     "bot:duelo": "node --import tsx bots/duelo.ts",
+    "bot:gpu": "node --import tsx bots/medir-gpu.ts",
     "bot:medir": "node --import tsx bots/medir-busca.ts"
   },
   "devDependencies": {

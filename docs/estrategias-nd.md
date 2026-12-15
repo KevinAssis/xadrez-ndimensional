@@ -106,3 +106,11 @@ npm run bot -- --url http://127.0.0.1:4650 --jogo ID --vaga 1 --nivel 5 --anteci
 O tempo por hipótese vai de 100 a 60.000 ms. O cliente cria de um a oito workers de CPU, um por hipótese. A antecipação ativa a memória e o cliente renova as previsões quando a posição muda. Ele guarda até duas rodadas de previsões completas. Cada worker considera uma alternativa para o primeiro lance, simula os turnos seguintes com o perfil tático e analisa a possível posição da sua vaga. O custo cresce com o número de hipóteses. Uma resposta rápida pode chegar antes de qualquer cálculo terminar.
 
 A previsão precisa coincidir com a posição recebida do servidor, incluindo turno, direitos especiais, regras, pontuação e jogadores ativos. A busca normal continua responsável por decidir o lance. Só o cliente principal pode enviá-lo, com a verificação de turno. Os workers de antecipação recebem dados do jogo sem credenciais. O cliente de PC não ocupa uma vaga automática reservada ao navegador.
+
+## Experimento de GPU para finais 4D
+
+`npm run bot:gpu` requer g++ com C++17, cabeçalhos OpenCL e uma GPU com OpenCL 1.2 na primeira plataforma. O programa usa a primeira GPU dessa plataforma, compila em diretório temporário e dispensa conexão ao servidor. É uma bancada de medição independente das partidas.
+
+Em 8⁴, para cada lance legal de rei ou dama contra rei isolado, conte quantas das 80 casas vizinhas são fugas legais, incluindo a captura da dama sem proteção. A versão de uma thread de CPU e a de GPU compartilham a função em `bots/gpu/fugas.cl`. Cada uma precisa coincidir com o gerador de lances do jogo em 16.384 posições. São três aquecimentos e 21 medições por lote. O tempo da GPU inclui o envio das posições e a leitura de volta. Geração das posições, inicialização e compilação ficam fora da medida.
+
+No Ryzen 5 8500G com Radeon RX 9060 XT, as medianas de três execuções ficaram em torno de 58 µs para CPU e 59 µs para GPU com 128 posições. Para 16.384 posições, foram 7,18 ms e 0,16 ms. A diferença vale só para contar fugas em lote. A busca também gera lances, avalia posições e descarta alternativas dependendo dos resultados anteriores. Para avaliar uma integração com partidas, será preciso medir o tempo da decisão completa e a qualidade dos lances.
