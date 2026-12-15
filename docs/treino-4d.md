@@ -35,3 +35,11 @@ O teste mede a perda logarítmica e a taxa de mates no décimo de posições mai
 ## Extensão a outras configurações
 
 Uma rede geral precisaria distinguir dimensões, tamanhos, peças e obstáculos, padrões de movimento, planos e opções de promoção, direitos especiais, Pato, equipes, ordem, eliminações, placar e regras. Uma opção é representar cada peça e jogador como um elemento de uma sequência de tamanho variável, com valores por jogador ou equipe. O motor continuaria filtrando lances legais. Cada família de regras precisaria de exemplos e testes de generalização próprios, incluindo tamanhos e combinações não vistos no treino.
+
+## Resultado local do piloto
+
+O modelo em [bots/modelos/kqk8-v1.json](../bots/modelos/kqk8-v1.json) vem do melhor ponto de validação, com 177.733.632 simulações acumuladas. Em 90,18 s de treino com a RX 9060 XT foram simulados 196.608.000 finais curtos. A taxa inclui geração e ajuste da rede. Exclui inicialização, compilação, auditoria e avaliação final. A taxa não se aplica a partidas completas com exércitos ou regras diferentes.
+
+No teste separado houve 911 mates na janela de 130.071 posições. A perda logarítmica foi 0,02847, contra 0,04173 para a frequência constante. No décimo mais bem classificado, 5,34% das posições viraram mate dentro da janela, contra 0,70% no conjunto.
+
+Na série de 80 pares das sementes 13101–13180, com 950 nós, o ataque por contato com e sem a rede deu mate em todas as partidas contra o defensor da v1.1.0. A rede encurtou 11 partidas, alongou 12 e manteve a duração de 57. A média caiu de 19,125 para 18,625 meios-lances, com mediana 19 em ambos. O uso da rede continua opcional. Antes de investir oito horas nessa versão, vale diversificar os defensores e testar sob maior orçamento de defesa.
