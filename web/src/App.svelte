@@ -53,8 +53,10 @@
   } from "./ws.js";
   import BotTimeForm from "./BotTimeForm.svelte";
   import BotSettings from "./BotSettings.svelte";
-  import { Ponder } from "@core/ponder";
-  import { type BotPosition, hasDeepSearch, type BotStyle, BOT_STYLES, BOT_HISTORY_TURNS, BOT_LEVELS, defaultBotMs, isBotBudget, botMoveBody, botPaceMs, botTimeBudget, type BotDecision, type BotLevel, type BotTask, type StrategistNodeLimit } from "@core/bots";
+  import { BotService } from "@core/bot-service";
+  import type { AnalysisStats, Fleet } from "@core/continuous";
+  import { browserWorker, launchForecast } from "./browser-service";
+  import { hasDeepSearch, type BotStyle, BOT_STYLES, BOT_LEVELS, defaultBotMs, isBotBudget, type BotLevel, type BotTask, type StrategistNodeLimit } from "@core/bots";
   import { playPlaceSound, unlockPlaceSound } from "./sound.js";
   import { resolveMode, LEGACY_LAYOUT_KEY, type AutoLayout } from "./layout.js";
 
@@ -2642,11 +2644,19 @@
   // Eventos do WebSocket: refaz o GET correspondente e deixa a tela em sync.
   function handleWsMessage(msg: WsMessage): void {
     if (msg.type === "bot-task") {
-      void runBotTask(msg);
+      if (botService) void botService.run(msg);
+      else rejectBotTask(msg.id);
+      return;
+    }
+    if (msg.type === "bot-fleet") {
+      if (user && sessionToken) {
+        botFleet = msg;
+        botService?.watch(msg);
+      }
       return;
     }
     if (msg.type === "bot-cancel") {
-      if (botTask?.id === msg.id) cancelBotSearch();
+      botService?.cancel(msg.id);
       return;
     }
     if (msg.type === "games") {
@@ -3876,54 +3886,42 @@
     }
   }
 
-  let botTask: BotTask | null = null;
-  let botWorker: Worker | null = null;
-  let idleBotWorker: Worker | null = null;
+  let botTask: BotTask | undefined;
   let botVisible = true;
+  let botService: BotService | undefined;
+  let botFleet: Fleet | undefined;
+  let botStats: AnalysisStats | undefined;
+  let serviceKey = "";
+  const autoThreads = Math.max(1, Math.min(32, (navigator.hardwareConcurrency || 2) - 1));
+  $: configureBotBrowser(user?.id, sessionToken, botVisible, theme.settings, wsStatus);
 
-  $: configureBotBrowser(user ? sessionToken : "", botVisible);
-  $: if (!theme.settings.botMemory || !user || !sessionToken) discardBotMemory();
-
-  let anticipation: { key: string; pool: Ponder } | undefined;
-  $: if (!theme.settings.botPonder || !botVisible || wsStatus !== "live") stopAnticipation();
-
-  function stopAnticipation() {
-    anticipation?.pool.clear();
-    anticipation = undefined;
-  }
-
-  function botPosition(current: GameDetail): BotPosition {
-    return { board: current.board, rules: current.rules, scores: current.scores,
-      eliminated: current.eliminated, lastMover: current.lastMover, time: { flagged: current.time.flagged },
-      result: current.result, history: current.history.slice(-current.numPlayers * BOT_HISTORY_TURNS) };
-  }
-
-  function anticipate(after: GameDetail, task: BotTask, key: string) {
-    if (!theme.settings.botMemory || !theme.settings.botPonder || !botVisible || wsStatus !== "live" ||
-        after.status !== "active" || after.currentPlayer === task.player ||
-        after.players[after.currentPlayer].botLevel || after.eliminated.includes(task.player)) return;
-    const threads = navigator.hardwareConcurrency >= 4 ? 2 : 1;
-    const pool = new Ponder(threads, 1500, (request, receive) => {
-      const worker = new Worker(new URL("./ponder.worker.ts", import.meta.url), { type: "module" });
-      worker.onmessage = ({ data }) => receive(data);
-      worker.onerror = () => receive();
-      worker.postMessage(request);
-      return () => worker.terminate();
-    });
-    anticipation = { key, pool };
-    try {
-      pool.start({ position: botPosition(after), player: task.player, level: task.level,
-        style: task.style, timed: task.thinkMs !== undefined, maxNodes: task.maxNodes });
-    } catch {
-      stopAnticipation();
+  function configureBotBrowser(owner: string | undefined, token: string, visible: boolean,
+    settings: typeof theme.settings, status: WsStatus) {
+    const enabled = settings.botEnabled && typeof Worker !== "undefined";
+    const ponder = settings.botMemory && settings.botPonder;
+    const continuous = ponder && settings.botContinuous;
+    const threads = continuous ? settings.botThreads || autoThreads :
+      ponder && navigator.hardwareConcurrency >= 4 ? 2 : 1;
+    const key = JSON.stringify([owner, token, enabled, settings.botMemory, ponder, continuous, threads, status]);
+    if (serviceKey !== key) {
+      serviceKey = key;
+      botService?.close();
+      botService = undefined;
+      botStats = undefined;
+      botFleet = undefined;
+      if (owner && token && enabled && status === "live") {
+        botService = new BotService({ owner, memory: settings.botMemory, threads,
+          mode: continuous ? "continuous" : ponder ? "short" : "off" }, {
+          api: (path, body) => body ? post<GameDetail>(path, body) : get<GameDetail>(path),
+          worker: browserWorker, launch: launchForecast, fail: rejectBotTask,
+          stats: stats => { botStats = stats; }, current: task => { botTask = task; },
+        });
+      }
     }
+    botService?.visibility(visible);
+    setBotBrowser(owner ? token : "", visible, { enabled, threads, continuous });
   }
 
-  function discardBotMemory(): void {
-    stopAnticipation();
-    idleBotWorker?.terminate();
-    idleBotWorker = null;
-  }
   $: turnBot = game?.status === "active" ? game.players[game.currentPlayer]?.botLevel : null;
 
   $: stylesEnabled = !!game && !game.duckChess && game.rules.victory === "lastKing";
@@ -3940,89 +3938,6 @@
       }
     } catch (e) {
       if (game?.id === id) error = e instanceof Error ? e.message : "Não foi possível alterar a configuração do bot.";
-    }
-  }
-
-  function configureBotBrowser(token: string, visible: boolean): void {
-    if (!token) cancelBotSearch();
-    setBotBrowser(typeof Worker === "undefined" ? "" : token, visible);
-  }
-
-  function cancelBotSearch(): void {
-    botWorker?.terminate();
-    botWorker = null;
-    botTask = null;
-  }
-
-  function failBotTask(task: BotTask): void {
-    rejectBotTask(task.id);
-    if (botTask === task) cancelBotSearch();
-  }
-
-  async function runBotTask(task: BotTask): Promise<void> {
-    const owner = user?.id;
-    const auth = sessionToken;
-    if (botTask || !owner || !auth) {
-      rejectBotTask(task.id);
-      return;
-    }
-    botTask = task;
-    const path = `/games/${encodeURIComponent(task.gameId)}`;
-    try {
-      const current = await get<GameDetail>(path);
-      if (botTask !== task) return;
-      const slot = current.players[task.player];
-      if (user?.id !== owner || sessionToken !== auth || current.status !== "active" ||
-          current.currentPlayer !== task.player || current.history.length !== task.historyLength ||
-          slot?.userId !== owner || slot.botLevel !== task.level || current.time.flagged[task.player] ||
-          (slot.botStyle ?? undefined) !== task.style ||
-          (task.thinkMs !== undefined && ((slot.botThinkMs ?? defaultBotMs(task.level)) !== task.thinkMs ||
-            (slot.botNodeLimit ?? undefined) !== task.maxNodes))) {
-        failBotTask(task);
-        return;
-      }
-      const memoryKey = theme.settings.botMemory && hasDeepSearch(task.level) && !current.duckChess
-        ? JSON.stringify([owner, task.gameId, task.player]) : undefined;
-      const position = botPosition(current);
-      const forecast = anticipation?.key === memoryKey && anticipation
-        ? anticipation.pool.consume(position)?.memory : undefined;
-      stopAnticipation();
-      const worker = (memoryKey && idleBotWorker) ||
-        new Worker(new URL("./bot.worker.ts", import.meta.url), { type: "module" });
-      if (worker === idleBotWorker) idleBotWorker = null;
-      botWorker = worker;
-      worker.onerror = () => { if (botTask === task) failBotTask(task); };
-      worker.onmessage = async ({ data }: MessageEvent<BotDecision>) => {
-        if (botTask !== task) return;
-        botWorker = null;
-        if (memoryKey && theme.settings.botMemory && user?.id === owner && sessionToken === auth) {
-          worker.onmessage = null;
-          worker.onerror = null;
-          idleBotWorker = worker;
-        } else worker.terminate();
-        if (!data.move || user?.id !== owner || sessionToken !== auth) {
-          failBotTask(task);
-          return;
-        }
-        try {
-          const after = await post<GameDetail>(path + "/move", {
-            ...botMoveBody(data.move, task.historyLength, task.player), botJobId: task.id,
-          });
-          if (botTask === task) {
-            cancelBotSearch();
-            if (memoryKey && user?.id === owner && sessionToken === auth) anticipate(after, task, memoryKey);
-          }
-        } catch {
-          if (botTask === task) failBotTask(task);
-        }
-      };
-      worker.postMessage({
-        position, forecast, memoryKey, level: task.level, style: task.style, maxMs: botTimeBudget(current.time, task.player, task.level, task.thinkMs),
-        timed: task.thinkMs !== undefined, maxNodes: task.maxNodes,
-        paceMs: botPaceMs(current.time, task.player),
-      });
-    } catch {
-      if (botTask === task) failBotTask(task);
     }
   }
 
@@ -4096,7 +4011,7 @@
     // WebSocket: mantém a conexão aberta e entrega atualizações em push.
     const offWsStatus = onWsStatus((s) => {
       wsStatus = s;
-      if (s !== "live") cancelBotSearch();
+
     });
     const offWsMessage = onWsMessage((m) => {
       handleWsMessage(m);
@@ -4113,8 +4028,7 @@
       document.removeEventListener("visibilitychange", onBotVisibility);
       document.removeEventListener("click", unlockPlaceSound, true);
       document.removeEventListener("keydown", unlockPlaceSound, true);
-      cancelBotSearch();
-      discardBotMemory();
+      botService?.close();
       offWsStatus();
       offWsMessage();
       closeWs();
@@ -8189,6 +8103,7 @@
     onYBarSideChange={setYBarSide}
     busy={loading}
     wsStatus={wsStatus}
+    {botFleet} {botStats} {autoThreads}
     gameTimeControl={game ? game.time.control : null}
     actions={simMode ? [
       { label: "Sair da simulação", danger: true, on: exitSimulation, title: "Voltar ao jogo real" },

@@ -45,7 +45,7 @@ npm run dev
 
 Abra o endereço mostrado pelo Vite, normalmente [http://localhost:5174](http://localhost:5174). A API usa a porta `4643` e o Vite encaminha as chamadas a `/api`. Encerre os serviços com **Ctrl+C**.
 
-Crie uma conta na tela inicial, abra **Novo jogo** e escolha **Padrão 8x8** para experimentar. Inscreva-se em uma vaga, preencha a outra com outra conta, um convidado ou **Adicionar bot** e clique em **Iniciar**. Para jogar com um bot da interface, mantenha aberta uma aba com a conta responsável conectada. O navegador calcula o lance e o servidor o valida.
+Crie uma conta na tela inicial, abra **Novo jogo** e escolha **Padrão 8x8** para experimentar. Inscreva-se em uma vaga, preencha a outra com outra conta, um convidado ou **Adicionar bot** e clique em **Iniciar**. Mantenha a conta responsável conectada em uma aba ou em um [serviço de bots no PC, Termux ou Android](docs/servicos-bots.md). O servidor distribui e valida os lances.
 
 ## Rodar o build
 
@@ -78,9 +78,9 @@ npm run bot:simular -- --rounds 2 --plies 70
 
 Para relatar um problema no GitHub, inclua as regras da partida, as dimensões do tabuleiro e os passos para reproduzir. Pull requests são bem-vindos.
 
-## Avisos no Android
+## Bots e avisos no Android
 
-O app auxiliar avisa quando chega a sua vez e abre a partida no navegador. Para compilar, instale as dependências do repositório, um JDK 17 ou mais recente e o Android SDK com a plataforma 36 e Build Tools 36.0.0. Se o SDK estiver fora de `~/Android/Sdk`, defina `ANDROID_HOME`.
+O app auxiliar avisa quando chega a sua vez e pode jogar pelas vagas dos seus bots em segundo plano. Para compilar, instale as dependências do repositório, um JDK 17 ou mais recente e o Android SDK com a plataforma 36 e Build Tools 36.0.0. Se o SDK estiver fora de `~/Android/Sdk`, defina `ANDROID_HOME`.
 
 ```sh
 npm run android:build

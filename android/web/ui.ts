@@ -42,6 +42,21 @@ function approveHttp(server: string): boolean {
   return confirm("Este servidor usa HTTP. O login e a sessão trafegam sem criptografia. Conectar a " + server + "?");
 }
 renderServer();
+input("bots").checked = config.bots.enabled;
+input("continuous").checked = config.bots.continuous;
+input("threads").value = String(config.bots.threads);
+function renderBots() {
+  el("botOptions").hidden = !input("bots").checked;
+  input("threads").disabled = !input("continuous").checked;
+}
+input("bots").onchange = input("continuous").onchange = renderBots;
+renderBots();
+el("saveBots").onclick = () => {
+  config.bots = { enabled: input("bots").checked, continuous: input("continuous").checked,
+    threads: valueIn(input("threads"), 2) };
+  input("threads").value = String(config.bots.threads);
+  save();
+};
 input("newTurn").checked = config.alerts.turn;
 input("remind").value = String(config.alerts.remind);
 input("low").value = String(config.alerts.low);

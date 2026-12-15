@@ -4,6 +4,7 @@ export interface Config {
   server: string;
   approvedHttp: string | null;
   player: Account | null;
+  bots: { enabled: boolean; continuous: boolean; threads: number };
   alerts: { turn: boolean; remind: number; low: number; daily: boolean; dailyTime: string };
 }
 declare global {
@@ -36,6 +37,7 @@ declare global {
 
 const defaults: Config = {
   server: "", approvedHttp: null, player: null,
+  bots: { enabled: false, continuous: false, threads: 2 },
   alerts: { turn: true, remind: 60, low: 5, daily: true, dailyTime: "19:00" },
 };
 export function settings(): Config {
@@ -45,6 +47,7 @@ export function settings(): Config {
     server: stored.server ?? defaults.server,
     approvedHttp: stored.approvedHttp ?? null,
     player: stored.player ?? null,
+    bots: { ...defaults.bots, ...stored.bots },
     alerts: { ...defaults.alerts, ...stored.alerts },
   };
 }

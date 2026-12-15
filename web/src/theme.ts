@@ -87,6 +87,9 @@ export interface SettingsConfig {
   autoNextGame: boolean;
   botMemory: boolean;
   botPonder: boolean;
+  botContinuous: boolean;
+  botEnabled: boolean;
+  botThreads: number;
   /** Intervalo de atualização da tela do jogo (ms). Limitado a 500–5000.
    * Jogos com relógio podem forçar um intervalo menor — ver poll.ts. */
   pollIntervalMs: number;
@@ -153,6 +156,9 @@ export const DEFAULT_SETTINGS: SettingsConfig = {
   autoNextGame: false,
   botMemory: false,
   botPonder: false,
+  botContinuous: false,
+  botEnabled: true,
+  botThreads: 0,
   pollIntervalMs: POLL_MAX_MS,
 };
 
@@ -312,6 +318,10 @@ function mergeConfig(raw: unknown): ThemeConfig {
       }
       if (typeof s.moveSound === "boolean") theme.settings.moveSound = s.moveSound;
       if (typeof s.botMemory === "boolean") theme.settings.botMemory = s.botMemory;
+      if (typeof s.botContinuous === "boolean") theme.settings.botContinuous = s.botContinuous;
+      if (typeof s.botEnabled === "boolean") theme.settings.botEnabled = s.botEnabled;
+      if (typeof s.botThreads === "number" && Number.isInteger(s.botThreads) && s.botThreads >= 0 && s.botThreads <= 32)
+        theme.settings.botThreads = s.botThreads;
       if (typeof s.botPonder === "boolean") theme.settings.botPonder = s.botPonder;
       if (typeof s.autoNextGame === "boolean") theme.settings.autoNextGame = s.autoNextGame;
       if (typeof s.pollIntervalMs === "number") theme.settings.pollIntervalMs = clampPollMs(s.pollIntervalMs);

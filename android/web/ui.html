@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'">
-<title>Xadrez — Notificações</title>
+<title>Xadrez — Bots e avisos</title>
 <link rel="stylesheet" href="app.css">
 <script src="ui.js" defer></script>
 </head>
 <body>
 <main>
 <header>
-<h1>Xadrez — Notificações</h1>
+<h1>Xadrez — Bots e avisos</h1>
 <p id="status" role="status">Monitoramento parado</p>
 </header>
 <section>
@@ -31,6 +31,17 @@
 <button>Entrar</button>
 </form>
 <button id="logout" class="secondary" hidden>Sair da minha conta</button>
+</section>
+<section>
+<h2>Serviço de bots</h2>
+<label class="check"><input id="bots" type="checkbox"> Jogar pelas vagas de bot da minha conta</label>
+<div id="botOptions" hidden>
+<label class="check"><input id="continuous" type="checkbox"> Pensar durante os outros turnos</label>
+<label>Processos simultâneos <input id="threads" type="number" min="1" max="8"></label>
+<p>O modo contínuo usa mais bateria e pode aquecer o celular. A memória e a antecipação funcionam nos níveis 4 e 5, exceto Pato.</p>
+</div>
+<p>Salve e inicie a sessão abaixo. Para escolher o aparelho preferido, abra Interface nas configurações do site.</p>
+<button id="saveBots">Salvar serviço de bots</button>
 </section>
 <section>
 <h2>Notificações</h2>

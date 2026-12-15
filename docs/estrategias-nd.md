@@ -95,7 +95,11 @@ Execute `node --import tsx bots/medir-memoria.ts` para comparar a busca com e se
 
 ## Pensar durante o turno adversário
 
-Em **Configurações → Interface**, habilite **Reaproveitar análises dos bots** e depois **Antecipar respostas dos adversários**. Após um bot de nível 4 ou 5 desta aba jogar e passar a vez para uma pessoa, a aba visível tenta prever a sequência até o retorno da vaga. Usa um Web Worker ou dois se houver pelo menos quatro processadores lógicos informados pelo navegador. Cada um recebe até 1,5 s de cálculo e respeita o limite de nós da vaga na busca do bot. Ocultar a aba, desconectar ou atender outra tarefa interrompe a antecipação. As opções começam desligadas.
+O [modo contínuo](servicos-bots.md) divide os processos entre os bots, inclusive durante a vez de outros bots. O serviço da conta funciona no navegador, PC, Termux e app Android.
+
+### Modo de curta duração
+
+Em **Configurações → Interface**, habilite **Reaproveitar análises dos bots** e depois **Antecipar respostas dos adversários**. Mantenha a duração em **1,5 s após jogar**. Após um bot de nível 4 ou 5 desta aba jogar e passar a vez para uma pessoa, a aba visível tenta prever a sequência até o retorno da vaga. Usa um Web Worker ou dois se houver pelo menos quatro processadores lógicos informados pelo navegador. Cada um recebe até 1,5 s de cálculo e respeita o limite de nós da vaga na busca do bot. Ocultar a aba, desconectar ou atender outra tarefa interrompe a antecipação. As opções começam desligadas.
 
 O cliente para PC pode acompanhar uma vaga comum da conta, inclusive enquanto a página está fechada. Configure a autenticação pelo ambiente e troque a URL, o identificador e a vaga pelos da partida.
 

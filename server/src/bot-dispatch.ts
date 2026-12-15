@@ -7,6 +7,14 @@ const JOB_MS = 12_000;
 const RETRY_MS = 5_000;
 
 interface Browser {
+  id: string;
+  device: string;
+  enabled: boolean;
+  continuous: boolean;
+  threads: number;
+  preferred: boolean;
+  lastReport?: string;
+  reportedAt?: number;
   owner: string;
   token: string;
   visible: boolean;
@@ -35,17 +43,31 @@ export class BotDispatcher {
     let message;
     try { message = JSON.parse(raw); } catch { return; }
     if (message?.type === "bot-ready") {
-      const current = this.browsers.get(socket);
-      if (current && current.token === message.token) {
-        current.visible = message.visible === true;
-        return;
+      let current = this.browsers.get(socket);
+      if (!current || current.token !== message.token) {
+        this.disconnect(socket);
+        if (typeof message.token !== "string" || !message.token) return;
+        const owner = [...this.users.values()].find(user => user.sessionToken === message.token);
+        if (!owner) return;
+        current = { owner: owner.id, token: message.token, visible: false, retryAt: 0,
+          id: randomUUID(), device: "web", enabled: true, continuous: false, threads: 1, preferred: false };
+        this.browsers.set(socket, current);
       }
-      this.disconnect(socket);
-      if (typeof message.token !== "string" || !message.token) return;
-      const owner = [...this.users.values()].find((user) => user.sessionToken === message.token);
-      if (owner) this.browsers.set(socket, {
-        owner: owner.id, token: message.token, visible: message.visible === true, retryAt: 0,
-      });
+      current.visible = message.visible === true;
+      current.enabled = message.enabled !== false;
+      current.continuous = message.continuous === true;
+      current.threads = Number.isInteger(message.threads) ? Math.max(1, Math.min(32, message.threads)) : 1;
+      current.device = ["pc","android","termux"].includes(message.device) ? message.device : "web";
+      if (!current.enabled) {
+        current.preferred = false;
+        if (current.lease) this.release(current.lease);
+      }
+    } else if (message?.type === "bot-prefer") {
+      const current = this.browsers.get(socket);
+      if (!current || this.users.get(current.owner)?.sessionToken !== current.token) return;
+      const own = [...this.browsers.values()].filter(b => b.owner === current.owner);
+      if (message.id !== null && !own.some(b => b.id === message.id && b.enabled)) return;
+      for (const b of own) b.preferred = b.id === message.id;
     } else if (message?.type === "bot-failed") {
       const lease = this.browsers.get(socket)?.lease;
       if (lease && lease.task.id === message.id) this.release(lease, true);
@@ -100,15 +122,43 @@ export class BotDispatcher {
     for (const lease of this.leases.values()) {
       if (!this.valid(lease, this.games.get(lease.task.gameId), now)) this.release(lease, now >= lease.expiresAt);
     }
-    const available = new Map<string, [WebSocket, Browser][]>();
+    const groups = new Map<string, [WebSocket, Browser][]>();
     for (const [socket, browser] of this.browsers) {
-      if (browser.lease || browser.retryAt > now) continue;
-      const choices = available.get(browser.owner) ?? [];
+      const choices = groups.get(browser.owner) ?? [];
       choices.push([socket, browser]);
-      available.set(browser.owner, choices);
+      groups.set(browser.owner, choices);
+    }
+    const available = new Map<string, [WebSocket, Browser][]>();
+    const priority = (b: Browser) => b.preferred ? 10 : b.device === "pc" ? 5 :
+      b.device === "termux" ? 4 : b.device === "android" ? 3 : Number(b.visible);
+    for (const [owner, all] of groups) {
+      const active = all.filter(([, b]) => b.enabled && b.retryAt <= now)
+        .sort((a, b) => priority(b[1]) - priority(a[1]));
+      const idle = active.filter(([, b]) => !b.lease);
+      if (idle.length) available.set(owner, idle);
+      const leader = active[0]?.[1];
+      const watch: [string, string][] = [];
+      if (leader?.continuous) {
+        for (const game of this.games.values()) {
+          if (game.status === "active" && !game.board.duckChess && game.players.some(p =>
+            p.userId === owner && (p.botLevel === "mestre" || p.botLevel === "estrategista"))) {
+            watch.push([game.id, game.history.length + "/" + game.lastUpdatedAt]);
+          }
+        }
+      }
+      const devices = all.map(([, b]) => ({ id: b.id, device: b.device, enabled: b.enabled,
+        continuous: b.continuous, threads: b.threads, game: b.lease?.task.gameId }));
+      for (const [socket, b] of all) {
+        const report = JSON.stringify({ type: "bot-fleet", self: b.id, devices,
+          preferred: all.find(([, item]) => item.preferred)?.[1].id ?? null, watch: b === leader ? watch : [] });
+        if (report !== b.lastReport || now - (b.reportedAt ?? 0) > 15000) {
+          socket.send(report);
+          b.lastReport = report;
+          b.reportedAt = now;
+        }
+      }
     }
     if (!available.size) return;
-    for (const choices of available.values()) choices.sort((a, b) => Number(b[1].visible) - Number(a[1].visible));
     const pending = [...this.games.values()].filter((game) => game.status === "active" &&
       !this.leases.has(game.id) && game.players[game.board.currentPlayer]?.botLevel);
     pending.sort((a, b) => a.lastUpdatedAt.localeCompare(b.lastUpdatedAt));

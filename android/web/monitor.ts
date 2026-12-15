@@ -1,3 +1,5 @@
+import { BotService } from "../../core/src/bot-service";
+import type { HostedGame } from "../../core/src/continuous";
 import { displayMs } from "../../core/src/time";
 import type { TimeState } from "../../core/src/types";
 import { api, settings } from "./common";
@@ -111,21 +113,64 @@ function alertTurns() {
   if (changed) persistReminders();
 }
 
+let bots: BotService | undefined;
+let playing = false, running = 0;
+
+function startBots(ws: WebSocket) {
+  const { player, server, bots: options } = config;
+  if (!options.enabled || !player?.token || typeof Worker === "undefined") return;
+  const host = new URL(server).hostname;
+  if (server.startsWith("http:") && server !== config.approvedHttp &&
+      !["127.0.0.1", "localhost", "10.0.2.2"].includes(host)) return;
+  const threads = options.continuous ? Math.min(8, Math.max(1, options.threads)) : 1;
+  bots = new BotService({ owner: player.id, threads, memory: true, mode: options.continuous ? "continuous" : "off" }, {
+    api: (path, body) => api<HostedGame>(server, path, player.token, body),
+    fail: id => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "bot-failed", id })); },
+    current: task => { playing = !!task; },
+    stats: stats => { running = stats.running; },
+    worker() {
+      const worker = new Worker("bot.worker.js");
+      return {
+        run(request, done, fail) {
+          worker.onmessage = e => done(e.data);
+          worker.onerror = fail;
+          worker.postMessage(request);
+        },
+        stop: () => worker.terminate(),
+      };
+    },
+    launch(request, receive) {
+      const worker = new Worker("ponder.worker.js");
+      worker.onmessage = e => receive(e.data);
+      worker.onerror = () => receive();
+      worker.postMessage(request);
+      return () => worker.terminate();
+    },
+  });
+  ws.send(JSON.stringify({ type: "bot-ready", token: player.token, device: "android", visible: true,
+    enabled: true, continuous: options.continuous, threads }));
+}
+
 function connect() {
   if (!config.server || !config.player || socket || Date.now() < socketRetry) return;
   try {
     const ws = new WebSocket(config.server.replace(/^http/, "ws") + "/api/ws");
     socket = ws;
-    ws.onopen = () => { if (socket === ws) void refresh(); };
+    ws.onopen = () => { if (socket === ws) { startBots(ws); void refresh(); } };
     ws.onmessage = ({ data }) => {
       if (socket !== ws) return;
       try {
         const event = JSON.parse(String(data));
+        if (event.type === "bot-task") void bots?.run(event);
+        if (event.type === "bot-cancel") bots?.cancel(event.id);
+        if (event.type === "bot-fleet") bots?.watch(event);
         if (event.type === "games" || (event.type === "game" && watched.has(event.id))) void refresh();
       } catch { /* Eventos desconhecidos podem ser ignorados. */ }
     };
     ws.onclose = () => {
       if (socket !== ws) return;
+      bots?.close();
+      bots = undefined;
       socket = null;
       socketRetry = Date.now() + OFFLINE_POLL_MS;
       void refresh();
@@ -156,7 +201,7 @@ async function refresh() {
     playerTurns = list.map((game) => ({ ...game, received }));
     playerSynced = true;
     alertTurns();
-    status(socket?.readyState === WebSocket.OPEN ? "Aguardando turnos · conectado" : "Aguardando turnos · consulta periódica");
+    if (!bots) status(socket?.readyState === WebSocket.OPEN ? "Aguardando turnos · conectado" : "Aguardando turnos · consulta periódica");
   } catch {
     if (generation === epoch) status("Falha ao atualizar as partidas");
   } finally {
@@ -174,6 +219,8 @@ window.settingsChanged = () => {
   playerTurns = [];
   playerSynced = false;
   watched.clear();
+  bots?.close();
+  bots = undefined;
   const previous = socket;
   socket = null;
   previous?.close();
@@ -184,6 +231,8 @@ window.settingsChanged = () => {
 };
 
 window.monitorTick = () => {
+  if (bots && playerSynced) status((playing ? "Bot jogando" : "Serviço de bots conectado") +
+    (running ? " · antecipações em curso " + running : ""));
   connect();
   alertTurns();
   const every = socket?.readyState === WebSocket.OPEN ? ACTIVE_POLL_MS : OFFLINE_POLL_MS;

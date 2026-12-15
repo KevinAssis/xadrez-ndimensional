@@ -45,7 +45,7 @@ npm run dev
 
 Open the address printed by Vite, usually [http://localhost:5174](http://localhost:5174). The API listens on port `4643`, and Vite proxies requests to `/api`. Press **Ctrl+C** to stop both services.
 
-Create an account, open **Novo jogo** (New game), and select **Padrão 8x8** (Standard 8×8) to try a match. Join one seat, fill the other with a second account, a guest, or **Adicionar bot** (Add bot), then click **Iniciar** (Start). To play against an in-game bot, keep a browser tab open and signed in to the account that added it. The browser computes the move and the server validates it.
+Create an account, open **Novo jogo** (New game), and select **Padrão 8x8** (Standard 8×8) to try a match. Join one seat, fill the other with a second account, a guest, or **Adicionar bot** (Add bot), then click **Iniciar** (Start). Keep the account that added the bot signed in to a browser tab or a [bot service on PC, Termux or Android](docs/servicos-bots.md). The server assigns turns and validates moves.
 
 ## Run the production build
 

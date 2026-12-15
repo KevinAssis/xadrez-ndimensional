@@ -14,7 +14,12 @@
   } from "./theme.js";
   import { POLL_MIN_MS, POLL_MAX_MS, pollPatternMs, effectivePollMs } from "./poll.js";
   import type { TimeControl } from "@core";
-  import type { WsStatus } from "./ws.js";
+  import { preferDevice, type WsStatus } from "./ws.js";
+  import type { AnalysisStats, Fleet } from "@core/continuous";
+  export let botFleet: Fleet | undefined;
+  export let botStats: AnalysisStats | undefined;
+  export let autoThreads: number;
+  const deviceNames: Record<string,string> = { web: "Navegador", pc: "PC", android: "Android", termux: "Termux" };
 
   type User = { id: string; name: string; createdAt: string };
 
@@ -262,14 +267,7 @@
         single: { ...DEFAULT_THEME.coords.single },
         expanded: { ...DEFAULT_THEME.coords.expanded },
       },
-      settings: {
-        moveSound: DEFAULT_SETTINGS.moveSound,
-        confirmRequired: DEFAULT_SETTINGS.confirmRequired,
-        autoNextGame: DEFAULT_SETTINGS.autoNextGame,
-        botMemory: DEFAULT_SETTINGS.botMemory,
-        botPonder: DEFAULT_SETTINGS.botPonder,
-        pollIntervalMs: DEFAULT_SETTINGS.pollIntervalMs,
-      },
+      settings: { ...DEFAULT_SETTINGS },
     };
     commitTheme();
   }
@@ -701,29 +699,67 @@
                 que é a sua vez (se houver; senão fica na tela atual).
               </p>
 
-              <div class="color-row">
-                <span class="color-label">Reaproveitar análises dos bots</span>
-                <input type="checkbox" aria-label="Reaproveitar análises dos bots"
-                  checked={theme.settings.botMemory}
-                  on:change={() => { theme.settings.botMemory = !theme.settings.botMemory; commitTheme(); }} />
-              </div>
-              <p class="panel-hint">
-                Níveis 4 e 5, exceto Pato. Guarda em memória as análises das quatro
-                últimas vagas calculadas nesta aba. Sair da conta apaga os dados.
-              </p>
-
-              {#if theme.settings.botMemory}
-                <div class="color-row">
-                  <span class="color-label">Antecipar respostas dos adversários</span>
-                  <input type="checkbox" aria-label="Antecipar respostas dos adversários"
-                    checked={theme.settings.botPonder}
-                    on:change={() => { theme.settings.botPonder = !theme.settings.botPonder; commitTheme(); }} />
-                </div>
-                <p class="panel-hint">
-                  Após o lance do bot, analisa até duas respostas em paralelo por até 1,5 s
-                  enquanto a aba estiver visível. Pode aumentar o consumo de bateria.
-                </p>
-              {/if}
+              <section class="services">
+                <h3>Serviços de bots</h3>
+                <label><input type="checkbox" bind:checked={theme.settings.botEnabled} on:change={() => queueMicrotask(commitTheme)} />
+                  Jogar por esta aba</label>
+                {#if theme.settings.botEnabled}
+                  <label><input type="checkbox" bind:checked={theme.settings.botMemory} on:change={() => queueMicrotask(commitTheme)} />
+                    Reaproveitar análises dos bots</label>
+                  {#if theme.settings.botMemory}
+                    <label><input type="checkbox" bind:checked={theme.settings.botPonder} on:change={() => queueMicrotask(commitTheme)} />
+                      Antecipar respostas dos adversários</label>
+                    {#if theme.settings.botPonder}
+                      <label>Enquanto aguarda
+                        <select aria-label="Duração da antecipação" bind:value={theme.settings.botContinuous} on:change={() => queueMicrotask(commitTheme)}>
+                          <option value={false}>1,5 s após jogar</option>
+                          <option value={true}>Contínua</option>
+                        </select>
+                      </label>
+                      {#if theme.settings.botContinuous}
+                        <label>Processos simultâneos
+                          <select aria-label="Processos simultâneos" bind:value={theme.settings.botThreads} on:change={() => queueMicrotask(commitTheme)}>
+                            <option value={0}>Auto ({autoThreads})</option>
+                            {#each Array.from({length: 32}, (_, i) => i+1) as n}
+                              <option value={n}>{n}</option>
+                            {/each}
+                          </select>
+                        </label>
+                        <p class="panel-hint">Divide a CPU entre os bots, inclusive durante outros turnos. Pode elevar o consumo e aquecer o aparelho.</p>
+                        {#if botStats}
+                          <p class="counts">{botStats.running} em cálculo · {botStats.slots} {botStats.slots === 1 ? "vaga" : "vagas"} em espera<br />
+                            {botStats.ready} {botStats.ready === 1 ? "previsão pronta" : "previsões prontas"} · {botStats.hits} {botStats.hits === 1 ? "acerto" : "acertos"}</p>
+                        {/if}
+                      {:else}
+                        <p class="panel-hint">Até duas respostas após passar a vez a uma pessoa com a aba visível.</p>
+                      {/if}
+                    {/if}
+                  {/if}
+                  <p class="panel-hint">Memória e antecipação para níveis 4 e 5, exceto Pato. O limite de tempo da vaga vale na sua vez.</p>
+                {/if}
+                <h4>Aparelhos desta conta</h4>
+                {#if botFleet}
+                  {#each botFleet.devices as item, index}
+                    <div class="device">
+                      <span>{deviceNames[item.device]} {index + 1}{item.id === botFleet.self ? " · aqui" : ""}
+                        <small>{!item.enabled ? "Pausado" : item.game ? "Jogando" : "Disponível"}{item.continuous && item.enabled ? " · contínuo" : ""}{item.enabled ? " · CPU × " + item.threads : ""}</small>
+                      </span>
+                      {#if item.enabled}
+                        <button aria-pressed={botFleet.preferred === item.id} on:click={() => preferDevice(item.id)}>
+                          {botFleet.preferred === item.id ? "Preferido" : "Priorizar"}
+                        </button>
+                      {/if}
+                    </div>
+                  {/each}
+                  {#if botFleet.preferred}
+                    <button on:click={() => preferDevice(null)}>Voltar à seleção automática</button>
+                  {:else}
+                    <p class="panel-hint">Prioridade automática para PC, Termux, Android e navegador, nessa ordem.</p>
+                  {/if}
+                {:else}
+                  <p class="panel-hint">Aguardando a lista de serviços do servidor.</p>
+                {/if}
+              </section>
 
               <p class="section-title" style="margin-top: 10px">Atualização da tela</p>
               <div class="color-row">
@@ -773,6 +809,17 @@
 </div>
 
 <style>
+  .services { font-family: system-ui, sans-serif; margin: 14px 0; padding: 12px; border: 1px solid var(--ui-secondary); border-radius: 12px; }
+  .services h3, .services h4 { font-size: 14px; margin: 0 0 9px; }
+  .services h4 { margin-top: 16px; }
+  .services label, .device { display: flex; gap: 8px; align-items: center; font-size: 13px; margin: 9px 0; }
+  .services select, .device button { margin-left: auto; }
+  .services input { accent-color: var(--ui-confirm); }
+  .services select, .services button { padding: 6px; font-size: 12px; border-radius: 7px; }
+  .device small { display: block; color: var(--ui-muted); margin-top: 3px; }
+  .device button[aria-pressed="true"] { border-color: var(--ui-confirm); color: var(--ui-confirm); }
+  .counts { font-size: 12px; line-height: 1.6; font-variant-numeric: tabular-nums; }
+
   .appbar {
     position: fixed;
     z-index: 100;

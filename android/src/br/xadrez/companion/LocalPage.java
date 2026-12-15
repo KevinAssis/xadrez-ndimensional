@@ -22,7 +22,7 @@ import org.json.JSONObject;
 final class LocalPage {
     static final String ORIGIN = "https://companion.xadrez.invalid";
     private static final Set<String> ASSETS = new java.util.HashSet<>(java.util.Arrays.asList(
-        "ui.html", "monitor.html", "ui.js", "monitor.js", "app.css"));
+        "ui.html", "monitor.html", "ui.js", "monitor.js", "bot.worker.js", "ponder.worker.js", "app.css"));
     private static final ExecutorService NETWORK = Executors.newFixedThreadPool(3);
     final WebView view;
     private final Context context;
@@ -96,7 +96,11 @@ final class LocalPage {
             (base.startsWith("http:") && !local && !base.equals(configuration.optString("approvedHttp")))) {
             return new Response(403, "{\"error\":\"Confirme o endereço em Servidor antes de conectar.\"}");
         }
-        if (!path.matches("/api/(auth/login|companion/turns)")) {
+        JSONObject bots = configuration.optJSONObject("bots");
+        boolean botRoute = bots != null && bots.optBoolean("enabled") && !token.isEmpty() &&
+            (body.isEmpty() ? path.matches("/api/games/[a-zA-Z0-9_-]+") :
+                path.matches("/api/games/[a-zA-Z0-9_-]+/move") && new JSONObject(body).has("botJobId"));
+        if (!botRoute && !path.matches("/api/(auth/login|companion/turns)")) {
             throw new IllegalArgumentException("Rota inválida.");
         }
         HttpURLConnection connection = (HttpURLConnection) new URI(base + path).toURL().openConnection();

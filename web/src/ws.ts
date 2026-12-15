@@ -1,3 +1,4 @@
+import type { Fleet } from "@core/continuous";
 /**
  * Cliente WebSocket — mantém a conexão com o servidor aberta enquanto a
  * página estiver na tela e entrega os eventos de atualização em tempo real
@@ -13,6 +14,7 @@ import type { BotTask } from "@core/bots";
 export type WsStatus = "connecting" | "live" | "offline";
 
 export type WsMessage =
+  | Fleet
   | BotTask
   | { type: "bot-cancel"; id: string }
   | { type: "welcome" }
@@ -88,7 +90,14 @@ export function closeWs(): void {
 let botToken = "";
 let botVisible = true;
 
-export function setBotBrowser(token: string, visible: boolean): void {
+let botOptions = { enabled: true, threads: 1, continuous: false };
+
+export function preferDevice(id: string | null) {
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "bot-prefer", id }));
+}
+
+export function setBotBrowser(token: string, visible: boolean, options: typeof botOptions): void {
+  botOptions = options;
   botToken = token;
   botVisible = visible;
   announceBotBrowser();
@@ -100,7 +109,7 @@ export function rejectBotTask(id: string): void {
 
 function announceBotBrowser(): void {
   if (socket?.readyState === WebSocket.OPEN) {
-    socket.send(JSON.stringify({ type: "bot-ready", token: botToken, visible: botVisible }));
+    socket.send(JSON.stringify({ type: "bot-ready", token: botToken, visible: botVisible, ...botOptions }));
   }
 }
 

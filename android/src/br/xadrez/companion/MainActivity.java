@@ -94,7 +94,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void start() {
             runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this)
                 .setTitle("Executar em segundo plano?")
-                .setMessage("O app acompanha os turnos e os relógios, mesmo com a tela apagada. O monitoramento não tem prazo. Você pode parar no app ou pela notificação.")
+                .setMessage("O app acompanha os turnos e executa os bots habilitados, mesmo com a tela apagada. Isso pode aumentar o consumo de bateria. Pare pelo app ou pela notificação.")
                 .setNegativeButton("Cancelar", null)
                 .setPositiveButton("Iniciar", (dialog, which) -> {
                     if (Build.VERSION.SDK_INT >= 33 && !allowed()) {
