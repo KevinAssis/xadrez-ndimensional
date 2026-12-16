@@ -105,7 +105,7 @@
         <h3 id="incoming-title">Ofertas recebidas</h3>
         {#each incoming as offer (offer.id)}
           <div class="offer">
-            <p><strong>{offer.fromName}</strong> ofereceu os jogos que criou e suas participações{offer.includeTemplates ? ", além dos templates globais" : ""}.</p>
+            <p><strong>{offer.fromName}</strong> ofereceu os jogos que criou e suas participações{offer.includeTemplates ? ", além dos modelos globais" : ""}.</p>
             <p>{offer.deletesSource ? "A conta de origem será excluída após o aceite." : "A conta admin continuará ativa após o aceite."}</p>
             <div class="actions">
               <button type="button" disabled={busy} on:click={() => accept(offer)}>Aceitar</button>
@@ -119,7 +119,7 @@
     {#if outgoing}
       <section aria-labelledby="outgoing-title">
         <h3 id="outgoing-title">Oferta enviada</h3>
-        <p>Aguardando o aceite de <strong>{outgoing.toName}</strong>{outgoing.includeTemplates ? ". A oferta inclui templates globais." : "."}</p>
+        <p>Aguardando o aceite de <strong>{outgoing.toName}</strong>{outgoing.includeTemplates ? ". A oferta inclui modelos globais." : "."}</p>
         <button type="button" disabled={busy} on:click={() => run(() => removeOffer(outgoing.id), "Oferta cancelada.")}>Cancelar oferta</button>
       </section>
     {/if}
@@ -149,7 +149,7 @@
       {#if mode === "transfer"}
         <label class="choice">
           <input type="checkbox" bind:checked={includeTemplates} disabled={busy} />
-          Incluir templates globais que criei
+          Incluir modelos globais que criei
         </label>
         <button type="submit" disabled={busy || !targetId}>Enviar oferta</button>
       {:else}

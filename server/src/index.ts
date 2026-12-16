@@ -23,6 +23,7 @@ import {
   type PromotionPlane,
   type TimeControl,
 } from "../../core/src/index";
+import { normalizeTeams } from "../../core/src/board";
 import { initStorage, loadState, saveState } from "./storage";
 import { hasDeepSearch, isBotStyle, BOT_LEVELS, parseBotLevel, isBotBudget, isStrategistNodeLimit } from "../../core/src/bots";
 import { BotDispatcher } from "./bot-dispatch";
@@ -134,8 +135,8 @@ function saveUserRecord(record: UserRecord): void {
 /** Garante o usuário admin: se ainda não existe, cria "admin"/"admin"
  * (`passwordChanged = false` até trocar a senha). Salvas antigas sem a flag:
  * segue sugerindo a troca só se a senha padrão ainda for válida. */
-function ensureAdmin(): void {
-  const existing = [...users.values()].find(
+function ensureAdmin(records: UserRecord[]): { admin: UserRecord; changed: boolean } {
+  const existing = records.find(
     (u) => u.name.toLowerCase() === ADMIN_NAME
   );
   if (!existing) {
@@ -148,14 +149,16 @@ function ensureAdmin(): void {
       createdAt: new Date().toISOString(),
       passwordChanged: false,
     };
-    users.set(u.id, u);
-    persist();
+    records.push(u);
     console.log(`usuário "${ADMIN_NAME}" criado com a senha padrão`);
-  } else if (typeof existing.passwordChanged !== "boolean") {
+    return { admin: u, changed: true };
+  }
+  if (typeof existing.passwordChanged !== "boolean") {
     // Salva antiga: flag ausente. Normaliza (sugere se a senha padrão vigora).
     existing.passwordChanged = !verifyPassword(ADMIN_PASSWORD, existing);
-    persist();
+    return { admin: existing, changed: true };
   }
+  return { admin: existing, changed: false };
 }
 
 /** Tem a permissão de criador do jogo: o criador em si ou o admin. */
@@ -549,7 +552,13 @@ function parsePlayerColors(raw: unknown, numPlayers: number): (string | null)[] 
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+const jsonBody = express.json();
+const boardJsonBody = express.json({ limit: "512kb" });
+app.use((req, res, next) => {
+  const parse = req.method === "POST" && /^\/api\/(games|templates)\/?$/i.test(req.path)
+    ? boardJsonBody : jsonBody;
+  parse(req, res, next);
+});
 
 app.get("/api/health", (_req: Request, res: Response) => {
   res.json({ ok: true, games: games.size, users: users.size, templates: templates.size });
@@ -2168,6 +2177,7 @@ function publicTemplate(t: TemplateRecord) {
       ? t.promotions.map((p) => (p ? { axis: p.axis, value: p.value } : null))
       : null,
     playerColors: t.playerColors ? [...t.playerColors] : null,
+    teams: t.teams ? [...t.teams] : undefined,
     creatorId: t.creatorId,
     creatorName: t.formerCreatorName ?? playerName(t.creatorId),
     createdAt: t.createdAt,
@@ -2298,7 +2308,13 @@ function parseTemplateBody(
     return { position: pos as number[], kind, player };
   });
 
-  return { name, d, sizes, numPlayers, promotions, playerColors, pieces };
+  let teams: number[] | undefined;
+  if (b.teams !== undefined && b.teams !== null) {
+    if (numPlayers === null) throw new Error("Indique o número de jogadores para definir os times.");
+    const assigned = normalizeTeams(b.teams, numPlayers);
+    if (assigned) teams = [...assigned];
+  }
+  return { name, d, sizes, numPlayers, promotions, playerColors, pieces, teams };
 }
 
 // Lista pública: todos veem os templates globais (como a lista de jogos).
@@ -2330,13 +2346,13 @@ app.post("/api/templates", (req: Request, res: Response) => {
 // Exclusão: apenas o criador do template.
 app.delete("/api/templates/:id", (req: Request, res: Response) => {
   const t = templates.get(req.params.id);
-  if (!t) return res.status(404).json({ error: "template nao encontrado" });
+  if (!t) return res.status(404).json({ error: "modelo não encontrado" });
   const u = findUserFromReq(req);
   if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
   if (u.id !== t.creatorId && !isAdmin(u)) {
     return res
       .status(403)
-      .json({ error: "apenas o criador pode excluir o template" });
+      .json({ error: "apenas o criador pode excluir o modelo" });
   }
   templates.delete(t.id);
   persist();
@@ -2392,7 +2408,7 @@ function mountWebDist(): void {
 async function main(): Promise<void> {
   await initStorage();
   const { users: usersLoaded, games: gamesLoaded, templates: templatesLoaded, transfers: transfersLoaded } =
-    await loadState();
+    await loadState(ensureAdmin);
   for (const u of usersLoaded) users.set(u.id, u);
   for (const g of gamesLoaded) games.set(g.id, g);
   for (const t of templatesLoaded) templates.set(t.id, t);
@@ -2401,7 +2417,6 @@ async function main(): Promise<void> {
       transfers.set(offer.id, offer);
     }
   }
-  ensureAdmin();
   startClockTick();
   mountWebDist();
   const server = app.listen(PORT, () => {

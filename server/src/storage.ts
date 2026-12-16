@@ -1,4 +1,5 @@
 import { hasDeepSearch, isBotStyle, isBotLevel, isBotBudget, isStrategistNodeLimit } from "../../core/src/bots";
+import { makeTemplateCatalog, TEMPLATE_CATALOG_VERSION } from "./template-catalog";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -43,7 +44,10 @@ interface StoredState {
   games: SerializedGameRecord[];
   templates: TemplateRecord[];
   transfers: TransferOffer[];
+  templateCatalogVersion?: number;
 }
+
+let templateCatalogVersion: number | undefined;
 
 /** Cria a pasta de dados se não existir. */
 export async function initStorage(): Promise<void> {
@@ -51,13 +55,33 @@ export async function initStorage(): Promise<void> {
 }
 
 /** Carrega usuários, jogos e templates do disco e reconstrói os `Board`. */
-export async function loadState(): Promise<{
+export async function loadState(
+  ensureAdmin: (users: UserRecord[]) => { admin: UserRecord; changed: boolean },
+): Promise<{
   users: UserRecord[];
   games: GameRecord[];
   templates: TemplateRecord[];
   transfers: TransferOffer[];
 }> {
-  const { users, games: gamesRaw, templates, transfers } = await loadStoredState();
+  const stored = await loadStoredState();
+  const { admin, changed } = ensureAdmin(stored.users);
+  const catalog = makeTemplateCatalog(admin.id, new Date().toISOString());
+  const installedIds = new Set(stored.templates.map(item => item.id));
+  const catalogIds = new Set(catalog.map(item => item.id));
+  const missing = catalog.filter(item => !installedIds.has(item.id));
+  const migrate = (stored.templateCatalogVersion ?? 0) < TEMPLATE_CATALOG_VERSION;
+  if (migrate) {
+    stored.templates = stored.templates.map(item => {
+      if (catalogIds.has(item.id) || item.name.startsWith("Legado · ")) return item;
+      const label = ["Legado", item.d ? `${item.d}D` : null, item.numPlayers, item.name];
+      return { ...item, name: label.filter(Boolean).join(" · ") };
+    });
+    stored.templateCatalogVersion = TEMPLATE_CATALOG_VERSION;
+  }
+  if (missing.length) stored.templates = [...missing, ...stored.templates];
+  if (migrate || changed || missing.length) writeJsonFile(STATE_FILE, stored);
+  templateCatalogVersion = stored.templateCatalogVersion;
+  const { users, games: gamesRaw, templates, transfers } = stored;
   const games: GameRecord[] = [];
   for (const r of gamesRaw) {
     try {
@@ -142,7 +166,7 @@ export function saveState(
   templates: TemplateRecord[],
   transfers: TransferOffer[],
 ): void {
-  writeJsonFile(STATE_FILE, { users, games: games.map(toSerialized), templates, transfers });
+  writeJsonFile(STATE_FILE, { users, games: games.map(toSerialized), templates, transfers, templateCatalogVersion });
 }
 
 function toSerialized(g: GameRecord): SerializedGameRecord {

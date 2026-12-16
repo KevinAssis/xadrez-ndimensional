@@ -208,6 +208,7 @@ export interface TemplateRecord {
   promotions: (PromotionPlane | null)[] | null;
   /** Cores por jogo por jogador; `null` = não armazenado no template. */
   playerColors: (string | null)[] | null;
+  teams?: number[];
   creatorId: string;
   formerCreatorName?: string;
   createdAt: string;

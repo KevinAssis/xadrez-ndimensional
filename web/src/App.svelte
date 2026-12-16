@@ -200,6 +200,7 @@
     pieces: TemplatePiece[];
     promotions?: (null | { axis: number; value: number })[] | null;
     playerColors?: (string | null)[] | null;
+    teams?: number[];
     creatorId?: string;
     creatorName?: string;
     createdAt?: string;
@@ -288,6 +289,7 @@
   })();
   let setupDimensions = "2";
   let setupSizes = "8,8";
+  let customSetupSizes = false;
   let setupNumPlayers = "2";
   let setupDuck = false;
   let pieceSearch = "";
@@ -306,7 +308,7 @@
   let templates: BoardTemplate[] = [];
   let localTemplates: BoardTemplate[] = loadLocalTemplates();
   let selectedTemplateId: string | null = null;
-  // "Salvar como template" (tela de configuração, só o criador).
+  // "Salvar como modelo" (tela de configuração, só o criador).
   let saveTplOpen = false;
   let tplName = "";
   let tplScope: "local" | "global" = "local";
@@ -2178,11 +2180,11 @@
     }
   }
 
-  const defaultSizes: Record<string, string> = {
-    2: "8,8",
-    3: "5,5,5",
-    4: "4,4,4,4",
-  };
+  function defaultSetupSizes(dimensions: string, players: string): string {
+    const count = Number(players);
+    const side = dimensions !== "2" || count === 2 ? 8 : count <= 4 ? 14 : 22;
+    return Array(Number(dimensions)).fill(side).join(",");
+  }
 
   let pieceHelp: PieceHelp;
 
@@ -3439,6 +3441,15 @@
   // ---------- templates de tabuleiro ----------
 
   $: allTemplates = [...localTemplates, ...templates];
+  $: templateGroups = [
+    ...[2, 3, 4].map(d => ({
+      label: `${d}D`,
+      items: templates.filter(t => !t.name.startsWith("Legado · ") && t.d === d)
+        .sort((a, b) => (a.numPlayers ?? 0) - (b.numPlayers ?? 0)),
+    })),
+    { label: "Modelos pessoais", items: localTemplates },
+    { label: "Outros modelos globais", items: templates.filter(t => t.name.startsWith("Legado · ") || !t.d) },
+  ].filter(group => group.items.length > 0);
   $: selectedTemplate =
     allTemplates.find((t) => t.id === selectedTemplateId) ?? null;
   // Deletáveis daqui: pessoais (local) + globais criados por você
@@ -3477,10 +3488,6 @@
     }
   }
 
-  function templateScopeLabel(t: BoardTemplate): string {
-    return t.creatorId === undefined ? "pessoal" : "global";
-  }
-
   function templateSummary(t: BoardTemplate): string {
     const parts: string[] = [];
     if (t.d !== null && t.sizes !== null)
@@ -3488,9 +3495,11 @@
     if (t.numPlayers !== null) parts.push(`${t.numPlayers} jogadores`);
     if (t.promotions?.some((p) => p !== null)) parts.push("planos de promoção");
     if (t.playerColors?.some((c) => c !== null)) parts.push("cores próprias");
+    if (t.teams) parts.push(`${new Set(t.teams).size} times`);
     const walls = t.pieces.filter((p) => p.kind === "wall").length;
     if (walls > 0) parts.push(`${walls} parede${walls === 1 ? "" : "s"}`);
-    parts.push(`${t.pieces.length} peça${t.pieces.length === 1 ? "" : "s"}`);
+    const pieces = t.pieces.length - walls;
+    parts.push(`${pieces} peça${pieces === 1 ? "" : "s"}`);
     return parts.join(" · ");
   }
 
@@ -3505,12 +3514,16 @@
       const oldD = Number(setupDimensions);
       setupDimensions = String(t.d);
       setupSizes = t.sizes.join(",");
+      customSetupSizes = false;
       if (JSON.stringify(setupRules) === JSON.stringify(defaultRules(oldD))) {
         setupRules = defaultRules(t.d);
       }
     }
     if (t.numPlayers !== null) {
       setupNumPlayers = String(t.numPlayers);
+      if ((!t.sizes || !t.d) && !customSetupSizes) {
+        setupSizes = defaultSetupSizes(setupDimensions, setupNumPlayers);
+      }
     }
   }
 
@@ -3533,7 +3546,7 @@
     if (!game) return;
     const name = tplName.trim();
     if (!name) {
-      error = "Dê um nome ao template.";
+      error = "Dê um nome ao modelo.";
       return;
     }
     loading = true;
@@ -3548,6 +3561,7 @@
         // Sempre levados: planos de promoção do jogo e cores atuais (com edições pendentes).
         promotions: [...game.promotions],
         playerColors: [...colorEdits],
+        teams: game.teams ? [...game.teams] : undefined,
       };
       if (tplScope === "local") {
         localTemplates = [
@@ -3555,11 +3569,11 @@
           { id: crypto.randomUUID(), createdAt: new Date().toISOString(), ...data },
         ];
         persistLocalTemplates();
-        message = `Template "${name}" salvo (pessoal, só neste navegador).`;
+        message = `Modelo "${name}" salvo (pessoal, só neste navegador).`;
       } else {
         const t = await post<BoardTemplate>("/templates", data);
         templates = [...templates, t];
-        message = `Template "${name}" salvo (global — visível para todos).`;
+        message = `Modelo "${name}" salvo (global — visível para todos).`;
       }
       saveTplOpen = false;
       tplName = "";
@@ -3571,7 +3585,7 @@
   }
 
   async function deleteTemplate(t: BoardTemplate): Promise<void> {
-    if (!confirm(`Excluir o template "${t.name}"?`)) return;
+    if (!confirm(`Excluir o modelo "${t.name}"?`)) return;
     loading = true;
     error = "";
     try {
@@ -3583,12 +3597,28 @@
         templates = templates.filter((x) => x.id !== t.id);
       }
       if (selectedTemplateId === t.id) selectedTemplateId = null;
-      message = "Template excluído.";
+      message = "Modelo excluído.";
     } catch (e) {
       error = e instanceof Error ? e.message : "erro";
     } finally {
       loading = false;
     }
+  }
+
+  function modelTeams(teams: number[], numPlayers: number): number[] | undefined {
+    if (teams.length === numPlayers) return teams;
+
+    const retained = teams.slice(0, numPlayers);
+    const groups = [...new Set(retained)];
+    if (groups.length < 2 || groups.length === numPlayers) return undefined;
+    const slots = retained.map(team => groups.indexOf(team));
+    const counts = groups.map((_, index) => slots.filter(team => team === index).length);
+    while (slots.length < numPlayers) {
+      const smallest = counts.indexOf(Math.min(...counts));
+      slots.push(smallest);
+      counts[smallest]++;
+    }
+    return slots;
   }
 
   async function createGame(preset?: "standard" | "duck"): Promise<void> {
@@ -3606,10 +3636,11 @@
             "tamanhos das dimensões inválidos (inteiros >= 2, separados por vírgula)"
           );
         }
+        const numPlayers = Number(setupNumPlayers);
         body = {
           dimensions: Number(setupDimensions),
           sizes,
-          numPlayers: Number(setupNumPlayers),
+          numPlayers,
           gameName: selectedTemplate
             ? selectedTemplate.name
             : `Jogo ${setupDimensions}D`,
@@ -3620,25 +3651,22 @@
           const dTpl = selectedTemplate.pieces[0].position.length;
           if (dTpl !== dNum) {
             throw new Error(
-              `o template "${selectedTemplate.name}" tem peças para ${dTpl}D, mas o formulário está em ${dNum}D`
+              `o modelo "${selectedTemplate.name}" tem peças para ${dTpl}D, mas o formulário está em ${dNum}D`
             );
           }
-          body.pieces = selectedTemplate.pieces.map((p) => ({
-            position: p.position.join(","),
-            kind: p.kind,
-            player: p.player,
-          }));
+          body.pieces = selectedTemplate.pieces
+            .filter(p => p.kind === "wall" || p.player < numPlayers)
+            .map(p => ({
+              position: p.position.join(","),
+              kind: p.kind,
+              player: p.player,
+            }));
         }
-        // Template com planos de promoção: envia só se o nº de jogadores bater
-        // (o servidor exige exatamente numPlayers elementos).
-        if (
-          selectedTemplate &&
-          Array.isArray(selectedTemplate.promotions) &&
-          selectedTemplate.promotions.length === Number(setupNumPlayers)
-        ) {
-          body.promotions = selectedTemplate.promotions;
+        if (Array.isArray(selectedTemplate?.promotions)) {
+          body.promotions = Array.from({ length: numPlayers }, (_, slot) =>
+            selectedTemplate.promotions?.[slot] ?? null);
         }
-        // Cores por jogo: o servidor preenche/corta conforme numPlayers.
+        if (Array.isArray(selectedTemplate?.teams)) body.teams = modelTeams(selectedTemplate.teams, numPlayers);
         if (selectedTemplate && Array.isArray(selectedTemplate.playerColors)) {
           body.playerColors = selectedTemplate.playerColors;
         }
@@ -3670,8 +3698,10 @@
   function onDimensionSelect(e: Event) {
     const el = e.target as HTMLSelectElement;
     const oldD = Number(setupDimensions);
+    selectedTemplateId = null;
+    customSetupSizes = false;
     setupDimensions = el.value;
-    setupSizes = defaultSizes[setupDimensions] ?? setupSizes;
+    setupSizes = defaultSetupSizes(setupDimensions, setupNumPlayers);
     // A pontuação padrão depende da dimensão: se o usuário ainda não editou
     // as regras, re-deriva os defaults da nova dimensão.
     if (JSON.stringify(setupRules) === JSON.stringify(defaultRules(oldD))) {
@@ -3704,7 +3734,16 @@
   }
 
   function onSizeInput(e: Event) {
+    selectedTemplateId = null;
+    customSetupSizes = true;
     setupSizes = (e.target as HTMLInputElement).value;
+  }
+
+  function onPlayerCountSelect(e: Event) {
+    setupNumPlayers = (e.target as HTMLSelectElement).value;
+    if (!selectedTemplateId && !customSetupSizes) {
+      setupSizes = defaultSetupSizes(setupDimensions, setupNumPlayers);
+    }
   }
 
   async function placePiece(pos: number[]): Promise<void> {
@@ -6104,7 +6143,12 @@
     margin-right: 4px;
   }
 
-  /* ---------- Templates de tabuleiro ---------- */
+  /* ---------- Modelos de tabuleiro ---------- */
+  .tpl-management {
+    margin-top: 8px;
+    font-size: 0.85rem;
+  }
+  .tpl-management summary { cursor: pointer; }
   .tpl-manage {
     display: flex;
     flex-wrap: wrap;
@@ -6568,15 +6612,56 @@
       <div class="setup create-panel">
         <h2>Novo jogo</h2>
 
+        {#if allTemplates.length > 0}
+          <label for="template">Modelo (opcional)</label>
+          <p class="hint" id="choose-model-hint">A forma mais fácil de criar um jogo é escolher um modelo e clicar em Criar jogo.</p>
+          <select
+            id="template"
+            aria-describedby="choose-model-hint"
+            value={selectedTemplateId ?? ""}
+            on:change={onTemplateSelect}
+          >
+            <option value="">— sem modelo —</option>
+            {#each templateGroups as group (group.label)}
+              <optgroup label={group.label}>
+                {#each group.items as t (t.id)}
+                  <option value={t.id}>{t.name}</option>
+                {/each}
+              </optgroup>
+            {/each}
+          </select>
+          {#if selectedTemplate}
+            <p class="hint">{templateSummary(selectedTemplate)}</p>
+          {/if}
+          {#if deletableTemplates.length > 0}
+            <details class="tpl-management">
+              <summary>Gerenciar modelos</summary>
+              <div class="tpl-manage">
+                {#each deletableTemplates as t (t.id)}
+                  <span class="tpl-chip">
+                    {t.name}{t.creatorId !== undefined ? ` · ${t.creatorName ?? "?"}` : ""}
+                    <button
+                      class="tpl-del"
+                      title="Excluir modelo"
+                      aria-label="Excluir modelo {t.name}"
+                      on:click={() => deleteTemplate(t)}
+                    >✕</button>
+                  </span>
+                {/each}
+              </div>
+            </details>
+          {/if}
+        {/if}
+
         <label for="dimensions">Dimensões</label>
         <select
           id="dimensions"
           value={setupDimensions}
           on:change={onDimensionSelect}
         >
-          <option value="2">2D (ex.: 8,8)</option>
-          <option value="3">3D (ex.: 5,5,5)</option>
-          <option value="4">4D (ex.: 4,4,4,4)</option>
+          <option value="2">2D</option>
+          <option value="3">3D</option>
+          <option value="4">4D</option>
         </select>
 
         <label for="sizes">Tamanhos das dimensões (separados por vírgula)</label>
@@ -6586,47 +6671,14 @@
         <select
           id="num-players"
           value={setupNumPlayers}
-          on:change={(e) => {
-            setupNumPlayers = (e.target as HTMLSelectElement).value;
-          }}
+          on:change={onPlayerCountSelect}
         >
-          {#each range(22) as i}
+          {#each range(23) as i}
             <option value={String(i + 2)}>{i + 2}</option>
           {/each}
         </select>
-
-        {#if allTemplates.length > 0}
-          <label for="template">Template (opcional)</label>
-          <select
-            id="template"
-            value={selectedTemplateId ?? ""}
-            on:change={onTemplateSelect}
-          >
-            <option value="">— sem template —</option>
-            {#each allTemplates as t (t.id)}
-              <option value={t.id}>
-                {t.name} ({templateScopeLabel(t)})
-              </option>
-            {/each}
-          </select>
-          {#if selectedTemplate}
-            <p class="hint">{templateSummary(selectedTemplate)}</p>
-          {/if}
-          {#if deletableTemplates.length > 0}
-            <div class="tpl-manage">
-              {#each deletableTemplates as t (t.id)}
-                <span class="tpl-chip">
-                  {t.name}{t.creatorId !== undefined ? ` · ${t.creatorName ?? "?"}` : ""}
-                  <button
-                    class="tpl-del"
-                    title="Excluir template"
-                    aria-label="Excluir template {t.name}"
-                    on:click={() => deleteTemplate(t)}
-                  >✕</button>
-                </span>
-              {/each}
-            </div>
-          {/if}
+        {#if selectedTemplate?.numPlayers && selectedTemplate.numPlayers !== Number(setupNumPlayers)}
+          <p class="hint">O tabuleiro mantém o tamanho e as paredes do modelo. As peças das vagas removidas saem. Configure as novas vagas e edite as peças depois de criar o jogo.</p>
         {/if}
 
         <h3>Tempo</h3>
@@ -7848,12 +7900,12 @@
                 on:click={() => { saveTplOpen = !saveTplOpen; }}
                 title="Salva dimensões, jogadores, posições, planos de promoção e cores dos jogadores"
               >
-                💾 Salvar como template
+                💾 Salvar como modelo
               </button>
             </div>
             {#if saveTplOpen}
               <div class="tpl-save">
-                <label for="tpl-name">Nome do template</label>
+                <label for="tpl-name">Nome do modelo</label>
                 <input
                   id="tpl-name"
                   type="text"
@@ -7862,7 +7914,7 @@
                   bind:value={tplName}
                 />
                 <span class="slot-label">Destino</span>
-                <div class="tpl-scope" role="group" aria-label="Destino do template">
+                <div class="tpl-scope" role="group" aria-label="Destino do modelo">
                   <button
                     type="button"
                     class={tplScope === "local" ? "selected" : ""}
@@ -7888,7 +7940,7 @@
                 </p>
                 <div class="btns">
                   <button on:click={saveAsTemplate} disabled={loading}>
-                    Salvar template
+                    Salvar modelo
                   </button>
                   <button
                     class="secondary"
