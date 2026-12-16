@@ -96,3 +96,73 @@ it.each([
   }
   expect(game.result).toMatchObject({ type: "checkmate", winner: 0 });
 });
+
+function trade(game: EngineGame, maxNodes = 950) {
+  return chooseBotMove({ ...game, board: game.board.snapshot() }, "mestre",
+    { maxMs: Infinity, maxNodes, timed: true, random: () => 0 }).move!;
+}
+
+it("evita ganhar o balão se o rei puder eliminar o cavalo e escapar da dama", () => {
+  const game = setup([5,3,3,1], [4,0,1,1], [4,2,2,5], 0, 7);
+  const knight = [4,2,3,4], balloon = [4,1,3,6];
+  game.board.place(knight, { player: 0, kind: "knight" });
+  game.board.place(balloon, { player: 1, kind: "balloon" });
+  expect(trade(game).to).not.toEqual(balloon);
+  playBotMove(game, { from: knight, to: balloon });
+  playBotMove(game, { from: [4,2,2,5], to: balloon });
+  expect(game.result).toBeNull();
+  expect(exactEndgame(game.board, Infinity)).toBeUndefined();
+});
+
+it("aceita trocar o cavalo pela dama adversária para neutralizar a ameaça", () => {
+  const game = setup([4,7,1,3], [0,3,3,7], [5,2,7,2]);
+  const knight = [3,5,7,2], queen = [4,3,7,2];
+  game.board.place(knight, { player: 0, kind: "knight" });
+  game.board.place(queen, { player: 1, kind: "queen" });
+  expect(trade(game)).toMatchObject({ from: knight, to: queen });
+});
+
+it("captura o cavalo para entrar num final de mate garantido", () => {
+  const game = setup([0,0,3,2], [0,0,2,2], [0,0,0,1]);
+  const target = [1,0,2,2];
+  game.board.place(target, { player: 1, kind: "knight" });
+  const move = trade(game);
+  expect(move.to).toEqual(target);
+  playBotMove(game, move);
+  for (let i = 0; i < 2; i++) playBotMove(game, pick(game).move!);
+  expect(game.result).toMatchObject({ type: "checkmate", winner: 0 });
+});
+
+it("distingue uma dama capturável de uma posição ainda jogável", () => {
+  const game = setup([7,7,7,7], [1,4,0,0], [0,0,0,0]);
+  const target = [1,0,0,0];
+  game.board.place(target, { player: 1, kind: "rook" });
+  let score: number | undefined;
+  const decision = chooseBotMove({ ...game, board: game.board.snapshot() }, "mestre",
+    { maxMs: Infinity, maxNodes: 950, random: () => 0,
+      onCandidate: (move, rating) => { if (move.to.join() === target.join()) score = rating; } });
+  expect(score).toBe(-4);
+  expect(decision.move?.to).not.toEqual(target);
+});
+
+it("o rei em desvantagem recusa a torre que entrega mate em quatro", () => {
+  const from = [1,0,0,0], trap = [0,0,0,0];
+  const game = setup([1,1,2,3], [0,3,3,6], from);
+  game.board.place(trap, { player: 0, kind: "rook" });
+  game.board.setCurrentPlayer(1);
+  expect(trade(game).to).not.toEqual(trap);
+  playBotMove(game, { from, to: trap });
+  expect(pick(game).forcedMateIn).toBe(4);
+});
+
+it("o rei em desvantagem aceita a torre quando a captura garante uma saída", () => {
+  const from = [2,2,2,2], safe = [3,3,3,3];
+  const game = setup([7,7,7,7], [0,7,0,0], from);
+  game.board.place(safe, { player: 0, kind: "rook" });
+  game.board.setCurrentPlayer(1);
+  const move = trade(game);
+  expect(move.to).toEqual(safe);
+  playBotMove(game, move);
+  expect(exactEndgame(game.board, Infinity)).toBeUndefined();
+  expect(game.result).toBeNull();
+});

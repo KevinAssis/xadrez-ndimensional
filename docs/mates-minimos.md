@@ -141,3 +141,43 @@ node --import tsx bots/mate-4d.ts --serie provas8 --partidas 60 --config contato
 ```
 
 Para o controle anterior, acrescente `--ataque .agents/ref-v2/bots.ts`. Para testar a rede nesse controle, acrescente também `--modelo bots/modelos/kqk8-v2.json`. A série mede conversão de vitórias conhecidas. Nos 12 pares de partidas comuns contra a mesma defesa (11901–11912), o motor confirmou zero oportunidades de mate forçado em 384 turnos de ataque de cada versão, com ou sem a [rede v2](treino-4d.md).
+
+## Quando vale a pena trocar a segunda peça?
+
+O Mestre consulta as cinco tabelas durante a busca assim que uma captura reduz o duelo a dois reis e uma dama ou amazona. Uma vitória garantida recebe o valor de mate conforme a distância. Se o rei isolado puder capturar a última peça, o bot considera o empate por material. Quando há defesa mas ainda se pode explorar um erro, o bot atribui metade do valor da dama ou amazona ao final. Essa fração é uma preferência experimental, sem efeito na pontuação ou no encerramento da partida.
+
+Se ainda há duas peças de ataque e um rei isolado, o Mestre verifica as capturas legais do rei mesmo quando o orçamento só permite analisar a primeira camada. O bot tenta aproximar o rei atacante, ocupar as saídas centrais e dar xeques de contato protegidos. Essa preferência diminui de peso nas camadas mais profundas. O rei em desvantagem também usa a tabela para decidir se aceita uma peça oferecida.
+
+Exemplo em 8⁴ com o defensor na vez. O rei atacante está em (1,1,2,3), a dama em (0,3,3,6), uma torre em (0,0,0,0) e o rei defensor em (1,0,0,0). O defensor pode tomar a torre para sair do xeque, mas isso entrega mate em quatro. O Mestre escolhe outra saída.
+
+### Medição das trocas
+
+A bancada compara o ataque atual ao commit `5ffac68`, que já conhece as cinco tabelas no início da vez. Ambos enfrentam o mesmo defensor atual com 950 nós por lado, desempate fixo e sem limite de tempo. Cada linha JSONL guarda as peças iniciais, as decisões e, quando há continuação, os lances e o resultado.
+
+- Na série `vitorias`, um cavalo adversário ocupa a casa de destino do ataque vencedor de cada um dos 60 problemas do 8⁴. Ao capturá-lo, o atacante entra em uma posição de mate comprovado. O teste permite até sete meios-lances.
+- Na série `trocas`, o atacante tem uma dama ou amazona e uma torre ou cavalo. Há uma captura disponível com a segunda peça que permite ao rei adversário recapturar e alcançar uma posição sem mate garantido. O bot pode escolher outro lance. As cinco famílias de tabuleiros e peças são intercaladas. `semMateForcado` registra que a simplificação ocorreu ou ficou imediatamente disponível ao defensor. `aberto` indica que o teste inicial não resolveu a posição.
+- O ajuste usou as sementes 1–80. Dar à peça restante o valor de apenas um peão levou o bot a recusar trocas até contra damas perigosas. Houve 11 empates e uma derrota em 80 partidas de até 24 meios-lances. A segunda série usa as sementes 1001–1160 para medir a configuração escolhida. O limite de meios-lances deixa o resultado em aberto.
+
+```sh
+mkdir -p .agents/ref-trocas
+git archive 5ffac68 core/src | tar -x -C .agents/ref-trocas --strip-components=2
+node --import tsx bots/trocas.ts --referencia .agents/ref-trocas/bots.ts --serie vitorias --partidas 60 --plies 7
+node --import tsx bots/trocas.ts --referencia .agents/ref-trocas/bots.ts --serie trocas --seed 1001 --partidas 160 --plies 24
+```
+
+### Resultados com 950 nós
+
+Nos 60 problemas de captura vencedora, o Mestre anterior entrou diretamente no final forçado em 25 e deu 30 mates dentro do limite de sete meios-lances. O novo entrou no final forçado e deu mate nos 60. Nos 80 exemplos de ajuste, a primeira decisão permitiu a simplificação sem mate garantido em 48 casos antes e em 15 depois.
+
+Nos 160 pares de validação, a tabela abaixo conta os casos de simplificação sem mate garantido após a primeira decisão e os mates efetivamente obtidos pelo ataque até o 24º meio-lance. Cada linha contém 32 posições.
+
+| Peça principal | Simplificações antes | Depois | Mates antes | Depois |
+| --- | ---: | ---: | ---: | ---: |
+| Dama em 8³ | 15 | 5 | 1 | 1 |
+| Dama em 7⁴ | 16 | 6 | 1 | 2 |
+| Amazona em 7⁴ | 28 | 7 | 0 | 6 |
+| Dama em 8⁴ | 15 | 9 | 0 | 0 |
+| Amazona em 8⁴ | 29 | 10 | 0 | 4 |
+| **Total** | **103** | **37** | **2** | **13** |
+
+Os dois mates anteriores foram preservados. O controle teve um empate e 157 partidas abertas. A nova versão ficou com 147 abertas e nenhum empate. As 37 simplificações restantes ocorreram contra uma dama adversária. Dez dos onze mates adicionais vieram de posições com amazona. A amostra foi construída para testar trocas específicas e não estima o desempenho geral em partidas completas. Em particular, a série da dama em 8⁴ ainda não demonstra melhora na conversão.
