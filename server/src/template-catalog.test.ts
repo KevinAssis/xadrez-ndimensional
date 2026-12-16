@@ -75,6 +75,15 @@ for (const model of catalog) test(model.name, () => {
   for (const slot of turnOrder) {
     board.setCurrentPlayer(slot);
     const army = [...board.iterPieces(slot)];
+    if (board.d >= 3) {
+      const kinds = new Set(army.map(([, piece]) => piece.kind));
+      for (const kind of ["king", "queen", "rook", "bishop", "knight", "pawn", "unicorn"] as const) {
+        assert(kinds.has(kind), `falta ${kind} para a vaga ${slot + 1}`);
+      }
+      if (board.d === 4) assert(kinds.has("balloon"), `falta balão para a vaga ${slot + 1}`);
+      assert(army.some(([position, piece]) => piece.kind !== "pawn" && legalMovesFor(board, position, "first").length > 0),
+        `sem lance inicial de peça para a vaga ${slot + 1}`);
+    }
     const kings = army.filter(([, piece]) => piece.kind === "king");
     assert.equal(kings.length, 1);
     assert.equal(kingUnderAttack(board, slot, kings[0][0]), false);

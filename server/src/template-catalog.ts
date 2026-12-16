@@ -1,7 +1,7 @@
 import { NO_PLAYER, standard2D, type PieceKind, type PromotionPlane } from "../../core/src/index";
 import type { TemplatePiece, TemplateRecord } from "./types";
 
-export const TEMPLATE_CATALOG_VERSION = 1;
+export const TEMPLATE_CATALOG_VERSION = 2;
 
 type LayoutPiece = readonly [kind: PieceKind, position: readonly number[]];
 type WallRule = (position: number[]) => boolean;
@@ -110,22 +110,37 @@ function eightArms(side: 18 | 22): Layout {
     side / 2 + 1, cutCorners(side, 3));
 }
 
+/** Uma formação de nove casas, simétrica pela diagonal do plano de fundo. */
+function planarArmy(offset: number): LayoutPiece[] {
+  const rear: PieceKind[][] = [
+    ["queen", "rook", "bishop"],
+    ["rook", "king", "knight"],
+    ["bishop", "knight", "unicorn"],
+  ];
+  return rear.flatMap((row, y) => row.flatMap((kind, z): LayoutPiece[] => [
+    [kind, [0, offset + y, offset + z]], ["pawn", [1, offset + y, offset + z]],
+  ]));
+}
+
+function addFourthAxis(formation: LayoutPiece[], center: number): LayoutPiece[] {
+  return [
+    ...formation.map(([kind, position]): LayoutPiece => [kind, [...position, center]]),
+    ...[-1, 1].flatMap((side): LayoutPiece[] => [
+      ["balloon", [0, 3, 3, center + side]],
+      ["pawn", [1, 3, 3, center + side]],
+    ]),
+  ];
+}
+
 function opposingFields(d: number, players: number, restricted: boolean): Layout {
   const side = d === 2 ? 14 : 8;
   const lateralSplits = Math.log2(players) - 1;
   const group = orientations(d, Array.from({ length: lateralSplits + 1 }, (_, axis) => reflection(d, axis)));
-  const origin = d === 2 ? [0, 3] : [0, ...Array(d - 1).fill(2)];
-  const formation: LayoutPiece[] = [["king", origin]];
-  const lateralKinds: PieceKind[] = d === 2 ? ["bishop"] : ["bishop", "unicorn", "balloon"];
-  const front = (pos: readonly number[]): number[] => [1, ...pos.slice(1)];
-  formation.push(["pawn", front(origin)]);
-  for (let axis = 1; axis < d; axis++) {
-    const left = [...origin], right = [...origin];
-    left[axis]--;
-    right[axis]++;
-    formation.push([lateralKinds[axis - 1], left], [lateralKinds[axis - 1], right],
-      ["pawn", front(left)], ["pawn", front(right)]);
-  }
+  const planar = planarArmy(1);
+  const formation: LayoutPiece[] = d === 2 ? [
+    ["king", [0, 3]], ["pawn", [1, 3]], ["bishop", [0, 2]], ["bishop", [0, 4]],
+    ...pawnRow(1, [2, 4]),
+  ] : d === 3 ? planar : addFourthAxis(planar, 2);
   const fields = players > 2 ? "Dois campos" : restricted ? "Duelo com corredores" : "Duelo aberto";
   const walls: WallRule | undefined = restricted && d > 2 ? position =>
     position[0] >= 2 && position[0] <= 5 &&
@@ -141,42 +156,49 @@ function broadFront(d: number): Layout {
   const front: LayoutPiece[] = [["pawn", [1, ...middle.slice(1)]]];
   for (const orientation of orientations(d - 1, middle.slice(1).map((_, axis) => reflection(d - 1, axis)))) {
     const corner = orient(Array(d - 1).fill(2), orientation, 6);
-    rear.push([d === 3 ? "unicorn" : "balloon", [0, ...corner]]);
+    const isSameSide = corner.every(value => value === corner[0]);
+    rear.push([isSameSide ? (d === 3 ? "unicorn" : "balloon") : "bishop", [0, ...corner]]);
     front.push(["pawn", [1, ...corner]]);
   }
   for (let axis = 1; axis < d; axis++) {
     for (const offset of [-1, 1]) {
       const position = [...middle];
       position[axis] += offset;
-      rear.push(["rook", position]);
+      const kind = axis === 1 ? "rook" : axis === 2 ? "knight" : "unicorn";
+      rear.push([kind, position]);
       front.push(["pawn", [1, ...position.slice(1)]]);
     }
   }
+  const queen = [...middle.slice(1, -1), 5];
+  rear.push(["queen", [0, ...queen]]);
+  front.push(["pawn", [1, ...queen]]);
   return layout(`${d}d-frente-larga`, `Variante · ${d}D · 2 · Frentes largas`, d, 8,
     orientations(d, [reflection(d, 0)]), [...rear, ...front], 7);
 }
 
-const face3D: LayoutPiece[] = [
-  ["king", [0, 3, 3]], ["rook", [0, 2, 3]], ["bishop", [0, 3, 2]], ["unicorn", [0, 2, 2]],
-  ["pawn", [1, 2, 2]], ["pawn", [1, 2, 3]], ["pawn", [1, 3, 2]], ["pawn", [1, 3, 3]],
-];
+const face3D = planarArmy(2);
 const sectors3D: LayoutPiece[] = [
-  ["king", [0, 2, 2]], ["unicorn", [0, 3, 3]],
-  ["pawn", [1, 2, 3]], ["pawn", [1, 3, 2]],
+  ["king", [0, 2, 2]], ["knight", [0, 2, 3]], ["rook", [0, 3, 2]], ["unicorn", [0, 3, 3]],
+  ["bishop", [1, 2, 2]], ["queen", [1, 3, 3]],
+  ["pawn", [1, 2, 3]], ["pawn", [1, 3, 2]], ["pawn", [2, 2, 3]], ["pawn", [2, 3, 3]],
 ];
 // Multiplicações por i e j, seguidas pela permutação cíclica de i, j e k.
 // As 24 orientações levam o mesmo campo às 24 faces quadradas, orientando o avanço.
 const quaternion: Orientation[] = [[2, -1, 4, -3], [3, -4, -1, 2], [1, 3, 4, 2]];
+// As quatro peças repetidas e os peões espelham os dois eixos da face.
 const face4D: LayoutPiece[] = [
-  ["king", [0, 0, 3, 3]], ["balloon", [0, 2, 4, 4]],
-  ["pawn", [2, 1, 3, 4]], ["pawn", [2, 1, 4, 3]],
+  ["king", [0, 0, 3, 3]], ["queen", [1, 2, 4, 4]], ["bishop", [0, 2, 4, 4]],
+  ["unicorn", [0, 1, 3, 3]], ["balloon", [0, 1, 4, 4]],
+  ["rook", [0, 1, 3, 4]], ["rook", [0, 1, 4, 3]],
+  ["knight", [0, 2, 3, 4]], ["knight", [0, 2, 4, 3]],
+  ["pawn", [1, 0, 3, 4]], ["pawn", [1, 0, 4, 3]], ["pawn", [2, 1, 3, 4]], ["pawn", [2, 1, 4, 3]],
 ];
 
 function faces3D(d: number, players: number, label: string, generators: Orientation[], sector: boolean): Layout {
   const formation = sector ? sectors3D : face3D;
   return layout(`${d}d-faces-${players}`, `Padrão · ${d}D · ${players} · ${label}`,
     d, 8, orientations(d, generators.map(generator => d === 4 ? [...generator, 4] : generator)),
-    d === 3 ? formation : formation.map(([kind, position]) => [kind, [...position, 3]]), 5, cutCorners(8, 2, 2, 3));
+    d === 3 ? formation : addFourthAxis(formation, 3), 5, cutCorners(8, 2, 2, 3));
 }
 
 function faces4D(players: number, label: string, generators: Orientation[], depth: number): Layout {
@@ -193,8 +215,10 @@ export function makeTemplateCatalog(creatorId: string, createdAt: string): Templ
   const evenFlips = [[-1, -2, 3], [-1, 2, -3]];
   const allFlips = [[-1, 2, 3], [1, -2, 3], [1, 2, -3]];
   const vertex: LayoutPiece[] = [
-    ["king", [0, 2, 2]], ["bishop", [0, 3, 3]],
-    ["pawn", [1, 2, 2]], ["pawn", [1, 3, 3]],
+    ["king", [0, 2, 2]], ["queen", [0, 3, 3]], ["unicorn", [0, 1, 2]],
+    ["bishop", [0, 1, 3]], ["rook", [0, 2, 3]], ["knight", [0, 3, 2]],
+    ...[[1, 2], [1, 3], [2, 2], [2, 3], [3, 2], [3, 3]].map(
+      ([y, z]): LayoutPiece => ["pawn", [1, y, z]]),
   ];
   const layouts: Layout[] = [
     {

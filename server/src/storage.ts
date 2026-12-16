@@ -67,12 +67,17 @@ export async function loadState(
   const { admin, changed } = ensureAdmin(stored.users);
   const catalog = makeTemplateCatalog(admin.id, new Date().toISOString());
   const installedIds = new Set(stored.templates.map(item => item.id));
-  const catalogIds = new Set(catalog.map(item => item.id));
+  const official = new Map(catalog.map(item => [item.id, item]));
   const missing = catalog.filter(item => !installedIds.has(item.id));
-  const migrate = (stored.templateCatalogVersion ?? 0) < TEMPLATE_CATALOG_VERSION;
+  const previousVersion = stored.templateCatalogVersion ?? 0;
+  const migrate = previousVersion < TEMPLATE_CATALOG_VERSION;
   if (migrate) {
     stored.templates = stored.templates.map(item => {
-      if (catalogIds.has(item.id) || item.name.startsWith("Legado · ")) return item;
+      const updated = official.get(item.id);
+      if (previousVersion < 2 && updated && (updated.d === 3 || updated.d === 4)) {
+        return { ...item, pieces: updated.pieces };
+      }
+      if (updated || previousVersion >= 1 || item.name.startsWith("Legado · ")) return item;
       const label = ["Legado", item.d ? `${item.d}D` : null, item.numPlayers, item.name];
       return { ...item, name: label.filter(Boolean).join(" · ") };
     });
