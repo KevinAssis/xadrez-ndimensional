@@ -118,3 +118,45 @@ it("conserva uma previsão durante dois turnos na ordem personalizada", () => {
   expect(pool.consume(position())).toBeUndefined();
   expect(forecast({ ...request, rank: 0, position: position() })).toBeUndefined();
 });
+
+it("isola edições de paredes em ramos irmãos e no tabuleiro de origem", () => {
+  const board = standard2D();
+  const wall = { kind: "wall", player: -1 } as const;
+  board.place([2, 2], wall);
+  const snapshot = board.snapshot();
+  const left = board.forkPosition();
+  const right = board.forkPosition();
+  const child = left.forkPosition();
+  left.take([2, 2]);
+  right.place([2, 3], wall);
+  board.take([2, 2]);
+  board.place([2, 4], wall);
+  expect(left.hasWalls).toBe(false);
+  expect(board.wallKeys()).toEqual(["2_4"]);
+  expect(right.wallKeys()).toEqual(["2_2", "2_3"]);
+  expect(child.snapshot()).toEqual(snapshot);
+  expect(child.get([2, 2])).toMatchObject(wall);
+  expect([...right.iterPieces(-1)]).toHaveLength(2);
+  expect([...right.iterPieces("players")]).toHaveLength(32);
+  expect([...right.iterPieces()]).toHaveLength(34);
+  expect(Board.fromSnapshot(right.snapshot()).searchKey()).toBe(right.searchKey());
+  expect(child.dynamicSearchKey()).toBe(right.dynamicSearchKey());
+  expect(child.searchKey()).not.toBe(right.searchKey());
+});
+
+it("reaproveita a busca com muitas paredes e invalida a memória ao abrir uma passagem", () => {
+  const board = new Board({ dimensions: 3, sizes: [10, 10, 10], numPlayers: 2,
+    promotions: [null, null], turnOrder: [0, 1] });
+  for (let x = 2; x < 10; x++) for (let y = 0; y < 10; y++) for (let z = 0; z < 10; z++)
+    board.place([x, y, z], { kind: "wall", player: -1 });
+  board.place([0, 0, 0], { kind: "king", player: 0 });
+  board.place([0, 9, 9], { kind: "king", player: 1 });
+  board.place([1, 0, 1], { kind: "rook", player: 0 });
+  const game = setup(board);
+  const memory = new BotMemory();
+  const initial = pick(game, { memory });
+  expect(pick(game, { memory }).reused!.hints).toBeGreaterThan(0);
+  board.take([2, 0, 1]);
+  expect(pick(game, { memory }).reused).toEqual({ hints: 0, scores: 0 });
+  expect(initial.move).toBeTruthy();
+});

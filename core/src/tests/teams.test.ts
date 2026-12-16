@@ -145,3 +145,22 @@ it("no modo sem rei a disputa continua até o time perder sua última peça", ()
   game.board.take([4, 5]);
   expect(checkEnd(game)).toMatchObject({ type: "score", winner: 1 });
 });
+
+it("atualiza o índice de cada exército após captura, remoção e recolocação", () => {
+  const { board } = setup();
+  board.place([0, 0], { kind: "rook", player: 0 });
+  board.place([0, 3], { kind: "bishop", player: 1 });
+  board.place([2, 5], { kind: "king", player: 2 });
+  expect([...board.iterPieces(1)]).toHaveLength(1);
+  const copy = board.forkPosition();
+  board.move([0, 0], [0, 3]);
+  expect([...board.iterPieces(1)]).toHaveLength(0);
+  expect([...board.iterPieces(0)][0][0]).toEqual([0, 3]);
+  expect(board.kingPos(2)).toEqual([2, 5]);
+  const king = board.take([2, 5])!;
+  expect(board.kingPos(2)).toBeNull();
+  board.place([3, 5], king);
+  expect(board.kingPos(2)).toEqual([3, 5]);
+  expect(copy.kingPos(2)).toEqual([2, 5]);
+  expect([...copy.iterPieces(1)]).toHaveLength(1);
+});

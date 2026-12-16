@@ -1,3 +1,4 @@
+import { models, revision } from "./modelos";
 import { pairs } from "./duplas";
 import { performance } from "node:perf_hooks";
 import { parseArgs } from "node:util";
@@ -10,6 +11,7 @@ const { values } = parseArgs({ options: {
   case: { type: "string" },
   nodes: { type: "string" },
   tempo: { type: "boolean" },
+  modelos: { type: "boolean" },
   trace: { type: "boolean" },
 } });
 const rounds = Number(values.rounds);
@@ -48,7 +50,10 @@ function custom(d: number): Board {
   return board;
 }
 
-const cases: { name: string; board: () => Board; levels: BotLevel[] }[] = [
+const cases: { name: string; board: () => Board; levels: BotLevel[] }[] = values.modelos
+  ? models.map(model => ({
+    name: model.id, board: model.board, levels: Array<BotLevel>(model.numPlayers).fill("mestre"),
+  })) : [
   { name: "base", board: () => standard2D(), levels: ["aleatorio", "capturador"] },
   { name: "tatico", board: () => standard2D(), levels: ["capturador", "tatico"] },
   { name: "estrategista", board: () => standard2D(), levels: ["tatico", "estrategista"] },
@@ -70,7 +75,7 @@ for (const scenario of cases.filter((item) => !values.case || item.name === valu
   for (let round = 0; round < rounds; round++) {
     const board = scenario.board();
     const rules = defaultRules(board.d);
-    if (board.numPlayers > 2 && (!board.teams || board.d === 3)) {
+    if (!values.modelos && board.numPlayers > 2 && (!board.teams || board.d === 3)) {
       rules.victory = "score";
       rules.pieceFate = board.teams || round % 2 === 0 ? "inert" : "remove";
       rules.kingless = board.teams || round % 2 === 0 ? "continue" : "eliminate";
@@ -81,16 +86,17 @@ for (const scenario of cases.filter((item) => !values.case || item.name === valu
       time: { flagged: Array(board.numPlayers).fill(false) },
     };
     const lineup = scenario.levels.map((_, p) => scenario.levels[(p + round) % board.numPlayers]);
-    const seed = 1397 + Math.floor(round / (board.teams ? 2 : board.numPlayers));
+    const seed = 1397 + (values.modelos ? round : Math.floor(round / (board.teams ? 2 : board.numPlayers)));
     const random = seededRandom(seed);
     resolveGame(game);
     for (let ply = 0; !game.result && ply < maxPlies; ply++) {
-      const level = ply < 4 && board.numPlayers === 2 ? "aleatorio" : lineup[board.currentPlayer];
+      const level = !values.modelos && ply < 4 && board.numPlayers === 2 ? "aleatorio" : lineup[board.currentPlayer];
       const started = performance.now();
       const decision = chooseBotMove({ ...game, board: board.snapshot() }, level, {
         maxMs: values.tempo ? undefined : Infinity, maxNodes: nodes, random,
       });
       if (!decision.move) {
+        if (values.modelos) throw Error("Sem lance em " + scenario.name + " na jogada " + (ply + 1));
         console.log("Posição estagnada, sem lances.");
         break;
       }
@@ -115,7 +121,7 @@ for (const scenario of cases.filter((item) => !values.case || item.name === valu
       return acc;
     }, { capturas: 0, promocoes: 0, roques: 0, enPassant: 0, pato: 0 });
     console.log(JSON.stringify({
-      caso: scenario.name, rodada: round + 1, seed, lineup, lances: game.history.length - Number(!!result),
+      caso: scenario.name, revisao: values.modelos ? revision : undefined, rodada: round + 1, seed, lineup, lances: game.history.length - Number(!!result),
       resultado: result?.type ?? "sem resultado", vencedor: winner === null ? null : lineup[winner],
       times: board.teams, pontos: game.scores, eliminados: game.eliminated, ...counts,
     }));

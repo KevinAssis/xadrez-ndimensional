@@ -42,11 +42,11 @@ export function insufficientMaterial(board: Board, activeKings: number): boolean
   let owner: number | undefined;
   let mixed = false;
   let kings = 0;
-  let obstacles = false;
+  let obstacles = board.hasWalls;
   let bishopColor: number | undefined;
   let sameColor = true;
-  for (const [pos, piece] of board.iterPieces()) {
-    if (piece.kind === "wall" || board.inertPlayers.has(piece.player)) {
+  for (const [pos, piece] of board.iterPieces("players")) {
+    if (board.inertPlayers.has(piece.player)) {
       obstacles = true;
       continue;
     }

@@ -4,7 +4,7 @@ import { stylePlan, type BotStyle } from "./bot-style";
 export { BOT_STYLES, isBotStyle, type BotStyle } from "./bot-style";
 import { structurePlan, type Structure } from "./pawn-structure";
 import { defaultDevelopment, developmentPlan, type Development } from "./development";
-import { centralSquares, chooseEscortPlan, duckBlocks, escortProgress, positionalPlan, queenEndgame, queenSiege, teamEndgame, isSiegeMode, type SiegeMode } from "./strategy";
+import { cagePlan, centralSquares, chooseEscortPlan, duckBlocks, escortProgress, positionalPlan, queenEndgame, queenSiege, teamEndgame, isSiegeMode, type SiegeMode } from "./strategy";
 import { exactEndgame, tableFor, tablePosition, attacksRemaining, winningAttack } from "./endgame-table";
 import { Board } from "./board";
 import { applyMoveOutcome, nextPlayer, type EngineGame } from "./engine";
@@ -162,6 +162,7 @@ interface Candidate extends BotMove {
   deepEscape?: boolean;
   // O cerco só influencia a escolha com a resposta do defensor avaliada.
   siege?: number;
+  cageExits?: number;
   matePlan?: { queenPos: Position; finishes: Map<string, Position> };
 }
 
@@ -323,31 +324,37 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
   // Uma peça menor de desvantagem já justifica assegurar o empate.
   const playForMate = !scoreGame && !game.board.duckChess && profile.depth > 0 && hasMaterialToCompete();
 
-  // Só altere o valor das trocas que entram numa tabela. Quando a partida
-  // já começou o turno com três peças, mantenha a busca por erros do rival.
-  const rootPieces = master && duel && !scoreGame && !game.board.duckChess && !game.board.inertPlayers.size &&
-    tableFor(game.board, "queen") ? Object.values(position.board.cells) : [];
-  const inspectTrades = rootPieces.length > 3 && !rootPieces.some(p => p.kind === "wall");
+  const rootPieces = master && duel && !scoreGame && !game.board.duckChess && !game.board.inertPlayers.size
+    ? [...game.board.iterPieces("players")] : [];
+  const activePieces = rootPieces.length;
+  const walls = game.board.hasWalls;
+  // Só altere o valor das trocas que entram numa tabela de finais livres.
+  const inspectTrades = activePieces > 3 && !walls && !!tableFor(game.board, "queen");
+  // Em 4D livre, rei e dama já têm uma busca própria de mate em até três.
+  const simpleQueen = !walls && game.board.d === 4 && activePieces === 3 &&
+    rootPieces.some(([, p]) => p.kind === "queen");
+  const cage = playForMate && activePieces >= 3 && activePieces <= 5 && !simpleQueen
+    ? cagePlan(game.board, root) : undefined;
 
   // O tabuleiro inclui o turno, roque, en passant, peões, coringas e inertes
-  // em searchKey(). Estes campos adicionais eram constantes só dentro do turno.
+  // em dynamicSearchKey(). As paredes ficam no contexto, uma vez por busca.
   const memory = hasDeepSearch(level) && !game.board.duckChess && options.memory
     ? options.memory.begin(JSON.stringify([
         root, level, style, guide4d ? mate4d : null, playForMate, inspectTrades, tacticalSearch, position.rules, position.time.flagged,
         position.board.sizes, position.board.turnOrder, position.board.teams,
-        position.board.promotions, position.board.promotionOptions,
+        position.board.promotions, position.board.promotionOptions, game.board.wallKeys(),
       ]))
     : undefined;
   function positionKey(state: EngineGame) {
     const scores = scoreGame ? state.scores.join(",") : "";
-    return `${state.lastMover}/${state.eliminated.join(",")}/${scores}/${state.board.searchKey()}`;
+    return `${state.lastMover}/${state.eliminated.join(",")}/${scores}/${state.board.dynamicSearchKey()}`;
   }
 
   function hasMaterialToCompete(): boolean {
     const board = game.board;
     const team = (player: number) => board.teams?.[player] ?? player;
     const material = new Map<number, number>();
-    for (const [, piece] of board.iterPieces()) {
+    for (const [, piece] of board.iterPieces("players")) {
       const p = piece.player;
       if (p < 0 || board.inertPlayers.has(p) || game.eliminated.includes(p) || game.time.flagged[p]) continue;
       const side = team(p);
@@ -379,30 +386,19 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
     return attacker === 0 ? [score, -score] : [-score, score];
   }
 
-  // Se a busca parar na primeira camada, ainda considere capturas legais
-  // do rei isolado. Ele pode recusar uma recaptura que lhe custaria o mate.
-  function firstTradeScore(state: EngineGame, score: number, candidate: Candidate): number {
-    if (!inspectTrades || rootPieces.length > 5 || state.result || !playForMate) return score;
+  // Examine as fugas reais mesmo se a busca só alcançar a primeira camada.
+  // Uma captura que permite empate ou perde o apoio limita o bônus do cerco.
+  function isolatedKingScore(state: EngineGame, score: number, candidate: Candidate): number {
+    if (!cage || state.result) return score;
     const board = state.board;
     const defender = board.currentPlayer;
     const king = board.kingPos(defender);
     if (!king || [...board.iterPieces(defender)].length !== 1) return score;
-    const own = [...board.iterPieces(root)].filter(([, p]) => p.kind !== "king");
-    if (own.length !== 2) return score;
-    const major = own.find(([, p]) => tableFor(board, p.kind))?.[0];
-    if (!major) return score;
     const replies = board.legalMoves(king);
-    // Com o apoio extra, aproxime o rei e pressione as saídas centrais.
-    // À medida que a busca aprofunda, reduza o peso dessa preferência.
-    const dist = (pos: Position) => pos.reduce((n, x, i) => n + Math.abs(x - king[i]), 0);
-    const contact = major.every((x, i) => Math.abs(x - king[i]) <= 1);
-    const approach = equals(candidate.from, game.board.kingPos(root)!)
-      ? dist(candidate.from) - dist(candidate.to) : 0;
-    const mostCentral = replies.reduce((best, reply) => Math.max(best, center(board, reply.to)), 0);
-    const pressure = 0.24 * approach + (contact ? 1.5 : 0)
-      + 6 * (center(board, king) - mostCentral) - 0.018 * replies.length - 0.09 * dist(major);
+    const pressure = cage(candidate.generated, replies);
     score += pressure;
     candidate.siege = 0.3 * pressure;
+    candidate.cageExits = replies.length;
     if (!replies.some(m => m.captures)) return score;
     const before = new Set(playersInCheck(board));
     for (const reply of replies) {
@@ -429,9 +425,9 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
       return totals.map((_, p) => winner === null ? 0 : board.allied(p, winner) ? WIN - ply : ply - WIN);
     }
     let piecesBesidesKings = 0;
-    let obstacles = false;
+    let obstacles = board.hasWalls;
     const pieces: [Position, Piece][] = [];
-    for (const [pos, piece] of board.iterPieces()) {
+    for (const [pos, piece] of board.iterPieces("players")) {
       if (piece.player < 0 || board.inertPlayers.has(piece.player) || state.eliminated.includes(piece.player)) {
         obstacles = true;
         continue;
@@ -750,6 +746,42 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
     return replies.length;
   }
 
+  // Com paredes ou apoio, a casa de mate pode estar em qualquer eixo.
+  // A seleção de tentativas é heurística. A prova cobre todas as respostas
+  // do rei, inclusive capturas, e confirma cada mate no motor oficial.
+  function verifyCage(state: EngineGame, stop: number): number {
+    const board = state.board;
+    const defender = board.currentPlayer;
+    const replies = board.legalMoves(board.kingPos(defender)!);
+    if (nodes + 2 * replies.length > stop) return 0;
+    const before = new Set(playersInCheck(board));
+    for (const reply of replies) {
+      if (nodes >= stop) return 0;
+      const next = advance(state, { ...reply, generated: reply }, before);
+      if (next.result) return 0;
+      const b = next.board;
+      const checks = new Set(playersInCheck(b));
+      let won = false;
+      for (const [from, piece] of b.iterPieces(root)) {
+        for (const move of b.legalMoves(from)) {
+          if (nodes >= stop) return 0;
+          if (Date.now() >= deadline) throw LIMIT;
+          const ov = attackAfterMove(b, piece, move);
+          if (!pieceAttacks(b, piece, move.to, reply.to, ov) &&
+              !kingUnderAttack(b, defender, reply.to, ov)) continue;
+          const child = advance(next, { ...move, generated: move }, checks);
+          if (child.result?.type === "checkmate" && child.result.winner === root) {
+            won = true;
+            break;
+          }
+        }
+        if (won) break;
+      }
+      if (!won) return 0;
+    }
+    return replies.length;
+  }
+
   function width(state: EngineGame, atRoot = false): number {
     if (state.board.duckChess) return atRoot ? 100 : 20;
     if (!duel) return atRoot ? 56 : 14;
@@ -941,7 +973,7 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
             if (mateReplies) return { move: { from: move.from, to: move.to }, nodes, depth: 3, mateReplies, forcedMateIn: 2 };
           }
           const exact = tradeScore(state, 1);
-          const score = exact?.[root] ?? firstTradeScore(state,
+          const score = exact?.[root] ?? isolatedKingScore(state,
             evaluate(state, 1)[root] + move.preference + (move.firstPlyBonus ?? 0), move);
           options.onCandidate?.(move, score);
           branches.push({ move, state, score });
@@ -949,10 +981,22 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
             best = move;
             bestScore = score;
           }
-          if (guide4d && state.result?.type === "checkmate" && game.board.allied(root, state.result.winner)) break;
+          if ((guide4d || cage) && state.result?.type === "checkmate" && game.board.allied(root, state.result.winner)) break;
         }
       } else {
         branches.sort((a, b) => b.score - a.score);
+        // Reserve a maior parte da busca para a avaliação normal. Mate
+        // imediato e afogamento já foram decididos no primeiro lance.
+        if (depth === 2 && cage && bestScore < WIN / 2) {
+          const stop = Math.min(maxNodes, nodes + Math.min(120, Math.floor(maxNodes / 6)));
+          const attempts = branches.filter(b => b.move.cageExits)
+            .sort((a, b) => a.move.cageExits! - b.move.cageExits!).slice(0, 4);
+          for (const { move, state } of attempts) {
+            const mateReplies = verifyCage(state, stop);
+            if (mateReplies) return { move: { from: move.from, to: move.to, promotionKind: move.promotionKind },
+              nodes, depth: 3, mateReplies, forcedMateIn: 2 };
+          }
+        }
         // Preserve a resposta da profundidade 2 se o orçamento acabar.
         if (depth === 3 && guide4d && three) {
           // Um rei que consegue ficar a dois passos de todas as bordas

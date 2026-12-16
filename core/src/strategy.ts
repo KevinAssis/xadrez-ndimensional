@@ -397,7 +397,7 @@ export function queenSiege(
   collect = false,
 ) {
   const support = board.kingPos(player);
-  if (!support || board.duckChess) return;
+  if (!support || board.duckChess || board.hasWalls) return;
   const pieces = [...board.iterPieces()];
   if (pieces.length !== 3) return;
   const queen = pieces.find(([, p]) => p.player === player && p.kind === "queen");
@@ -479,5 +479,48 @@ export function queenSiege(
       default: siege = guide && guide.bonus(ownKing, pressure, escapes) - 0.008 * territory;
     }
     return { stats, priority: (check ? 30 : 0) + 2 * firstPlyBonus, firstPlyBonus, escapes, deepEscape, siege };
+  };
+}
+
+/** Ao redor do rei isolado, conte as saídas da próxima casa, descontando
+ * paredes. As peças móveis são avaliadas pelas respostas legais do motor. */
+export function cagePlan(board: Board, player: number) {
+  const king = board.kingPos(1 - player);
+  const support = board.kingPos(player);
+  if (!king || !support) return;
+  const own = [...board.iterPieces(player)].filter(([, p]) => p.kind !== "king");
+  if (!own.length || own.length > 2) return;
+  const principal = own.find(([, p]) => p.kind === "queen" || p.kind === "amazon");
+  if (!principal) return;
+  const other = own.find(entry => entry !== principal);
+  const dist = (pos: Position) => pos.reduce((n, x, i) => n + Math.abs(x - king[i]), 0);
+  const capacity = 3 ** board.d - 1;
+  // Uma casa de saída volta a aparecer em muitos lances candidatos. Só
+  // a geometria fixa pode ser compartilhada entre eles, nunca a legalidade.
+  const spaceBySquare = new Map<string, number>();
+  function space(pos: Position) {
+    const key = posKey(pos);
+    let value = spaceBySquare.get(key);
+    if (value === undefined) {
+      const room = kingNeighbors(board, pos).filter(to => board.get(to)?.kind !== "wall").length / capacity;
+      const centrality = pos.reduce((n, x, i) =>
+        n + Math.min(x, board.sizes[i] - 1 - x) / (board.sizes[i] - 1), 0);
+      value = 2 * room + 2.3 * centrality;
+      spaceBySquare.set(key, value);
+    }
+    return value;
+  }
+  return (move: Move, replies: Move[]) => {
+    const after = (pos: Position) => equals(move.from, pos) ? move.to : pos;
+    const major = after(principal[0]);
+    const approach = dist(support) - dist(after(support));
+    const helper = other ? dist(other[0]) - dist(after(other[0])) : 0;
+    // Um contato alinhado restringe a fuga no eixo do xeque. O defensor
+    // ainda escolhe a resposta que dá acesso à região mais aberta.
+    const contact = kingDistance(major, king) === 1 ? (dist(major) === 1 ? 2 : 1) : 0;
+    let widest = 0;
+    for (const reply of replies) widest = Math.max(widest, space(reply.to));
+    return 0.30 * approach + 0.08 * helper + contact
+      + space(king) - widest - 2 * replies.length / capacity - 0.08 * dist(major);
   };
 }

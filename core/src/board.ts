@@ -17,6 +17,7 @@ import { inBounds, posFromKey, posKey } from "./math";
 import { legalMovesFor } from "./moves";
 
 const MAX_PLAYERS = 24;
+type Cell = { pos: Position; piece: Piece };
 
 /**
  * Peças em que um peão pode ser promovido (rei/peão/parede nunca são
@@ -138,7 +139,13 @@ export class Board {
   #jokerPatterns: (PieceKind | null)[];
   // A busca percorre as mesmas casas muitas vezes em cada ramo.
   // Guardar a posição evita reinterpretar a chave a cada teste de ataque.
-  #cells = new Map<string, { pos: Position; piece: Piece }>();
+  #cells = new Map<string, Cell>();
+  #armies?: Cell[][];
+  // Uma formação 4D pode conter milhares de paredes. Os ramos compartilham
+  // a geometria até que o editor faça a primeira alteração em cada cópia.
+  #walls?: Map<string, Cell>;
+  #sharedWalls = false;
+
   #pawnMeta = new Map<string, PawnMeta>();
   #currentPlayer: number;
   #promotions: (PromotionPlane | null)[];
@@ -292,16 +299,35 @@ export class Board {
     return out;
   }
 
-  /** Posições e peças, com filtro opcional por jogador. */
-  *iterPieces(player?: number): IterableIterator<[Position, Piece]> {
+  // Nos jogos com muitos participantes, testar um xeque consultava o
+  // exército inteiro para cada atacante. Agrupe uma vez por posição.
+  #army(player: number): Cell[] {
+    if (!this.#armies) {
+      this.#armies = Array.from({ length: this.numPlayers }, () => []);
+      for (const cell of this.#cells.values()) this.#armies[cell.piece.player].push(cell);
+    }
+    return this.#armies[player] ?? [];
+  }
+
+  /** Sem filtro inclui paredes. "players" percorre só peças com dono, inclusive inertes. */
+  *iterPieces(player?: number | "players"): IterableIterator<[Position, Piece]> {
+    if (typeof player === "number" && player >= 0 && this.numPlayers > 2) {
+      for (const { pos, piece } of this.#army(player)) yield [pos, piece];
+      return;
+    }
+    const allPlayers = player === undefined || player === "players";
     for (const { pos, piece } of this.#cells.values()) {
-      if (player === undefined || piece.player === player) yield [pos, piece];
+      if (allPlayers || piece.player === player) yield [pos, piece];
+    }
+    if (this.#walls && (player === undefined || player === NO_PLAYER)) {
+      for (const { pos, piece } of this.#walls.values()) yield [pos, piece];
     }
   }
 
   /** Posição do rei do jogador (a primeira encontrada) ou `null` (sem rei). */
   kingPos(player: number): Position | null {
-    for (const { pos, piece } of this.#cells.values()) {
+    const cells = this.numPlayers > 2 ? this.#army(player) : this.#cells.values();
+    for (const { pos, piece } of cells) {
       if (piece.kind === "king" && piece.player === player) {
         return pos;
       }
@@ -428,6 +454,18 @@ export class Board {
     return inBounds(pos, this.sizes);
   }
 
+  get hasWalls(): boolean {
+    return !!this.#walls?.size;
+  }
+
+  #editableWalls(): Map<string, Cell> {
+    if (!this.#walls || this.#sharedWalls) {
+      this.#walls = new Map(this.#walls);
+      this.#sharedWalls = false;
+    }
+    return this.#walls;
+  }
+
   isEmpty(pos: Position): boolean {
     if (!this.isInside(pos)) return false;
     return this.get(pos) === null;
@@ -437,7 +475,7 @@ export class Board {
     if (!this.isInside(pos)) return null;
     const key = posKey(pos);
     if (key === this.#duckKey) return { kind: "duck", player: NO_PLAYER };
-    return this.#cells.get(key)?.piece ?? null;
+    return this.#cells.get(key)?.piece ?? this.#walls?.get(key)?.piece ?? null;
   }
 
   place(pos: Position, piece: Piece): void {
@@ -471,10 +509,14 @@ export class Board {
     }
     const id = piece.id ?? this.#nextPieceId++;
     const key = posKey(pos);
-    this.#cells.set(key, {
-      pos: Object.freeze([...pos]),
-      piece: { kind: piece.kind, player: piece.player, id },
-    });
+    const cell = { pos: Object.freeze([...pos]), piece: { kind: piece.kind, player: piece.player, id } };
+    if (piece.kind === "wall") {
+      Object.freeze(cell.piece);
+      this.#editableWalls().set(key, cell);
+    } else {
+      this.#cells.set(key, cell);
+      this.#armies = undefined;
+    }
     if (piece.kind === "pawn") {
       this.#pawnMeta.set(key, { firstMoveUsed: false });
     }
@@ -482,9 +524,15 @@ export class Board {
 
   take(pos: Position): Piece | null {
     const k = posKey(pos);
+    const wall = this.#walls?.get(k);
+    if (wall) {
+      this.#editableWalls().delete(k);
+      return { ...wall.piece };
+    }
     const piece = this.#cells.get(k)?.piece ?? null;
     if (piece) {
       this.#cells.delete(k);
+      this.#armies = undefined;
       this.#pawnMeta.delete(k);
     }
     return piece;
@@ -740,6 +788,10 @@ export class Board {
       promotionOptions: this.#promotionOptions,
       turnOrder: this.#turnOrder,
     }, this.#currentPlayer);
+    if (this.hasWalls) {
+      board.#walls = this.#walls;
+      this.#sharedWalls = board.#sharedWalls = true;
+    }
     for (const [key, { pos, piece }] of this.#cells) board.#cells.set(key, { pos, piece: { ...piece } });
     for (const [key, meta] of this.#pawnMeta) board.#pawnMeta.set(key, { ...meta });
     board.#duckKey = this.#duckKey;
@@ -752,8 +804,18 @@ export class Board {
     return board;
   }
 
-  /** Estado variável de uma posição. Use a chave apenas dentro da mesma partida. */
+  wallKeys(): string[] {
+    return this.#walls ? [...this.#walls.keys()].sort() : [];
+  }
+
+  /** Use a chave apenas dentro da mesma partida. */
   searchKey(): string {
+    const state = this.dynamicSearchKey();
+    return this.hasWalls ? state + "/" + this.wallKeys().join(",") : state;
+  }
+
+  /** A busca associa as paredes ao contexto comum de todos os ramos. */
+  dynamicSearchKey(): string {
     const cells: string[] = [];
     for (const [key, { piece }] of this.#cells) {
       const special = piece.kind === "pawn" ? this.#pawnMeta.get(key)?.firstMoveUsed === false :
@@ -772,6 +834,9 @@ export class Board {
     const cells: BoardSnapshot["cells"] = {};
     for (const [k, { piece }] of this.#cells) {
       cells[k] = { kind: piece.kind, player: piece.player, id: piece.id };
+    }
+    if (this.#walls) {
+      for (const [key, { piece }] of this.#walls) cells[key] = { ...piece };
     }
     if (this.#duckKey !== null) cells[this.#duckKey] = { kind: "duck", player: NO_PLAYER };
     return {

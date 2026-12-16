@@ -43,6 +43,47 @@ A partir da segunda profundidade completa, o bot favorece o avanço do rei dista
 
 Em 8×8×8×8 com limite de 950 nós, o nível 5 usa a preferência por contato descrita abaixo. Nos demais casos, permanece a busca com confirmação de mate em até três lances. Na bancada, `bots/mate-4d.ts --config apoio` usa esse comportamento. A opção `cerco` mantém a preferência perto do alvo. A opção `territorio` também conta as casas distintas alcançáveis em até dois passos do defensor quando ele persiste no interior. Essa projeção mantém o ataque parado e não prova vitória. Use `--plies 160` para estender o limite padrão de 64 meios-lances.
 
+### Cerco em retângulos e tabuleiros com paredes
+
+No duelo por último rei sem Pato nem peças inertes, o Mestre avalia o espaço que o rei isolado pode alcançar depois de cada ataque. O atacante precisa de rei e dama ou amazona, com até uma peça de apoio. O plano também considera capturas que deixam o rei adversário sozinho. O caso de rei e dama contra rei em 4D livre conserva a busca específica de mate em três. As [tabelas exatas](mates-minimos.md) continuam restritas às configurações livres que foram resolvidas.
+
+Cada resposta legal do defensor leva a uma casa com um certo número de vizinhas dentro do tabuleiro e sem paredes. O bot combina essa medida com a distância às bordas, normalizada pelo comprimento de cada eixo. Dá mais peso à fuga que abre mais espaço, procura aproximar o próprio rei e a peça de apoio e confere as capturas que o defensor pode fazer. Só a geometria é reaproveitada entre candidatos. O motor recalcula a legalidade em cada posição.
+
+O Mestre tenta provar mate em dois em até quatro ataques com poucas saídas. Gasta no máximo 120 nós ou um sexto do orçamento, o que for menor. Para cada resposta legal, inclusive capturas, precisa encontrar um lance que o motor confirme como xeque-mate. A [regressão 3D](../core/src/tests/cerco.test.ts) mostra como remover uma parede abre uma terceira fuga que sobrevive a todos os ataques imediatos. A regressão 4D verifica as 17 respostas do rei em 6×5×4×3.
+
+### Testes com os modelos oficiais
+
+A bancada lê o [catálogo do servidor](../server/src/template-catalog.ts). Para jogar com os exércitos, times, paredes e planos de promoção da revisão instalada, use o primeiro comando. Para escolher uma formação, acrescente o ID como no segundo exemplo. Os bots jogam no nível Mestre desde a abertura, por último rei.
+
+```sh
+npm run bot:simular -- --modelos --rounds 1 --nodes 120 --plies 24
+npm run bot:simular -- --modelos --case modelo-padrao-4d-faces-24 --rounds 1 --nodes 120 --plies 24 --trace
+```
+
+Com 120 nós por decisão, os 32 modelos da revisão 2 completaram 24 meios-lances cada. O motor aceitou 768 lances das 228 vagas, incluindo 262 capturas e 101 promoções. Em cada um dos dois modelos 4D para 24 jogadores, houve 22 promoções na primeira rodada. Essa amostra curta serve para testar as aberturas e a integração com as regras.
+
+A bancada de finais usa apenas as dimensões e as paredes de cada geometria distinta. Sorteia posições legais de duelo com rei e dama contra rei, alternando torre e cavalo de apoio. Cada par tem o mesmo início e o mesmo defensor da versão `c6bdb7b`. Contamos mates em até 20 meios-lances, com 950 nós por decisão e sem limite de relógio. Ao esgotar os lances, a partida fica em aberto.
+
+| Série | Sementes | Pares | Mates anteriores | Mates atuais |
+|---|---|---:|---:|---:|
+| Ajuste | 1–80 | 80 | 27 | 45 |
+| Outros tamanhos e posições, `--novos` | 1001–1080 | 80 | 25 | 47 |
+| Só rei e dama, `--sem-apoio` | 2001–2080 | 80 | 29 | 37 |
+| Paredes nos outros grupos, `--inverter-paredes` | 3001–3040 | 40 | 9 | 19 |
+| 17 geometrias oficiais da revisão 2, `--modelos` | 4081–4148 | 68 | 12 | 32 |
+
+Nos modelos, os 12 mates anteriores foram preservados. Dos 20 adicionais, 17 ocorreram em tabuleiros com paredes. Restaram 36 finais abertos. Na série `--novos`, a semente 1002 em 9×6 com cavalo passou de mate em 17 meios-lances a uma repetição ainda sem desfecho aos 80. No 8⁴ com paredes da série invertida, ambas as versões deixaram os oito casos em aberto. A comparação mede conversão contra um defensor fixo. Não estima Elo nem força em partidas de equipes.
+
+Para reproduzir os pares do catálogo e medir o tempo da primeira decisão no modelo de 24 jogadores, execute na raiz do repositório
+
+```sh
+mkdir -p .agents/ref-cerco
+git archive c6bdb7b core/src | tar -x -C .agents/ref-cerco --strip-components=2
+node --import tsx bots/cerco.ts --referencia .agents/ref-cerco/bots.ts --modelos --seed 4081 --partidas 68 --controle
+node --import tsx bots/cerco.ts --referencia .agents/ref-cerco/bots.ts --modelos --seed 4081 --partidas 68
+npm run bot:medir -- --referencia .agents/ref-cerco/bots.ts --modelo modelo-padrao-4d-faces-24 --nos 120 --rodadas 4
+```
+
 ## Estilos nos níveis 4 e 5
 
 Em partidas por último rei sem Pato, escolha o **Estilo** ao adicionar o bot ou ajuste-o no painel de jogadores. O nível define a busca. Tempo e limite de nós controlam os recursos. A troca de estilo durante a vez do bot cancela o cálculo pendente.

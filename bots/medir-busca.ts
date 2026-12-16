@@ -1,4 +1,5 @@
 /** Mede versões na mesma posição, alternando a ordem e aquecendo ambas. */
+import { models, revision } from "./modelos";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -8,6 +9,7 @@ import { defaultRules, standard2D, type EngineGame } from "../core/src/index";
 import { chooseBotMove, playBotMove, type BotPosition } from "../core/src/bots";
 
 const { values } = parseArgs({ options: {
+  modelo: { type: "string" },
   referencia: { type: "string" },
   nos: { type: "string" },
   ms: { type: "string" },
@@ -22,8 +24,16 @@ if (!values.referencia || (byTime && values.nos !== undefined) || ![rounds, budg
   throw Error("Use --referencia caminho/core/src/bots.ts com --nos ou --ms e --rodadas, todos inteiros positivos.");
 }
 const reference: typeof chooseBotMove = (await import(pathToFileURL(resolve(values.referencia)).href)).chooseBotMove;
+function modelPosition(id: string): BotPosition {
+  const model = models.find(m => m.id === id);
+  if (!model) throw Error("Modelo desconhecido " + id);
+  const board = model.board();
+  return { board: board.snapshot(), rules: defaultRules(board.d), scores: board.turnOrder.map(() => 0),
+    eliminated: [], history: [], result: null, lastMover: null, time: { flagged: board.turnOrder.map(() => false) } };
+}
+
 const book: string[] = JSON.parse(readFileSync(new URL("./posicoes-tempo.json", import.meta.url), "utf8"));
-const positions: BotPosition[] = ["", ...book].map(line => {
+const positions: BotPosition[] = values.modelo ? [modelPosition(values.modelo)] : ["", ...book].map(line => {
   const board = standard2D();
   const game: EngineGame = { board, rules: defaultRules(), scores: [0, 0], eliminated: [],
     history: [], result: null, scoreLog: [], lastMover: null, drawProposal: null, time: { flagged: [false, false] } };
@@ -62,5 +72,5 @@ const decisions = rounds * positions.length;
 const summary = (i: number) => ({
   ms: Math.round(times[i]), nos: nodes[i], profundidadeMedia: depths[i] / decisions,
 });
-console.log(JSON.stringify({ decisoes: decisions, referencia: summary(0), atual: summary(1),
+console.log(JSON.stringify({ modelo: values.modelo, revisao: values.modelo ? revision : undefined, decisoes: decisions, referencia: summary(0), atual: summary(1),
   ganhoPercentualNosPorSegundo: +(100 * (nodes[1] * times[0] / (times[1] * nodes[0]) - 1)).toFixed(1) }));
