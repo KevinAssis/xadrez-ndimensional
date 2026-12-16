@@ -60,6 +60,34 @@ Se a primeira resposta a uma preparação deixa o rei a dois ou mais passos de t
 - No Pato vence a captura do último rei rival ou o afogamento previsto pela variante. Por pontos, vale a apuração do placar.
 - Os níveis 2 a 5 avaliam o material ativo de cada lado, somando os aliados. Adotei três pontos de desvantagem frente ao lado mais forte como limiar para aceitar um empate sem penalidade. Com menos desvantagem, a busca penaliza o empate e a perda dos últimos recursos de mate. O mate tem prioridade. O nível 1 conserva o sorteio de lances.
 
+## O efeito da dimensão e do lado do tabuleiro
+
+A tabela compara rei e uma peça contra rei isolado em tabuleiros livres, com o ataque na vez. A porcentagem considera disposições legais equiprováveis. O número entre parênteses é a maior distância até o mate, em jogadas do atacante, entre as vitórias forçadas. A defesa escolhe a continuação mais longa. Se o defensor tiver a vez, pode haver captura imediata da peça ou afogamento, mesmo nas famílias com 100% de vitórias para o ataque na vez.
+
+| Tabuleiro | Dama | Amazona | Torre |
+| --- | ---: | ---: | ---: |
+| 8² | 100% (10) | 100% (4) | 100% (16) |
+| 4³ | 100% (4) | — | — |
+| 5³ | 100% (8) | — | — |
+| 6³ | 100% (12) | — | — |
+| 7³ | 100% (20) | — | — |
+| 8³ | 0,9983% (9) | 100% (15) | 0% |
+| 4⁴ | 100% (4) | 100% (4) | — |
+| 5⁴ | 100% (8) | 100% (7) | — |
+| 6⁴ | 100% (14) | 100% (12) | — |
+| 7⁴ | 0,3532% (5) | 0,5589% (8) | — |
+| 8⁴ | 0,0942% (4) | 0,1416% (7) | 0% |
+
+O traço indica uma combinação sem medição nesta série. A queda abrupta da porcentagem explica por que o máximo de ataques também pode cair quando o tabuleiro cresce. Muitas posições antes vencíveis deixam de permitir mate forçado. A amazona pode iniciar sequências de mate com o rei defensor no interior em 4D.
+
+O Mestre carrega sob demanda as cinco tabelas de vitórias parciais (dama em 8³ e dama ou amazona em 7⁴ e 8⁴). As outras combinações foram analisadas para comparação. Para reproduzir uma contagem sem salvar uma tabela, altere DIM e SIDE e escolha uma das opções de compilação `-DQUEEN`, `-DAMAZON` ou `-DROOK`. O gerador aceita dimensões de 2 a 4 com lados iguais de 3 a 8.
+
+```sh
+mkdir -p .agents
+g++ -O3 -std=c++17 -DDIM=4 -DSIDE=6 -DQUEEN bots/finais-exatos.cpp -o .agents/contagem
+.agents/contagem --resumo
+```
+
 ## Mate forçado de rei e dama contra rei no 8⁴ livre
 
 **Se o rei isolado está no interior, ele sempre pode evitar o mate com defesa perfeita.** Levar o rei até uma face é necessário. Mesmo na face ainda é preciso controlar as fugas. Com o lado da dama na vez, o cálculo encontrou mate forçado em 61.472.016 das 65.285.140.144 disposições legais (0,09416%). A contagem inclui todas as orientações, casas distintas, reis separados e defensor fora de xeque antes do ataque. Ela dá o mesmo peso a cada disposição, independentemente de sua frequência em partidas.
@@ -86,15 +114,14 @@ Por exemplo, com rei atacante em (0,0,3,2), dama em (1,1,2,2) e defensor em (0,0
 
 ### Reprodução e controles
 
-Na raiz do projeto, com compilador C++17 e dependências Node instaladas, execute os comandos abaixo. O modo completo examina todas as casas da dama mesmo quando uma fuga obriga a dama a cobri-la. Os dois modos geraram o mesmo arquivo. O verificador TypeScript confirmou o mate ou a distância de cada entrada com as 75.029 respostas legais do motor. Ele aceita também arquivos JSONL da série `cubo8` para localizar oportunidades de mate nas partidas gravadas.
+Na raiz do projeto, com compilador C++17 e dependências Node instaladas, execute os comandos abaixo. O modo completo examina todas as casas da peça de apoio mesmo quando uma fuga obriga a peça a cobri-la. Os dois modos geraram o mesmo arquivo. O verificador TypeScript confirmou o mate ou a distância de cada entrada com as 75.029 respostas legais do motor. Ele aceita também arquivos JSONL da série `cubo8` para localizar oportunidades de mate nas partidas gravadas.
 
 ```sh
 mkdir -p .agents
-g++ -O3 -std=c++17 bots/finais-exatos.cpp -o .agents/finais-exatos
-.agents/finais-exatos > .agents/rapido.ts
-.agents/finais-exatos --completo > .agents/completo.ts
+bash bots/gerar-finais.sh > .agents/rapido.ts
+bash bots/gerar-finais.sh --completo > .agents/completo.ts
 cmp .agents/rapido.ts .agents/completo.ts
-cmp .agents/rapido.ts core/src/kqk8-data.ts
+cmp .agents/rapido.ts core/src/endgame-data.ts
 node --import tsx bots/conferir-finais.ts
 ```
 

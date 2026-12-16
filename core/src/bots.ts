@@ -5,7 +5,7 @@ export { BOT_STYLES, isBotStyle, type BotStyle } from "./bot-style";
 import { structurePlan, type Structure } from "./pawn-structure";
 import { defaultDevelopment, developmentPlan, type Development } from "./development";
 import { centralSquares, chooseEscortPlan, duckBlocks, escortProgress, positionalPlan, queenEndgame, queenSiege, teamEndgame, isSiegeMode, type SiegeMode } from "./strategy";
-import { exactQueenEndgame } from "./kqk8";
+import { exactEndgame } from "./endgame-table";
 import { Board } from "./board";
 import { applyMoveOutcome, nextPlayer, type EngineGame } from "./engine";
 import { equals, posKey } from "./math";
@@ -256,7 +256,7 @@ export interface BotDecision {
   escortPawn?: number;
   /** Defesas legais verificadas na primeira resposta ao mate forçado. */
   mateReplies?: number;
-  forcedMateIn?: 2 | 3 | 4;
+  forcedMateIn?: number;
 }
 
 export function chooseBotMove(position: BotPosition, level: BotLevel, options: BotOptions = {}): BotDecision {
@@ -838,12 +838,12 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
   }
 
   if (game.result) return { move: null, nodes: 0, depth: 0 };
-  if (guide4d && forceMate && duel) {
-    const exact = exactQueenEndgame(game.board, deadline);
+  if (master && duel && !scoreGame && (game.board.d === 3 || (guide4d && forceMate))) {
+    const exact = exactEndgame(game.board, deadline);
     if (exact) {
       const { move: { from, to }, attacks } = exact;
       return { move: { from, to }, nodes: 0, depth: Math.max(1, 2 * attacks - 1),
-        forcedMateIn: attacks === 2 || attacks === 3 || attacks === 4 ? attacks : undefined };
+        forcedMateIn: attacks >= 2 ? attacks : undefined };
     }
   }
   const candidatesAtRoot = candidates(game, true);

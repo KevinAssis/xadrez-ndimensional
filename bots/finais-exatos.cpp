@@ -1,5 +1,13 @@
-// Gera core/src/kqk8-data.ts. Ver docs/mates-minimos.md.
-// K = rei atacante, Q = dama, D = rei isolado. Casas em base oito.
+// Gera uma tabela por combinação. Ver bots/gerar-finais.sh e docs/mates-minimos.md.
+// K = rei atacante, Q = peça de apoio, D = rei isolado.
+// Configure a análise com -DDIM=3 -DSIDE=6 e, para mudar a peça,
+// -DAMAZON ou -DROOK. O padrão mantém a tabela de dama em 8⁴.
+#ifndef DIM
+#define DIM 4
+#endif
+#ifndef SIDE
+#define SIDE 8
+#endif
 #include <algorithm>
 #include <array>
 #include <bitset>
@@ -11,10 +19,16 @@
 
 namespace {
 using namespace std;
-constexpr int N = 4096;
-using Pos = array<int, 4>;
+static_assert(DIM >= 2 && DIM <= 4 && SIDE >= 3 && SIDE <= 8);
+constexpr int N = SIDE * SIDE * (DIM >= 3 ? SIDE : 1) * (DIM == 4 ? SIDE : 1);
+using Pos = array<int, DIM>;
 Pos pos[N];
-int indexOf(Pos a) { return a[0] + 8 * (a[1] + 8 * (a[2] + 8 * a[3])); }
+int indexOf(Pos a) {
+  int key = 0;
+  for (int i = DIM - 1; i >= 0; --i)
+    key = SIDE * key + a[i];
+  return key;
+}
 
 // Cada D tem uma transformação de reflexão e permutação aplicada
 // igualmente às outras duas peças. Apenas 35 origens distintas para D.
@@ -32,17 +46,24 @@ vector<Table> table;
 // índices dividida pelo comprimento identifica esse vetor sem colisões.
 bool blocked(int q, int dest, int k) {
   int n = line[q][dest], s = distanceOf[q][k];
-  return s < n && line[q][k] && (k - q) * n == (dest - q) * s;
+  return n > 1 && s < n && line[q][k] && line[q][k] == s && (k - q) * n == (dest - q) * s;
 }
 bool check(int q, int d, int k) { return line[q][d] && !blocked(q, d, k); }
 
 void init() {
-  for (int x = 0; x < N; x++)
-    pos[x] = {x & 7, (x >> 3) & 7, (x >> 6) & 7, x >> 9};
   for (int x = 0; x < N; x++) {
-    Pos a = pos[x], b = a, order = {0, 1, 2, 3};
+    int v = x;
+    for (auto &coord : pos[x]) {
+      coord = v % SIDE;
+      v /= SIDE;
+    }
+  }
+  for (int x = 0; x < N; x++) {
+    Pos a = pos[x], b = a, order;
+    for (int i = 0; i < DIM; i++)
+      order[i] = i;
     for (auto &z : b)
-      z = min(z, 7 - z);
+      z = min(z, SIDE - 1 - z);
     sort(order.begin(), order.end(), [&](int i, int j) { return b[i] < b[j]; });
     sort(b.begin(), b.end());
     if (b == a)
@@ -51,10 +72,12 @@ void init() {
       Pos c = pos[y], t;
       int n = 0;
       bool valid = true;
-      for (int i = 0; i < 4; i++) {
+      [[maybe_unused]] int axes = 0;
+      for (int i = 0; i < DIM; i++) {
         int j = order[i];
-        t[i] = a[j] > 3 ? 7 - c[j] : c[j];
+        t[i] = a[j] >= (SIDE + 1) / 2 ? SIDE - 1 - c[j] : c[j];
         int r = abs(a[i] - c[i]);
+        axes += r != 0;
         if (r && n && n != r)
           valid = false;
         n = max(n, r);
@@ -63,6 +86,15 @@ void init() {
       distanceOf[x][y] = n;
       if (n == 1)
         neighbors[x].push_back(y);
+#ifdef ROOK
+      valid = axes == 1;
+#elif defined(AMAZON)
+      // Saltos da amazona não têm casas intermediárias.
+      if (axes == 2 && !valid && n == 2) {
+        line[x][y] = 1;
+        rays[x].push_back(y);
+      }
+#endif
       if (valid && n) {
         line[x][y] = n;
         rays[x].push_back(y);
@@ -180,7 +212,7 @@ void report() {
 uint32_t key(State state) {
   auto [k, q, d] = state;
   Pos axes;
-  for (int i = 0; i < 4; i++)
+  for (int i = 0; i < DIM; i++)
     axes[i] = 64 * pos[d][i] + 8 * pos[k][i] + pos[q][i];
   sort(axes.begin(), axes.end());
   uint32_t result = 0;
@@ -193,32 +225,57 @@ uint32_t key(State state) {
 int main(int argc, char **argv) {
   init();
   map<uint32_t, int> distances;
+  const bool summary = argc > 1 && string(argv[1]) == "--resumo";
+  int maxDepth = 0, maxAttack = 0;
   for (int ply = 1;; ply++) {
     auto wins = findWins(argc > 1 && string(argv[1]) == "--completo");
     int added = predecessors(wins);
     cerr << ply << "  " << wins.size() << "  " << added << "\n";
-    for (auto state : wins) {
-      auto [it, inserted] = distances.emplace(key(state), ply);
-      if (it->second != ply)
-        return 1;
+    if (!wins.empty())
+      maxDepth = ply;
+    if (added)
+      maxAttack = ply;
+    if (!summary) {
+      for (auto state : wins) {
+        auto [it, inserted] = distances.emplace(key(state), ply);
+        if (it->second != ply)
+          return 1;
+      }
     }
     if (!added)
       break;
   }
   report();
-  cout << "// Gerado por bots/finais-exatos.cpp. Chave dos quatro eixos × 4 + ataques restantes.\n";
-  cout << "export const KQK8 = [\n";
+  cerr << "Máximo de ataques com o atacante na vez: " << maxAttack << ".\n";
+  if (summary)
+    return 0;
+  // A tabela ordenada cabe no JS sem perda de precisão. Grave as diferenças
+  // em base 36 para reduzir o tamanho entregue aos workers.
+#ifdef AMAZON
+  const char *kind = "amazon";
+#elif defined(ROOK)
+  const char *kind = "rook";
+#else
+  const char *kind = "queen";
+#endif
+  cout << "  { kind: \"" << kind << "\", dimensions: " << DIM << ", side: " << SIDE
+       << ", scale: " << maxDepth << ", deltas:\n    \"";
+  uint64_t previous = 0;
   int i = 0;
   for (auto [code, ply] : distances) {
-    if (ply > 4)
-      return 1;
-    if (i % 8 == 0)
-      cout << "  ";
-    cout << (uint64_t(code) * 4 + ply - 1) << ",";
-    if (++i % 8 == 0 || i == int(distances.size()))
-      cout << "\n";
-    else
-      cout << " ";
+    uint64_t entry = uint64_t(code) * maxDepth + ply - 1;
+    uint64_t diff = entry - previous;
+    previous = entry;
+    string digits;
+    do {
+      digits += "0123456789abcdefghijklmnopqrstuvwxyz"[diff % 36];
+      diff /= 36;
+    } while (diff);
+    reverse(digits.begin(), digits.end());
+    if (i)
+      cout << (i % 40 ? "." : ".\" +\n    \"");
+    cout << digits;
+    ++i;
   }
-  cout << "];\n";
+  cout << "\" },\n";
 }
