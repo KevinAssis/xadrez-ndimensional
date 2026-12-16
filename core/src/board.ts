@@ -38,6 +38,17 @@ export const DEFAULT_PROMOTION_OPTIONS: readonly PieceKind[] =
   ["bishop", "rook", "knight", "unicorn", "balloon", "queen"];
 
 /** Valida uma lista de opções: array não vazio, subconjeto de PROMOTION_KINDS, sem repetição. */
+export function normalizeTeams(teams: unknown, numPlayers: number): readonly number[] | undefined {
+  if (!Array.isArray(teams) || teams.length !== numPlayers ||
+      teams.some(t => !Number.isInteger(t) || t < 0 || t >= numPlayers)) {
+    throw new Error("Escolha um time válido para cada vaga.");
+  }
+  const count = new Set(teams).size;
+  if (count < 2) throw new Error("São necessários pelo menos dois times.");
+  return count === numPlayers ? undefined : Object.freeze([...teams]);
+}
+
+/** Valida uma lista de opções: array não vazio, subconjunto de PROMOTION_KINDS, sem repetição. */
 export function validatePromotionOptionsEntry(
   opts: readonly PieceKind[] | null | undefined,
   player: number
@@ -228,13 +239,7 @@ export class Board {
   }
 
   setTeams(teams: readonly number[]): void {
-    if (!Array.isArray(teams) || teams.length !== this.numPlayers ||
-        teams.some(t => !Number.isInteger(t) || t < 0 || t >= this.numPlayers)) {
-      throw new Error("Escolha um time válido para cada vaga.");
-    }
-    const count = new Set(teams).size;
-    if (count < 2) throw new Error("São necessários pelo menos dois times.");
-    this.#teams = count === this.numPlayers ? undefined : Object.freeze([...teams]);
+    this.#teams = normalizeTeams(teams, this.numPlayers);
   }
 
   get promotions(): (PromotionPlane | null)[] {
