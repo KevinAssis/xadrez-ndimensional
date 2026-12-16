@@ -231,7 +231,7 @@ export interface BotOptions {
   onCandidate?: (move: BotMove, score: number) => void;
   style?: BotStyle;
   /** Estimativa experimental de conversão em 8⁴, aplicada apenas na raiz. */
-  queenValue?: (own: Position, queen: Position, enemy: Position) => number;
+  queenValue?: ((own: Position, queen: Position, enemy: Position, stats?: number[]) => number) & { territory?: boolean };
   /** Configuração de avaliação para comparação de finais 4D. */
   mate4d?: "atual" | "ordem" | "canto" | "fugas" | "combinado" | "pressao" | "forcado" | "tres" | SiegeMode;
   /** Perfil experimental para a bancada 4D. A continuidade é por vaga. */
@@ -591,15 +591,16 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
       const next = nextPlayer(state, player);
       const king = !board.allied(player, next) && board.kingPos(next);
       if (king && [...board.iterPieces(next)].length === 1) {
+        const evaluator = options.queenValue && board.sizes.every(n => n === 8) ? options.queenValue : undefined;
         const plan = duel && (mate4d === "pressao" || forceMate) &&
-          queenSiege(board, player, king, forceMate, guide ? { history: position.history, mode: mate4d } : undefined);
-        const estimate = plan && options.queenValue && board.sizes.every(n => n === 8) ? options.queenValue : null;
+          queenSiege(board, player, king, forceMate, guide ? { history: position.history, mode: mate4d } : undefined, evaluator?.territory);
+        const estimate = plan && evaluator;
         const queen = estimate && [...board.iterPieces(player)].find(([, p]) => p.kind === "queen")?.[0];
         for (const candidate of list) {
           if (Date.now() >= deadline) break;
           const piece = board.get(candidate.from)!;
           if (plan) {
-            const { priority, firstPlyBonus, matePlan, escapes, deepEscape, siege } = plan(candidate.generated, piece)!;
+            const { priority, firstPlyBonus, matePlan, escapes, deepEscape, siege, stats } = plan(candidate.generated, piece)!;
             candidate.priority += priority;
             candidate.firstPlyBonus = firstPlyBonus;
             candidate.matePlan = matePlan;
@@ -608,7 +609,7 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
             candidate.deepEscape = deepEscape;
             if (estimate && queen && escapes) {
               const own = piece.kind === "king" ? candidate.to : board.kingPos(player)!;
-              const probability = estimate(own, piece.kind === "queen" ? candidate.to : queen, king);
+              const probability = estimate(own, piece.kind === "queen" ? candidate.to : queen, king, stats);
               candidate.preference += 0.15 * Math.log1p(100 * probability);
             }
           } else {

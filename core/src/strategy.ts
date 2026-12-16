@@ -394,6 +394,7 @@ function queenCovers(queen: Position, own: Position, target: Position): boolean 
 export function queenSiege(
   board: Board, player: number, king: Position, force: boolean,
   plan?: { history: readonly HistoryEntry[]; mode: SiegeMode },
+  collect = false,
 ) {
   const support = board.kingPos(player);
   if (!support || board.duckChess) return;
@@ -407,7 +408,8 @@ export function queenSiege(
   const initialDistance = distance(support);
   const center = cornerDistance(board, king);
   const neighbors = kingNeighbors(board, king).map(to => ({
-    to, center: cornerDistance(board, to), targets: force ? matingSquares(board, to) : [],
+    margins: collect ? to.map((x,i) => Math.min(x, board.sizes[i]-1-x)).sort((a,b) => a-b) : undefined,
+    to, center: cornerDistance(board, to), targets: force || collect ? matingSquares(board, to) : [],
     // Depois desta fuga ainda há um único passo do defensor até o terceiro ataque.
     interior: force && board.d === 4 && to.every((x, i) => x >= 2 && x < board.sizes[i] - 2),
   }));
@@ -421,6 +423,7 @@ export function queenSiege(
     let mostCentral = 0;
     let deepEscape = false;
     let losingReplies = 0;
+    let deep = 0, safeCenter = 0, pair = 0, ties = 0, margin = 0;
     let finishes = force ? new Map<string, Position>() : undefined;
     for (let index = 0; index < neighbors.length; index++) {
       const square = neighbors[index];
@@ -431,20 +434,31 @@ export function queenSiege(
       if (square.interior) deepEscape = true;
       exits?.push(index);
       mostCentral = Math.max(mostCentral, square.center);
-      if (finishes || plan?.mode === "rede") {
+      if (finishes || plan?.mode === "rede" || collect) {
         const target = square.targets.find(to => kingDistance(ownKing, to) === 1 &&
           queenCovers(queenPos, ownKing, to));
         if (target) {
           losingReplies++;
           finishes?.set(posKey(square.to), target);
         } else if (proofOnly) return;
-        else finishes = undefined;
+        else {
+          finishes = undefined;
+          if (square.margins) {
+            const [first, second] = square.margins;
+            if (first >= 2) deep++;
+            margin = Math.max(margin, first);
+            pair = Math.max(pair, first + second);
+            if (square.center > safeCenter) { safeCenter = square.center; ties = 0; }
+            if (square.center === safeCenter) ties++;
+          }
+        }
       }
     }
     // O motor ainda vai confirmar mate ou afogamento ao simular o lance.
     if (!escapes) return check ? { priority: 60, firstPlyBonus: 0, mateNow: true } : { priority: -10, firstPlyBonus: -5 };
 
-    if (finishes) return { priority: 45, firstPlyBonus: 0, matePlan: { queenPos, finishes } };
+    const stats = collect ? [escapes, escapes-losingReplies, deep, safeCenter, pair, ties, margin, Number(check)] : undefined;
+    if (finishes) return { stats, priority: 45, firstPlyBonus: 0, matePlan: { queenPos, finishes } };
 
     // A distância de Chebyshev não distingue quantos eixos já estão alinhados.
     // Um xeque de perto com apoio obriga o rei a sair da vizinhança da dama.
@@ -464,6 +478,6 @@ export function queenSiege(
       case "rede": siege = 0.12 * approach + 0.18 * pressure + 0.9 * losingReplies / escapes; break;
       default: siege = guide && guide.bonus(ownKing, pressure, escapes) - 0.008 * territory;
     }
-    return { priority: (check ? 30 : 0) + 2 * firstPlyBonus, firstPlyBonus, escapes, deepEscape, siege };
+    return { stats, priority: (check ? 30 : 0) + 2 * firstPlyBonus, firstPlyBonus, escapes, deepEscape, siege };
   };
 }

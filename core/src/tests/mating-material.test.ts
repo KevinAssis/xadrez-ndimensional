@@ -204,3 +204,23 @@ it("desconta o bloqueio do rei atacante e libera o raio ao mover o rei em 4D", (
   }
   expect(checks.size).toBe(2);
 });
+
+it("mede as fugas do rei em 8⁴ para o modelo também quando a prova está desligada", () => {
+  const board = new Board({ dimensions: 4, sizes: [8,8,8,8], numPlayers: 2,
+    promotions: [null,null], turnOrder: [0,1] });
+  const king = [2,1,3,3], queen = [1,5,3,3], enemy = [0,1,3,3];
+  board.place(king, { player: 0, kind: "king" });
+  board.place(queen, { player: 0, kind: "queen" });
+  board.place(enemy, { player: 1, kind: "king" });
+  const move = board.legalMoves(queen).find(m => m.to.join() === "1,2,3,3")!;
+  const measure = (force: boolean) =>
+    queenSiege(board, 0, enemy, force, undefined, true)!(move, board.get(queen)!)!;
+  const stats = measure(false).stats!;
+  expect(measure(true).stats).toEqual(stats);
+  expect(measure(false).matePlan).toBeUndefined();
+  board.applyGeneratedMove(move);
+  board.setCurrentPlayer(1);
+  const replies = board.legalMoves(enemy);
+  expect(replies.length).toBeGreaterThan(0);
+  expect(stats).toEqual([replies.length, 0, 0, 0, 0, 0, 0, 1]);
+});
