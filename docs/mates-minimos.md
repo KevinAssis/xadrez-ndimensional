@@ -59,3 +59,58 @@ Se a primeira resposta a uma preparação deixa o rei a dois ou mais passos de t
 - Paredes, peças inertes e peças do defensor podem ocupar fugas. A regra contra rei isolado exige tabuleiro livre. Se houver mais jogadores ou times, os aliados podem cobrir outras casas, e o rei exposto pode ser capturado antes do próprio turno. O empate automático por material nesse caso exige somente reis ativos e nenhum deles em xeque.
 - No Pato vence a captura do último rei rival ou o afogamento previsto pela variante. Por pontos, vale a apuração do placar.
 - Os níveis 2 a 5 avaliam o material ativo de cada lado, somando os aliados. Adotei três pontos de desvantagem frente ao lado mais forte como limiar para aceitar um empate sem penalidade. Com menos desvantagem, a busca penaliza o empate e a perda dos últimos recursos de mate. O mate tem prioridade. O nível 1 conserva o sorteio de lances.
+
+## Mate forçado de rei e dama contra rei no 8⁴ livre
+
+**Se o rei isolado está no interior, ele sempre pode evitar o mate com defesa perfeita.** Levar o rei até uma face é necessário. Mesmo na face ainda é preciso controlar as fugas. Com o lado da dama na vez, o cálculo encontrou mate forçado em 61.472.016 das 65.285.140.144 disposições legais (0,09416%). A contagem inclui todas as orientações, casas distintas, reis separados e defensor fora de xeque antes do ataque. Ela dá o mesmo peso a cada disposição, independentemente de sua frequência em partidas.
+
+Esse resultado vale apenas no duelo por último rei em 8×8×8×8 sem obstáculos, Pato ou outras peças, desconsiderando o relógio. A ausência de mate forçado permite continuar esperando um erro. A partida permanece aberta pelas regras de material.
+
+### Como foi calculado
+
+O [gerador](../bots/finais-exatos.cpp) começa com os mates já no tabuleiro e volta um lance de cada vez. Na vez do atacante basta existir um lance legal para uma posição vencedora. Na vez do defensor todas as fugas legais precisam devolver uma vitória já comprovada ao adversário. Capturar a dama dá empate. Cada camada usa apenas resultados das anteriores. Quando uma camada inteira deixa de acrescentar vitórias, toda posição restante permite que a defesa continue evitando o mate ou capture a dama.
+
+Reflexões e permutações levam o rei defensor a 35 casas representativas. A mesma transformação é aplicada ao rei atacante e à dama. O cálculo resolve empates entre eixos equivalentes ao gravar a tabela. Cada chave identifica a posição **depois** do ataque e guarda quantas jogadas do atacante ainda serão necessárias contra a defesa mais longa.
+
+| Ataques adicionais | Posições distintas após as simetrias |
+| ---: | ---: |
+| 0, mate consumado | 560 |
+| 1 | 1.647 |
+| 2 | 3.050 |
+| 3 | 598 |
+| 4 ou mais | 0 |
+
+Todas as 5.855 entradas têm o defensor em uma face. Com o atacante na vez, portanto, toda vitória forçada pode ser concluída em até quatro jogadas dele. O nível 5 consulta a tabela para escolher o mate mais curto. Se não houver sequência garantida, continua com a busca usual. Na defesa, captura a dama quando possível, procura uma saída segura e, se todas perderem, tenta adiar o mate. O prazo disponível ainda pode interromper a verificação das fugas.
+
+Por exemplo, com rei atacante em (0,0,3,2), dama em (1,1,2,2) e defensor em (0,0,0,1), somente (1,1,1,0) evita o mate. As outras doze respostas permitem mate em dois ataques.
+
+### Reprodução e controles
+
+Na raiz do projeto, com compilador C++17 e dependências Node instaladas, execute os comandos abaixo. O modo completo examina todas as casas da dama mesmo quando uma fuga obriga a dama a cobri-la. Os dois modos geraram o mesmo arquivo. O verificador TypeScript confirmou o mate ou a distância de cada entrada com as 75.029 respostas legais do motor. Ele aceita também arquivos JSONL da série `cubo8` para localizar oportunidades de mate nas partidas gravadas.
+
+```sh
+mkdir -p .agents
+g++ -O3 -std=c++17 bots/finais-exatos.cpp -o .agents/finais-exatos
+.agents/finais-exatos > .agents/rapido.ts
+.agents/finais-exatos --completo > .agents/completo.ts
+cmp .agents/rapido.ts .agents/completo.ts
+cmp .agents/rapido.ts core/src/kqk8-data.ts
+node --import tsx bots/conferir-finais.ts
+```
+
+A [série de problemas](../bots/provas8.json) contém 20 exemplos de cada distância. Foram obtidos voltando um lance a partir de posições vencedoras e confirmando a distância mínima. Contra o defensor da v1.1.0 com 7.000 nós, o ataque por contato com orçamento de 950 nós obteve os seguintes resultados dentro da distância de cada problema. A consulta direta à tabela dispensa expansão da busca.
+
+| Mate em | Antes da tabela | Antes com a rede v2 | Com a tabela |
+| --- | ---: | ---: | ---: |
+| 2 | 20/20 | 20/20 | 20/20 |
+| 3 | 7/20 | 9/20 | 20/20 |
+| 4 | 1/20 | 1/20 | 20/20 |
+
+```sh
+mkdir -p .agents/ref-v110 .agents/ref-v2
+git archive v1.1.0 core/src | tar -x -C .agents/ref-v110 --strip-components=2
+git archive 0f4b976 core/src | tar -x -C .agents/ref-v2 --strip-components=2
+node --import tsx bots/mate-4d.ts --serie provas8 --partidas 60 --config contato --nos 950 --defesa 7000 --referencia .agents/ref-v110/bots.ts
+```
+
+Para o controle anterior, acrescente `--ataque .agents/ref-v2/bots.ts`. Para testar a rede nesse controle, acrescente também `--modelo bots/modelos/kqk8-v2.json`. A série mede conversão de vitórias conhecidas. Nos 12 pares de partidas comuns contra a mesma defesa (11901–11912), o motor confirmou zero oportunidades de mate forçado em 384 turnos de ataque de cada versão, com ou sem a [rede v2](treino-4d.md).
