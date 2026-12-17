@@ -1,6 +1,7 @@
 import { it, expect } from "vitest";
 import { Board, defaultRules, type EngineGame, type Position } from "../index";
 import { chooseBotMove, playBotMove } from "../bots";
+import { recentOccupancies, BOT_DUEL_HISTORY } from "../bot-repetition";
 import { exactEndgame } from "../endgame-table";
 
 function state(board: Board): EngineGame {
@@ -83,4 +84,23 @@ it("não consulta tabelas cúbicas para três peças em um retângulo ou com par
   cube.place([2,2,2,2], { player: -1, kind: "wall" });
   expect(exactEndgame(cube, Infinity)).toBeUndefined();
   expect(exactEndgame(setup([8,8,8,7], k, q, d), Infinity)).toBeUndefined();
+});
+
+it("acompanha o histórico de um cerco através de mais de oito turnos", () => {
+  const game = state(setup([11,6], [0,0], [0,4], [10,0]));
+  // Os reis e a dama percorrem casas diferentes até voltar à posição inicial.
+  const queenPath = [[1,4],[2,4],[2,3],[3,3],[3,4],[4,4],[4,3],[5,3],[5,4],[0,4]];
+  for (let i = 0; i < queenPath.length; i++) {
+    playBotMove(game, { from: i ? queenPath[i-1] : [0,4], to: queenPath[i] });
+    playBotMove(game, { from: [10,i % 2 ? 1 : 0], to: [10,i % 2 ? 0 : 1] });
+  }
+  const retry = recentOccupancies(game.board, game.history.slice(-BOT_DUEL_HISTORY))!;
+  const child = state(game.board.forkPosition());
+  playBotMove(child, { from: [0,4], to: [1,4] });
+  expect(retry(child.board)).toBeGreaterThan(0);
+  const fresh = state(game.board.forkPosition());
+  playBotMove(fresh, { from: [0,4], to: [0,3] });
+  expect(retry(fresh.board)).toBe(0);
+  const short = recentOccupancies(game.board, game.history.slice(-16));
+  expect(short?.(child.board)).toBe(0);
 });

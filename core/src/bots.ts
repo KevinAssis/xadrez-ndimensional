@@ -1,5 +1,7 @@
 import { BotMemory, type SearchEntry } from "./bot-memory";
 export { BotMemory } from "./bot-memory";
+import { BOT_DUEL_HISTORY, recentOccupancies } from "./bot-repetition";
+import { nextPromotionThreat } from "./bot-promotion";
 import { stylePlan, type BotStyle } from "./bot-style";
 export { BOT_STYLES, isBotStyle, type BotStyle } from "./bot-style";
 import { structurePlan, type Structure } from "./pawn-structure";
@@ -44,6 +46,11 @@ export function hasDeepSearch(level: unknown): boolean {
 
 export const DEFAULT_STRATEGIST_MS = 10_000;
 export const BOT_HISTORY_TURNS = 8;
+
+export function botHistoryLength(players: number): number {
+  return players === 2 ? BOT_DUEL_HISTORY : players * BOT_HISTORY_TURNS;
+}
+
 export const MAX_BOT_MS = 60_000;
 export const STRATEGIST_NODE_LIMITS = [120, 950, 7000, 20_000] as const;
 export type StrategistNodeLimit = typeof STRATEGIST_NODE_LIMITS[number];
@@ -163,6 +170,7 @@ interface Candidate extends BotMove {
   // O cerco só influencia a escolha com a resposta do defensor avaliada.
   siege?: number;
   cageExits?: number;
+  repetition?: number;
   matePlan?: { queenPos: Position; finishes: Map<string, Position> };
 }
 
@@ -335,6 +343,9 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
     rootPieces.some(([, p]) => p.kind === "queen");
   const cage = playForMate && activePieces >= 3 && activePieces <= 5 && !simpleQueen
     ? cagePlan(game.board, root) : undefined;
+  const repetition = (cage || (simpleQueen && playForMate))
+    ? recentOccupancies(game.board, position.history) : undefined;
+  const assessPromotionReply = master && game.board.numPlayers > 2 && !scoreGame && !game.board.duckChess;
 
   // O tabuleiro inclui o turno, roque, en passant, peões, coringas e inertes
   // em dynamicSearchKey(). As paredes ficam no contexto, uma vez por busca.
@@ -973,8 +984,19 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
             if (mateReplies) return { move: { from: move.from, to: move.to }, nodes, depth: 3, mateReplies, forcedMateIn: 2 };
           }
           const exact = tradeScore(state, 1);
-          const score = exact?.[root] ?? isolatedKingScore(state,
+          const rating = exact?.[root] ?? isolatedKingScore(state,
             evaluate(state, 1)[root] + move.preference + (move.firstPlyBonus ?? 0), move);
+          if (repetition && !state.result && move.quiet && !move.generated.castling) {
+            move.repetition = repetition(state.board);
+          }
+          let score = rating;
+          if (Math.abs(rating) < WIN / 2) {
+            score -= move.repetition ?? 0;
+            // A partir da segunda camada, a busca joga a resposta real.
+            if (assessPromotionReply && !state.result) {
+              score -= nextPromotionThreat(state.board, root, value);
+            }
+          }
           options.onCandidate?.(move, score);
           branches.push({ move, state, score });
           if (score > bestScore) {
@@ -1012,8 +1034,10 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
         let iterationMove = best;
         for (const branch of branches) {
           const preference = branch.move.preference + (branch.move.siege ?? 0);
+          const penalty = branch.move.repetition ?? 0;
           const alpha = alphaBeta ? iterationBest - preference : -Infinity;
-          const score = search(branch.state, depth - 1, 1, alpha, Infinity)[root] + preference;
+          const rating = search(branch.state, depth - 1, 1, alpha, Infinity)[root];
+          const score = rating + preference - (Math.abs(rating) < WIN / 2 ? penalty : 0);
           branch.score = score;
           if (score > iterationBest) {
             iterationBest = score;

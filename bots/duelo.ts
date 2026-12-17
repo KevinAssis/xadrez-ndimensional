@@ -1,4 +1,5 @@
 /** Partidas pareadas por abertura, trocando as cores, com orçamento igual. */
+import { models } from "./modelos";
 import { pairs as teamBoard, pawnChains } from "./duplas";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -27,6 +28,11 @@ const style = isBotStyle(values.estilo) ? values.estilo : undefined;
 if (values.estilo !== undefined && (!style || values.controle || values.caso === "pato" || values.caso === "3d-times" ||
     values.estrutura || values.meio || values.plano)) throw Error("Teste um estilo válido isoladamente em partidas por último rei sem Pato.");
 const scenario = values.caso;
+const model = models.find(item => item.id === scenario);
+const sides = [...new Set(model?.teams ?? [0, 1])];
+if (model && (sides.length !== 2 || (model.numPlayers > 2 && !model.teams))) {
+  throw Error("A comparação requer um modelo de duelo ou com dois times.");
+}
 const plan = values.plano;
 const chains = scenario === "3d-cadeias" || scenario === "4d-cadeias";
 const mode = values.meio;
@@ -40,7 +46,7 @@ if (experiment !== undefined && experiment !== "postos" && experiment !== "ruptu
   throw Error("Use --estrutura postos, ruptura, apoio, parceria ou completa.");
 }
 const structure = experiment;
-if (structure === "parceria" && !scenario.endsWith("-times") && scenario !== "4d-frontal" && !chains) {
+if (structure === "parceria" && !scenario.endsWith("-times") && scenario !== "4d-frontal" && !chains && !model?.teams) {
   throw Error("Use --estrutura parceria em um cenário com equipes.");
 }
 if ((development || structure) && (values.controle || scenario === "pato" || scenario === "3d-times")) {
@@ -50,8 +56,8 @@ if (plan !== undefined && (!["escolta", "continuidade"].includes(plan) ||
     !["4d-times", "4d-frontal"].includes(scenario) || values.controle)) {
   throw Error("Use --plano escolta ou continuidade numa partida 4D sem --controle.");
 }
-if (!["classico", "pato", "2d-times", "3d-times", "4d-times", "4d-frontal", "4d-cheio", "3d-cadeias", "4d-cadeias"].includes(scenario)) {
-  throw Error("Escolha --caso classico, pato, 2d-times, 3d-times, 4d-times, 4d-frontal, 4d-cheio, 3d-cadeias ou 4d-cadeias.");
+if (!model && !["classico", "pato", "2d-times", "3d-times", "4d-times", "4d-frontal", "4d-cheio", "3d-cadeias", "4d-cadeias"].includes(scenario)) {
+  throw Error("Escolha --caso classico, pato, 2d-times, 3d-times, 4d-times, 4d-frontal, 4d-cheio, 3d-cadeias, 4d-cadeias ou um ID do catálogo.");
 }
 if (values.handicap && scenario !== "classico") throw Error("Use --handicap no cenário clássico.");
 if (values.controle && !values.referencia) throw Error("Informe --referencia para jogar o controle com o mesmo motor dos dois lados.");
@@ -86,7 +92,7 @@ function crowdedBoard() {
 }
 
 function match(id: number, side: number, rival: BotLevel) {
-  const board = chains ? pawnChains(scenario === "3d-cadeias" ? 3 : 4)
+  const board = model ? model.board() : chains ? pawnChains(scenario === "3d-cadeias" ? 3 : 4)
     : scenario === "4d-cheio" ? crowdedBoard() : scenario === "4d-frontal" ? teamBoard(4, true)
     : scenario.endsWith("-times") ? teamBoard(Number(scenario[0])) : standard2D(scenario === "pato");
   const rules = defaultRules(board.d);
@@ -101,7 +107,7 @@ function match(id: number, side: number, rival: BotLevel) {
     time: { flagged: board.turnOrder.map(() => false) } };
   // Abertura comum de quatro meios-lances, mantendo os peões da coluna a.
   const random = randomSource(id);
-  for (let i = 0; (scenario === "classico" || scenario === "4d-cheio" || chains) && i < 4 && !game.result; i++) {
+  for (let i = 0; (model || scenario === "classico" || scenario === "4d-cheio" || chains) && i < 4 && !game.result; i++) {
     const moves = [...board.iterPieces(board.currentPlayer)].flatMap(([from]) => board.legalMoves(from))
       .filter(m => m.from[1] !== 0 && !m.captures);
     if (!moves.length) break;
@@ -171,7 +177,7 @@ function match(id: number, side: number, rival: BotLevel) {
 }
 
 const totals: Record<string, number> = {};
-for (let i = 0; i < pairs; i++) for (const side of [0, 1]) {
+for (let i = 0; i < pairs; i++) for (const side of sides) {
   const result = match(seed + i, side, rival);
   totals[result] = (totals[result] ?? 0) + 1;
 }

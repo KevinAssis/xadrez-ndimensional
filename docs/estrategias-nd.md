@@ -84,6 +84,31 @@ node --import tsx bots/cerco.ts --referencia .agents/ref-cerco/bots.ts --modelos
 npm run bot:medir -- --referencia .agents/ref-cerco/bots.ts --modelo modelo-padrao-4d-faces-24 --nos 120 --rodadas 4
 ```
 
+### Repetições no cerco
+
+O Mestre compara a ocupação das casas e o jogador da vez nos últimos 48 meios-lances dos finais de duelo com dama ou amazona. Ao reconstruir a sequência de casas, para em capturas, lances de peão, roques e remoções. Se o bot retorna à mesma posição, ou se o ataque já levou duas vezes à mesma ocupação, a busca reduz a preferência por esse ataque. Um mate confirmado tem prioridade. O histórico orienta a decisão do bot e as regras de empate continuam a cargo do motor.
+
+No retângulo 9×6 com paredes, o final da semente 1002 saiu de um ciclo de 22 meios-lances e terminou em mate no 59º. Em 16 finais desse formato, com 950 nós e até 80 meios-lances, a contagem passou de 14 a 15 mates contra a mesma defesa de `ba482a6`.
+
+```sh
+mkdir -p .agents/ref-ciclos
+git archive ba482a6 core/src | tar -x -C .agents/ref-ciclos --strip-components=2
+node --import tsx bots/cerco.ts --referencia .agents/ref-ciclos/bots.ts --seed 1002 --partidas 1 --novos --plies 80 --controle
+node --import tsx bots/cerco.ts --referencia .agents/ref-ciclos/bots.ts --seed 1002 --partidas 1 --novos --plies 80
+```
+
+### Promoção do próximo adversário
+
+Em partidas por último rei com três ou mais jogadores, a primeira camada da busca do Mestre estima quanto o próximo adversário pode ganhar com uma promoção. As respostas vêm do gerador legal. O cálculo leva em conta o passo duplo disponível, paredes, o plano de promoção, a peça permitida mais valiosa e capturas. Uma casa de promoção coberta pelo bot recebe um desconto na ameaça. Com orçamento para completar a segunda camada, o Mestre avalia os lances do adversário diretamente.
+
+Nas aberturas dos modelos oficiais, testamos 299 posições em que o próximo rival tinha um peão a até duas casas da promoção. Com 120 nós, o Mestre mudou 39 decisões. Ao responder com a versão de referência a 240 nós, o próximo rival promoveu em 36 dessas posições antes e em 18 depois. Após a resposta, o saldo material do jogador na vez melhorou em 17, piorou em dez e ficou igual em 12. Essa sondagem cobre a decisão e a resposta imediata.
+
+A bancada pareada aceita modelos oficiais de duelo e de dois times. O ID funciona como cenário e o modo `--controle` usa a referência dos dois lados.
+
+```sh
+npm run bot:duelo -- --caso modelo-padrao-4d-campos-4 --referencia .agents/ref-ciclos/bots.ts --rival 5 --nodes 120 --plies 64 --pairs 2 --seed 5021
+```
+
 ## Estilos nos níveis 4 e 5
 
 Em partidas por último rei sem Pato, escolha o **Estilo** ao adicionar o bot ou ajuste-o no painel de jogadores. O nível define a busca. Tempo e limite de nós controlam os recursos. A troca de estilo durante a vez do bot cancela o cálculo pendente.

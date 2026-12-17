@@ -7,7 +7,7 @@ export const models = makeTemplateCatalog("simulacao", "1970-01-01T00:00:00.000Z
   const { id, d, sizes, numPlayers, promotions, teams, pieces } = model;
   if (!d || !sizes || !numPlayers || !promotions) throw Error("Modelo incompleto " + id);
   return {
-    id, sizes, numPlayers, walls: pieces.filter(p => p.kind === "wall").map(p => p.position),
+    id, sizes, numPlayers, teams, walls: pieces.filter(p => p.kind === "wall").map(p => p.position),
     board() {
       const turnOrder = Array.from({ length: numPlayers }, (_, slot) => slot);
       const board = new Board({ dimensions: d, sizes, numPlayers, promotions, teams, turnOrder });

@@ -2,7 +2,7 @@ import { loadQueenValue } from "./valor-4d";
 import { pcPonder } from "./ponder";
 import { parseArgs } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
-import { BOT_HISTORY_TURNS, BotMemory, BOT_LEVELS, botMoveBody, botPaceMs, botTimeBudget, chooseBotMove, parseBotLevel, isBotStyle, hasDeepSearch, type BotPosition } from "../core/src/bots";
+import { botHistoryLength, BotMemory, BOT_LEVELS, botMoveBody, botPaceMs, botTimeBudget, chooseBotMove, parseBotLevel, isBotStyle, hasDeepSearch, type BotPosition } from "../core/src/bots";
 import type { TimeState } from "../core/src/types";
 
 const { values } = parseArgs({ options: {
@@ -166,7 +166,7 @@ async function refresh() {
         const position: BotPosition = {
           board: game.board, rules: game.rules, scores: game.scores, eliminated: game.eliminated,
           lastMover: game.lastMover, result: game.result, time: { flagged: game.time.flagged },
-          history: game.history.slice(-game.players.length * BOT_HISTORY_TURNS),
+          history: game.history.slice(-botHistoryLength(game.players.length)),
         };
         ponder.start({ position, player: slot!, level, style, timed: level === "mestre" || seconds !== undefined });
       }

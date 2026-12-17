@@ -1,4 +1,4 @@
-import { BOT_HISTORY_TURNS, hasDeepSearch, type BotLevel, type BotPosition, type BotStyle } from "./bots";
+import { botHistoryLength, hasDeepSearch, type BotLevel, type BotPosition, type BotStyle } from "./bots";
 import { forecastKey, type Forecast, type ForecastRequest, type Launch } from "./ponder";
 import type { TimeState } from "./types";
 
@@ -21,7 +21,7 @@ export interface Fleet {
 export function publicPosition(g: HostedGame): BotPosition {
   return { board: g.board, rules: g.rules, scores: g.scores, eliminated: g.eliminated,
     lastMover: g.lastMover, result: g.result, time: { flagged: g.time.flagged },
-    history: g.history.slice(-g.players.length * BOT_HISTORY_TURNS) };
+    history: g.history.slice(-botHistoryLength(g.players.length)) };
 }
 
 interface Slot {

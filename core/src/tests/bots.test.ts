@@ -335,6 +335,30 @@ it("o nível 5 cobre a casa de promoção em vez de ganhar um cavalo e deixar um
   expect(board.legalMoves(decision.move!.to).some(m => m.captures && m.to[0] === 0 && m.to[1] === 0)).toBe(true);
 });
 
+it("prepara a recaptura de uma promoção por passo duplo com três jogadores", () => {
+  const board = new Board({ dimensions: 3, sizes: [7, 7, 4], numPlayers: 3, turnOrder: [0, 1, 2],
+    promotions: [null, { axis: 0, value: 0 }, null] });
+  board.place([0, 6, 3], { kind: "king", player: 0 });
+  board.place([6, 6, 0], { kind: "king", player: 1 });
+  board.place([6, 0, 3], { kind: "king", player: 2 });
+  board.place([3, 3, 1], { kind: "rook", player: 0 });
+  board.place([3, 5, 1], { kind: "knight", player: 1 });
+  board.place([2, 0, 1], { kind: "pawn", player: 1 });
+  const game = state(board);
+  const pick = () => chooseBotMove({ ...game, board: board.snapshot() }, "mestre",
+    { maxMs: Infinity, maxNodes: 30, random: () => 0 });
+  board.place([1, 0, 1], { kind: "wall", player: -1 });
+  expect(pick().move?.to).toEqual([3, 5, 1]);
+  board.take([1, 0, 1]);
+  const decision = pick();
+  expect(decision.depth).toBe(1);
+  expect(decision.move?.to).toEqual([3, 0, 1]);
+  playBotMove(game, decision.move!);
+  playBotMove(game, { from: [2, 0, 1], to: [0, 0, 1], promotionKind: "queen" });
+  board.setCurrentPlayer(0);
+  expect(board.legalMoves([3, 0, 1], true)).toContainEqual({ from: [3, 0, 1], to: [0, 0, 1], captures: true });
+});
+
 it("vence no modo Pato ao capturar o rei sem enviar destino para o pato", () => {
   const board = new Board({
     dimensions: 2, sizes: [4, 4], numPlayers: 2, duckChess: true,
