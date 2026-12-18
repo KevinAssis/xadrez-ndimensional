@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AndroidApkUpdate from "./AndroidApkUpdate.svelte";
   import { android, androidBackEvent, apiFetch } from "./android";
   import { onMount, tick } from "svelte";
   import AxisBar from "./AxisBar.svelte";
@@ -6503,6 +6504,7 @@
 <main class:modern-ui={theme.settings.modernInterface} class:move-markers={theme.settings.moveMarkers} class:active-view={game?.status === "active"} class:game-open={game !== null} data-status={game?.status ?? 'home'}>
   <h1>Xadrez n-dimensional</h1>
   {#if !user}
+    {#if android}<AndroidApkUpdate />{/if}
     <div class="public-help">
       <button class="secondary" on:click={() => pieceHelp.open()}>Ajuda das peças</button>
       {#if android}
@@ -8184,6 +8186,7 @@
 {#if user}
   <AppBar
     user={user}
+    onBarSize={updateAppbarVar}
     onLogout={logout}
     onSaveUser={saveUser}
     onOpenTransfers={openTransfers}

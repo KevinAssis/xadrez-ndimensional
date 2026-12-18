@@ -23,7 +23,7 @@ final class GamePage {
     GamePage(Context context, String server, Object controls) {
         this.server = server;
         view = new WebView(context);
-        updates = new GameWebUpdate(context, server, view::reload);
+        updates = new GameWebUpdate(context, server, view::reload, this::apkChecked);
         view.setWebChromeClient(new WebChromeClient());
         view.getSettings().setJavaScriptEnabled(true);
         view.getSettings().setDomStorageEnabled(true);
@@ -90,6 +90,10 @@ final class GamePage {
     void foreground(boolean active) {
         view.evaluateJavascript("window.dispatchEvent(new CustomEvent('xadrez-android-foreground',{detail:" +
             active + "}))", null);
+    }
+
+    void apkChecked() {
+        view.evaluateJavascript("window.dispatchEvent(new Event('android-apk-update'))", null);
     }
 
     void show(String id) {

@@ -84,6 +84,10 @@ O APK inclui o frontend completo do jogo e reaproveita a conta, as partidas e os
 
 Na primeira abertura, toque em **Abrir jogo** para confirmar o endereço do Waifly ou salve o endereço de outra instância. Entre com sua conta. Toque no sino da barra do jogo para abrir **Servidor, bots e avisos**. Use **Iniciar monitoramento sem prazo** para acompanhar as partidas e executar os bots habilitados em segundo plano. A notificação **Xadrez em segundo plano** também abre essa tela.
 
+O botão **Atualizar interface** aparece quando o servidor oferece uma revisão mais nova. Quando há um APK novo, toque em **Baixar e instalar** e confirme a instalação no Android. Na primeira migração, a interface dos APKs anteriores oferece um endereço para abrir no navegador.
+
+Para publicar uma atualização, gere o APK e a interface assinada a partir do mesmo commit da `main`. Anexe o APK à release pública estável no GitHub com o nome `xadrez-android-v<versionName>.apk`, usando três componentes na versão. Incremente também o `versionCode` do Android a cada APK distribuído.
+
 Para compilar, instale as dependências do repositório, um JDK 17 ou mais recente e o Android SDK com a plataforma 36 e Build Tools 36.0.0. Se o SDK estiver fora de `~/Android/Sdk`, defina `ANDROID_HOME`.
 
 ```sh

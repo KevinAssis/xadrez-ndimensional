@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import cors from "cors";
+import { androidApkRouter } from "./android-apk";
 import express, { type Request, type Response } from "express";
 import {
   Board,
@@ -552,6 +553,7 @@ function parsePlayerColors(raw: unknown, numPlayers: number): (string | null)[] 
 
 const app = express();
 app.use(cors());
+app.use("/api", androidApkRouter());
 const jsonBody = express.json();
 const boardJsonBody = express.json({ limit: "512kb" });
 app.use((req, res, next) => {

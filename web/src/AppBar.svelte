@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AndroidApkUpdate from "./AndroidApkUpdate.svelte";
   import { onDestroy, onMount } from "svelte";
   import ColorRow from "./ColorRow.svelte";
   import {
@@ -19,6 +20,7 @@
   export let botFleet: Fleet | undefined;
   export let botStats: AnalysisStats | undefined;
   export let autoThreads: number;
+  export let onBarSize: () => void;
   const deviceNames: Record<string,string> = { web: "Navegador", pc: "PC", android: "Android", termux: "Termux" };
 
   type User = { id: string; name: string; createdAt: string };
@@ -115,7 +117,10 @@
     inlineCount = fit;
   }
   function onBarResize(): void {
-    requestAnimationFrame(measureActions);
+    requestAnimationFrame(() => {
+      measureActions();
+      onBarSize();
+    });
   }
   // Re-medir quando as ações mudarem (ex.: estado do jogo muda → botões novos).
   $: if (actions.length > 0) requestAnimationFrame(measureActions);
@@ -295,6 +300,7 @@
     if (innerEl) {
       resizeObs = new ResizeObserver(onBarResize);
       resizeObs.observe(innerEl);
+      if (innerEl.parentElement) resizeObs.observe(innerEl.parentElement);
     }
     measureActions();
   });
@@ -309,6 +315,7 @@
 </script>
 
 <div class="appbar" class:android-appbar={!!onAndroidOptions}>
+  {#if onAndroidOptions}<AndroidApkUpdate />{/if}
   <div class="appbar-inner" bind:this={innerEl}>
     {#if showBack}
       <button

@@ -5,9 +5,12 @@ frontend=$(cd "$1" && pwd)
 version_file="$frontend/android-web.sha256"
 (
   cd "$frontend"
-  find . -type f ! -name android-web.sha256 ! -name android-web.jar -print0 |
+  find . -type f ! -name android-web.sha256 ! -name android-web.jar ! -name android-web.release -print0 |
     LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d ' ' -f1
 ) > "$version_file"
+
+# A revisão ordena publicações feitas a partir do histórico da main.
+printf '%s %s\n' "$(git rev-list --count HEAD)" "$(cat "$version_file")" > "$frontend/android-web.release"
 
 if [[ $# -eq 1 ]]; then exit 0; fi
 out=$(cd "$2" && pwd)
@@ -22,3 +25,4 @@ jarsigner -keystore "$keystore" -storepass:env XADREZ_ANDROID_SIGN_PASSWORD \
 jarsigner -verify "$temp/android-web.jar" >/dev/null
 install -m 644 "$temp/android-web.jar" "$out/android-web.jar"
 if [[ "$frontend" != "$out" ]]; then install -m 644 "$version_file" "$out/android-web.sha256"; fi
+if [[ "$frontend" != "$out" ]]; then install -m 644 "$frontend/android-web.release" "$out/android-web.release"; fi

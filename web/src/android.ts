@@ -1,5 +1,7 @@
 interface AndroidControls {
   server(): string;
+  availableApk?(): string;
+  installApk?(): void;
   openOptions(): void;
   token(): string;
   savePlayer(id: string, name: string, token: string): boolean;
