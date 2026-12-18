@@ -442,7 +442,6 @@
   $: mobileGameShortcuts = theme.settings.mobileGameShortcuts && layoutMode === "portrait" && vpSize.w < 768;
   $: if (wideGamePanel) drawerOpen = false;
 
-  let stageEl: HTMLElement | null = null;
   function updateAppbarVar(): void {
     const bar = document.querySelector(".appbar");
     const h = bar?.getBoundingClientRect().height ?? 0;
@@ -453,15 +452,15 @@
       requestAnimationFrame(() => updateAppbarVar());
     }
   }
-  let controlsEl: HTMLElement | null = null;
+  let boardRowEl: HTMLDivElement | null = null;
 
   /** Largura reservada pelas barras de eixo (quando visíveis). Em retrato as
    *  barras ficam empilhadas abaixo do quadro — não consomem largura. */
   function barsChrome(): number {
     if (layoutMode === "portrait") return 0;
     let total = 0;
-    if (hasA2 && !expanded) total += 50; // barra (48) + gap
-    if (hasA3 && !expanded) total += 50;
+    if (hasA2 && !expanded) total += 58; // barra (48) + gap (10)
+    if (hasA3 && !expanded) total += 58;
     return total;
   }
 
@@ -470,31 +469,19 @@
     if (layoutMode !== "portrait") return 0;
     if (expanded) return 0;
     let total = 0;
-    if (hasA2) total += 58; // barra (48) + gap
-    if (hasA3) total += 58;
+    if (hasA2) total += 56; // barra (48) + gap (8)
+    if (hasA3) total += 56;
     return total;
   }
 
-  /** Mede a .stage e dimensiona o quadro diretamente no DOM (px). */
   function measureBoard(): void {
-    if (stageEl == null || game == null) return;
-    const confirmH = confirmBarEl?.offsetHeight ?? 0;
-    const ctlH = controlsEl?.offsetHeight ?? 0;
-    const availW = stageEl.clientWidth - barsChrome() - 24;
-    if (isPreMode()) {
-      // Em pre a altura do stage é content-driven — dimensionar só pela
-      // largura (com teto), sem depender do clientHeight.
-      const size = Math.min(Math.max(160, Math.floor(availW)), 600);
-      if (boardFrameEl != null && !expanded) {
-        boardFrameEl.style.width = size + "px";
-      }
-      return;
-    }
-    const availH = stageEl.clientHeight - ctlH - (confirmH > 0 ? confirmH + 12 : 0) - barsVerticalChrome() - 20;
-    const size = Math.max(160, Math.floor(Math.min(availW, availH)));
-    if (boardFrameEl != null && !expanded) {
-      boardFrameEl.style.width = size + "px";
-    }
+    if (boardRowEl == null || boardFrameEl == null || game == null) return;
+    const availW = boardRowEl.clientWidth - barsChrome();
+    const availH = isPreMode() ? 600 : boardRowEl.clientHeight - barsVerticalChrome();
+    const size = Math.max(1, Math.min(availW, availH));
+    boardFrameEl.style.width = `${size}px`;
+    boardFrameEl.style.height = `${size}px`;
+    if (viewportEl) viewportEl.style.height = "";
   }
 
   function isPreMode(): boolean {
@@ -506,8 +493,9 @@
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        if (!expanded) measureBoard();
-        else if (!userZoomed) fitAll();
+        if (!userZoomed) fitAll();
+        else if (expanded) layoutExpandedFrame();
+        else measureBoard();
       });
     });
     observer.observe(node);
@@ -666,7 +654,7 @@
   const MAX_ZOOM_EXPANDED = 100;
 
   function clampZoom(z: number): number {
-    const lo = expanded ? MIN_ZOOM_EXPANDED : MIN_ZOOM;
+    const lo = Math.min(expanded ? MIN_ZOOM_EXPANDED : MIN_ZOOM, fitZoomScale);
     const hi = expanded ? MAX_ZOOM_EXPANDED : MAX_ZOOM;
     return Math.max(lo, Math.min(hi, z));
   }
@@ -701,35 +689,21 @@
     fitAll();
   }
 
-  /**
-   * No modo expandido o quadro preenche a .stage disponível (altura e
-   * largura) — a largura decorre da razão natural do conteúdo. Roda com
-   * laço curto porque o conteúdo re-se dimensiona a cada ajuste de largura.
-   */
   function layoutExpandedFrame(): void {
-    if (boardFrameEl == null || boardContentEl == null || stageEl == null) return;
-    for (let iter = 0; iter < 3; iter++) {
-      const zNat = zoom > 0 ? zoom : 1;
-      const cNat = boardContentEl.getBoundingClientRect();
-      if (cNat.width <= 0 || cNat.height <= 0) return;
-      const naturalW = cNat.width / zNat;
-      const naturalH = cNat.height / zNat;
-      const curW = boardFrameEl.getBoundingClientRect().width;
-      const availW = stageEl.clientWidth - 24;
-      let availH: number;
-      if (isPreMode()) {
-        // Em pre o stage é content-driven — usar o viewport atual (clamp alto).
-        availH = vpSize.h - 240;
-      } else {
-        availH = stageEl.clientHeight - 24 - (controlsEl?.offsetHeight ?? 0) - (confirmBarEl?.offsetHeight ?? 0);
-      }
-      if (availW <= 0 || availH <= 0) return;
-      let targetW = Math.min(availW, availH * (naturalW / naturalH));
-      if (isPreMode()) targetW = Math.min(targetW, 600);
-      targetW = Math.max(160, Math.round(targetW));
-      if (Math.abs(targetW - curW) < 3) break;
-      boardFrameEl.style.width = `${targetW}px`;
-    }
+    if (boardRowEl == null || boardFrameEl == null || boardContentEl == null || viewportEl == null) return;
+    // Em jogo, a linha flexível já desconta os controles, o aviso e a confirmação.
+    const availW = Math.max(1, boardRowEl.clientWidth);
+    const availH = Math.max(1, isPreMode() ? vpSize.h - 240 : boardRowEl.clientHeight);
+    const maxWidth = isPreMode() ? Math.min(availW, 600) : availW;
+
+    boardFrameEl.style.height = "";
+    boardFrameEl.style.width = `${maxWidth}px`;
+    const ratio = maxWidth / Math.max(1, boardContentEl.offsetHeight);
+    const width = Math.min(maxWidth, Math.max(160, Math.round(availH * ratio)));
+    boardFrameEl.style.width = `${width}px`;
+
+    // Os rótulos e os espaços entre fatias têm altura fixa, mesmo em quadros estreitos.
+    viewportEl.style.height = `${Math.min(availH, boardContentEl.offsetHeight)}px`;
   }
 
   function onWindowResize(): void {
@@ -740,35 +714,21 @@
 
   function fitAll(): void {
     if (game == null || viewportEl == null || boardContentEl == null) return;
-    if (!expanded) measureBoard();
-    if (expanded) {
-      layoutExpandedFrame();
-      // Altura do viewport = altura natural do conteúdo na largura
-      // escolhida (grid preenche a largura; células com aspect-ratio 1).
-      // Sem espaço vazio e sem esticar as células.
-      const zNat = zoom > 0 ? zoom : 1;
-      const cNat = boardContentEl.getBoundingClientRect();
-      if (cNat.height > 0) {
-        viewportEl.style.height = `${cNat.height / zNat}px`;
-      }
-    }
+    if (expanded) layoutExpandedFrame();
+    else measureBoard();
     const v = viewportEl.getBoundingClientRect();
-    const c = boardContentEl.getBoundingClientRect();
-    if (v.width <= 0 || v.height <= 0 || c.width <= 0 || c.height <= 0) return;
-    const zNow = zoom > 0 ? zoom : 1;
-    const naturalW = c.width / zNow;
-    const naturalH = c.height / zNow;
+    const naturalW = boardContentEl.offsetWidth;
+    const naturalH = boardContentEl.offsetHeight;
+    if (v.width <= 0 || v.height <= 0 || naturalW <= 0 || naturalH <= 0) return;
     const scale = Math.min(v.width / naturalW, v.height / naturalH);
-    zoom = Math.max(MIN_ZOOM_EXPANDED, scale);
-    panX = 0;
+    zoom = scale;
+    panX = expanded ? (v.width - naturalW * zoom) / 2 : 0;
     panY = 0;
     clampPan();
     fitZoomScale = zoom;
     userZoomed = false;
   }
 
-  // Sai do modo expandido: devolve a altura quadrada (aspect-ratio: 1)
-  // e a largura normal do quadro.
   /**
    * Alterna entre o modo expandido (todos os fatias Y/W visíveis de uma
    * vez, com o zoom reduzido até caber na tela) e o modo de um único
@@ -779,21 +739,8 @@
       expanded = false;
       return;
     }
-    if (expanded) {
-      expanded = false;
-      zoom = 1;
-      panX = 0;
-      panY = 0;
-      if (viewportEl) viewportEl.style.height = "";
-      if (boardFrameEl) boardFrameEl.style.width = "";
-      requestAnimationFrame(() => measureBoard());
-    } else {
-      expanded = true;
-      zoom = 1;
-      panX = 0;
-      panY = 0;
-      requestAnimationFrame(() => fitAll());
-    }
+    expanded = !expanded;
+    requestAnimationFrame(() => fitAll());
   }
 
   /** Botão rápido "#": liga/desliga as coordenadas sem salvar nas config. */
@@ -5030,11 +4977,13 @@
 
   /* Simulação (por navegador) */
   .sim-banner {
-    position: absolute;
-    top: -10px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 30;
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    align-self: center;
+    max-width: 100%;
+    margin-bottom: 6px;
+    text-align: center;
+    overflow-wrap: anywhere;
     background: #d97706;
     color: #fff8ed;
     font-size: 0.72rem;
@@ -5044,10 +4993,8 @@
     padding: 4px 14px;
     border-radius: 999px;
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
-    white-space: nowrap;
-    pointer-events: none;
   }
-  .board-frame { position: relative; }
+  .sim-banner ~ .board-row { margin-bottom: 6px; }
   .board-frame.sim {
     outline: 3px dashed #d97706;
     outline-offset: 8px;
@@ -5616,7 +5563,7 @@
     width: 100%;
     aspect-ratio: 1;
   }
-  /* Expandido: largura/height vêm inline do layoutExpandedFrame(). */
+  /* Expandido: largura do quadro e altura do viewport vêm de layoutExpandedFrame(). */
   .board-frame.expanded {
     aspect-ratio: auto;
     width: auto;
@@ -5842,7 +5789,8 @@
   }
 
   .confirm-bar {
-    margin-top: 12px;
+    flex: 0 0 auto;
+    align-self: center;
     padding: 12px;
     display: flex;
     flex-direction: column;
@@ -6889,7 +6837,7 @@
       {/snippet}
 
       {#snippet boardStage()}
-        <div class="board-controls" bind:this={controlsEl} use:watchBoardLayout>
+        <div class="board-controls">
           {#if theme.settings.quickReplay && game.status !== "pre" && !mobileGameShortcuts}
             {@render replayControls(true)}
           {/if}
@@ -7016,7 +6964,12 @@
             </button>
           </span>
         </div>
-<div class="board-row">
+        {#if simMode}
+          <div class="sim-banner" role="status">
+            🔍 Simulação — nada do jogo real muda (qualquer jogador, qualquer peça)
+          </div>
+        {/if}
+        <div class="board-row" bind:this={boardRowEl} use:watchBoardLayout>
           {#if hasA2 && !expanded && yBarSide === "left"}
             <AxisBar
               orientation={layoutMode === "portrait" ? "horizontal" : "vertical"}
@@ -7039,11 +6992,6 @@
           {/if}
           <div class="board-center">
             <div class="board-frame {expanded ? 'expanded' : ''} {simMode ? 'sim' : ''}" bind:this={boardFrameEl}>
-              {#if simMode}
-                <div class="sim-banner" role="status">
-                  🔍 SIMULAÇÃO — nada do jogo real muda (qualquer jogador, qualquer peça)
-                </div>
-              {/if}
               <div
                 class="board-viewport"
                 role="application"
@@ -7107,60 +7055,6 @@
                 </div>
               </div>
             </div>
-                    {#if game.status === "active" && (theme.settings.confirmRequired || pendingAction || replayStep > 0)}
-        <div class="confirm-bar" bind:this={confirmBarEl} use:watchBoardLayout>
-          {#if pendingAction}
-            <div class="confirm-desc">
-              Mover {keyDisplayLabel(pendingAction.from, axisOrder, flipRev)} → {keyDisplayLabel(pendingAction.to, axisOrder, flipRev)}
-            </div>
-            {#if pendingPromo}
-              <div class="promo-pick">
-                <span class="slot-label">Promover peão para</span>
-                <div class="promo-pick-btns">
-                  {#each pendingPromo.options as k (k)}
-                    <button
-                      class="promo-pick-btn {promoChoice === k ? 'on' : ''}"
-                      title={pieceLabel(k)}
-                      aria-label={pieceLabel(k)}
-                      on:click={() => (promoChoice = k)}
-                    >
-                      {#if pieceFile(k)}
-                        <span
-                          class="piece img"
-                          role="img"
-                          aria-hidden="true"
-                          style="color: {playerColor(game.id, pendingPromo.player, game.playerColors)}; --piece-img: url({pieceFile(k)}); --piece-outline: {pieceOutline(game.playerOutlineColors?.[pendingPromo.player])}"
-                        ></span>
-                      {:else}
-                        {pieceLabel(k)}
-                      {/if}
-                    </button>
-                  {/each}
-                </div>
-              </div>
-            {/if}
-            {#if duckPlacement}
-              <span class="duck-instruction" role="status">
-                {pendingAction.duckTo ? "Pato em " + keyDisplayLabel(pendingAction.duckTo, axisOrder, flipRev) : "Escolha uma casa vazia para o pato."}
-              </span>
-            {/if}
-            <div class="confirm-btns">
-              <button class="confirm" on:click={confirmPendingAction} disabled={loading || (duckPlacement !== null && !pendingAction.duckTo)}>
-                Confirmar
-              </button>
-              <button class="secondary" on:click={cancelPendingAction}>
-                Cancelar
-              </button>
-            </div>
-          {:else}
-            {#if replayStep > 0}
-              <button class="secondary" on:click={() => setReplayStep(0)}>Voltar ao vivo</button>
-            {:else}
-              <span class="hint">Marque a peça e o destino; confirme a jogada.</span>
-            {/if}
-          {/if}
-        </div>
-        {/if}
           </div>
           {#if hasA2 && !expanded && yBarSide === "right"}
             <AxisBar
@@ -7183,6 +7077,60 @@
             />
           {/if}
         </div>
+        {#if game.status === "active" && (theme.settings.confirmRequired || pendingAction || replayStep > 0)}
+          <div class="confirm-bar" bind:this={confirmBarEl}>
+            {#if pendingAction}
+              <div class="confirm-desc">
+                Mover {keyDisplayLabel(pendingAction.from, axisOrder, flipRev)} → {keyDisplayLabel(pendingAction.to, axisOrder, flipRev)}
+              </div>
+              {#if pendingPromo}
+                <div class="promo-pick">
+                  <span class="slot-label">Promover peão para</span>
+                  <div class="promo-pick-btns">
+                    {#each pendingPromo.options as k (k)}
+                      <button
+                        class="promo-pick-btn {promoChoice === k ? 'on' : ''}"
+                        title={pieceLabel(k)}
+                        aria-label={pieceLabel(k)}
+                        on:click={() => (promoChoice = k)}
+                      >
+                        {#if pieceFile(k)}
+                          <span
+                            class="piece img"
+                            role="img"
+                            aria-hidden="true"
+                            style="color: {playerColor(game.id, pendingPromo.player, game.playerColors)}; --piece-img: url({pieceFile(k)}); --piece-outline: {pieceOutline(game.playerOutlineColors?.[pendingPromo.player])}"
+                          ></span>
+                        {:else}
+                          {pieceLabel(k)}
+                        {/if}
+                      </button>
+                    {/each}
+                  </div>
+                </div>
+              {/if}
+              {#if duckPlacement}
+                <span class="duck-instruction" role="status">
+                  {pendingAction.duckTo ? "Pato em " + keyDisplayLabel(pendingAction.duckTo, axisOrder, flipRev) : "Escolha uma casa vazia para o pato."}
+                </span>
+              {/if}
+              <div class="confirm-btns">
+                <button class="confirm" on:click={confirmPendingAction} disabled={loading || (duckPlacement !== null && !pendingAction.duckTo)}>
+                  Confirmar
+                </button>
+                <button class="secondary" on:click={cancelPendingAction}>
+                  Cancelar
+                </button>
+              </div>
+            {:else}
+              {#if replayStep > 0}
+                <button class="secondary" on:click={() => setReplayStep(0)}>Voltar ao vivo</button>
+              {:else}
+                <span class="hint">Marque a peça e o destino; confirme a jogada.</span>
+              {/if}
+            {/if}
+          </div>
+        {/if}
       {/snippet}
 
       {#snippet replayControls(compact: boolean)}
@@ -7404,7 +7352,7 @@
               {/if}
             </div>
           </header>
-          <div class="stage pre-stage" bind:this={stageEl} use:watchBoardLayout>
+          <div class="stage pre-stage">
             {@render boardStage()}
           </div>
           <div class="pre-panels">
@@ -8060,7 +8008,7 @@
             </div>
           {/if}
           </div>
-          <div class="stage" bind:this={stageEl} use:watchBoardLayout>
+          <div class="stage">
             {@render boardStage()}
           </div>
           {#if mobileGameShortcuts}
