@@ -1,4 +1,4 @@
-import { api, settings, type Account } from "./common";
+import { settings } from "./common";
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as T;
 const input = (id: string) => el<HTMLInputElement>(id);
@@ -22,18 +22,15 @@ function save(): boolean {
   feedback("Configuração salva.");
   return true;
 }
-function renderAccounts() {
-  el("player").textContent = config.player ? "Conectado como " + config.player.name : "Entre para receber alertas das suas partidas.";
-  el("playerForm").hidden = !!config.player;
-  el("logout").hidden = !config.player;
+function renderAccount() {
+  el("player").textContent = config.player ? "Conectado como " + config.player.name : "Entre no jogo para receber alertas das suas partidas.";
 }
 function valueIn(control: HTMLInputElement, fallback: number): number {
   const value = control.valueAsNumber;
   return Number.isFinite(value) ? Math.max(Number(control.min), Math.min(Number(control.max), Math.round(value))) : fallback;
 }
 function renderServer() {
-  input("server").value = config.server;
-  el<HTMLAnchorElement>("openSite").href = config.server;
+  input("server").value = config.server || "http://node.waifly.com:27230";
 }
 function approveHttp(server: string): boolean {
   if (!server.startsWith("http:") || server === config.approvedHttp) return true;
@@ -62,59 +59,33 @@ input("remind").value = String(config.alerts.remind);
 input("low").value = String(config.alerts.low);
 input("daily").checked = config.alerts.daily;
 input("dailyTime").value = config.alerts.dailyTime;
-renderAccounts();
+renderAccount();
 
-el("saveServer").onclick = () => {
+function saveServer() {
   const server = Android.origin(input("server").value.trim());
-  if (!server) return feedback("Informe a URL HTTP ou HTTPS do servidor.");
-  if (config.server !== server) {
-    if (config.player && !confirm("Ao mudar de servidor, entre novamente na sua conta. Continuar?")) return;
+  if (!server) {
+    feedback("Informe a URL HTTP ou HTTPS do servidor.");
+    return false;
   }
-  if (!approveHttp(server)) return;
+  if (config.server !== server) {
+    if (config.player && !confirm("Ao mudar de servidor, entre novamente na sua conta. Continuar?")) return false;
+  }
+  if (!approveHttp(server)) return false;
   if (config.server !== server) config = { ...config, server, player: null };
   config.approvedHttp = server.startsWith("http:") ? server : null;
-  save();
+  if (!save()) return false;
   renderServer();
-  renderAccounts();
-};
-el("openSite").onclick = (event) => {
-  event.preventDefault();
-  if (!Android.openSite(config.server)) feedback("Endereço do servidor inválido.");
-};
-
-function login(form: HTMLFormElement) {
-  form.onsubmit = async (event) => {
-    event.preventDefault();
-    if (!config.server) return feedback("Salve a URL do servidor primeiro.");
-    const fields = new FormData(form);
-    const name = String(fields.get("username") ?? "").trim();
-    const server = config.server;
-    if (server.startsWith("http:") && config.approvedHttp !== server) {
-      if (!approveHttp(server)) return;
-      config.approvedHttp = server;
-      if (!save()) return;
-    }
-    const submit = form.querySelector("button")!;
-    submit.disabled = true;
-    try {
-      const account = await api<Account & { token: string }>(server, "/auth/login", "", {
-        name, password: fields.get("password"),
-      });
-      if (server !== config.server) return;
-      config.player = { id: account.id, name: account.name, token: account.token };
-      form.reset();
-      save();
-      renderAccounts();
-    } catch (error) {
-      feedback(error instanceof Error ? error.message : "Erro de login.");
-    } finally {
-      (form.elements.namedItem("password") as HTMLInputElement).value = "";
-      submit.disabled = false;
-    }
-  };
+  renderAccount();
+  return true;
 }
-login(el<HTMLFormElement>("playerForm"));
-el("logout").onclick = () => { config.player = null; save(); renderAccounts(); };
+
+el("saveServer").onclick = saveServer;
+el("openGame").onclick = () => {
+  if ((!config.server || input("server").value.trim() !== config.server) && !saveServer()) return;
+  if (!Android.openGame()) feedback("Confirme e salve o endereço do servidor.");
+};
+el<HTMLButtonElement>("openGame").disabled = false;
+
 el("saveAlerts").onclick = () => {
   config.alerts = { turn: input("newTurn").checked, remind: valueIn(input("remind"), 60),
     low: valueIn(input("low"), 5), daily: input("daily").checked, dailyTime: input("dailyTime").value || "19:00" };

@@ -32,6 +32,7 @@
   export let user: User;
   export let onLogout: () => void;
   export let onSaveUser: (name: string, password: string) => void;
+  export let onAndroidOptions: (() => void) | undefined = undefined;
   export let onOpenTransfers: () => void;
   export let onOpenPasswordReset: (() => void) | null = null;
   export let incomingTransfers = 0;
@@ -426,6 +427,11 @@
           <button class="menu-item" on:click={() => { closeAll(); onOpenTransfers(); }}>
             Transferir jogos{incomingTransfers ? ` (${incomingTransfers})` : ""}
           </button>
+          {#if onAndroidOptions}
+            <button class="menu-item" on:click={() => { closeAll(); onAndroidOptions?.(); }}>
+              Servidor, bots e avisos
+            </button>
+          {/if}
           {#if onOpenPasswordReset}
             <button class="menu-item" on:click={() => { closeAll(); onOpenPasswordReset?.(); }}>
               Redefinir senha de outra conta

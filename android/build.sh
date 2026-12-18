@@ -8,8 +8,9 @@ out="$PWD/dist"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$out" "$work"/{classes,assets,dex}
+(cd ../web && ../node_modules/.bin/vite build --emptyOutDir --outDir "$work/assets/game")
 cp web/*.html web/*.css "$work/assets/"
-../node_modules/.bin/esbuild web/{ui,monitor}.ts ../web/src/{bot,ponder}.worker.ts --alias:@core=../core/src --entry-names='[name]' --bundle --target=chrome80 --outdir="$work/assets"
+../node_modules/.bin/esbuild web/{ui,monitor}.ts ../web/src/{bot,ponder}.worker.ts --alias:@core=../core/src --entry-names='[name]' --bundle --minify --target=chrome80 --outdir="$work/assets"
 "$tools/aapt2" compile --dir res -o "$work/res.zip"
 manifest=AndroidManifest.xml
 if [[ ${XADREZ_ANDROID_DEBUG_WEBVIEW:-0} == 1 ]]; then

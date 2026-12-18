@@ -17,7 +17,7 @@ declare global {
     settings(): string;
     save(text: string): string;
     origin(url: string): string;
-    openSite(url: string): boolean;
+    openGame(): boolean;
     state(): string;
     running(): boolean;
     allowed(): boolean;

@@ -5,27 +5,205 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+import android.widget.FrameLayout;
+import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
-    private LocalPage page;
+    private FrameLayout content;
+    private LocalPage options;
+    private GamePage game;
+    private WebView visible;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
-        page = new LocalPage(this, new Controls(), false);
+        content = new FrameLayout(this);
         if (Build.VERSION.SDK_INT >= 35) {
-            page.view.setOnApplyWindowInsetsListener((view, insets) -> {
-                android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
+            content.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars()
+                    | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime());
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
                 return insets;
             });
         }
-        setContentView(page.view);
-        page.show("ui.html");
+        setContentView(content);
+        openIntent(getIntent(), saved == null ? null : saved.getString("game"));
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        openIntent(intent, null);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (game != null && game.view.getUrl() != null) {
+            state.putString("game", Uri.parse(game.view.getUrl()).getQueryParameter("jogo"));
+        }
+    }
+
+    private JSONObject settings() throws Exception {
+        return new JSONObject(Vault.read(this));
+    }
+
+    private String server() throws Exception {
+        JSONObject config = settings();
+        String server = LocalPage.origin(config.optString("server"));
+        String host = Uri.parse(server).getHost();
+        if (server.startsWith("http:") && !("localhost".equals(host) || "127.0.0.1".equals(host)
+            || "10.0.2.2".equals(host) || server.equals(config.optString("approvedHttp")))) {
+            throw new IllegalStateException("Confirme o servidor HTTP.");
+        }
+        return server;
+    }
+
+    private void openIntent(Intent intent, String id) {
+        try {
+            String server = server();
+            Uri data = intent.getData();
+            if (id == null && data != null && server.equals(data.getScheme() + "://" + data.getEncodedAuthority())) {
+                id = data.getQueryParameter("jogo");
+            }
+            showGame(server, id != null && id.matches("[a-zA-Z0-9_-]+") ? id : null, data != null);
+            if (data != null) setIntent(new Intent(this, MainActivity.class));
+        } catch (Exception error) {
+            showOptions();
+        }
+    }
+
+    private void showGame(String server, String id, boolean reload) {
+        if (game != null && !game.server.equals(server)) {
+            destroy(game.view);
+            game = null;
+        }
+        if (game == null) {
+            game = new GamePage(this, server, new GameControls(server));
+            reveal(game.view);
+            game.show(id);
+        } else {
+            reveal(game.view);
+            if (reload) game.show(id);
+        }
+    }
+
+    private void showOptions() {
+        if (options == null) options = new LocalPage(this, new Controls(), false);
+        reveal(options.view);
+        options.show("ui.html");
+    }
+
+    private void reveal(WebView view) {
+        if (visible == view) return;
+        if (visible != null) {
+            pauseVisible();
+            visible.setVisibility(View.GONE);
+        }
+        if (view.getParent() == null) {
+            content.addView(view, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        view.setVisibility(View.VISIBLE);
+        visible = view;
+        resumeVisible();
+    }
+
+    private void destroy(WebView view) {
+        if (visible == view) visible = null;
+        content.removeView(view);
+        view.destroy();
+    }
+
+    private void pauseVisible() {
+        if (game != null && visible == game.view) game.foreground(false);
+        if (visible != null) visible.onPause();
+    }
+
+    private void resumeVisible() {
+        if (visible != null) visible.onResume();
+        if (game != null && visible == game.view) game.foreground(true);
+    }
+
+    @Override protected void onPause() {
+        pauseVisible();
+        super.onPause();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        resumeVisible();
+    }
+
+    @Override public void onBackPressed() {
+        if (options != null && visible == options.view) {
+            if (!returnToGame()) moveTaskToBack(true);
+        } else if (game != null && visible == game.view) {
+            WebView board = game.view;
+            board.evaluateJavascript("window.dispatchEvent(new Event('xadrez-android-back',{cancelable:true}))",
+                result -> { if (visible == board && !"false".equals(result)) moveTaskToBack(true); });
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    private boolean returnToGame() {
+        try {
+            showGame(server(), null, false);
+            return true;
+        } catch (Exception error) {
+            return false;
+        }
+    }
+
+    private void settingsChanged() {
+        runOnUiThread(() -> {
+            MonitorService.reload();
+            DailyJob.schedule(this, false);
+        });
+    }
+
+    private final class GameControls {
+        private final String server;
+        GameControls(String server) { this.server = server; }
+
+        @JavascriptInterface public String server() { return server; }
+        @JavascriptInterface public void openOptions() { runOnUiThread(MainActivity.this::showOptions); }
+
+        @JavascriptInterface public String token() {
+            synchronized (MainActivity.this) {
+                try {
+                    JSONObject config = settings();
+                    JSONObject user = config.optJSONObject("player");
+                    return user != null && server.equals(config.optString("server")) ? user.optString("token") : "";
+                } catch (Exception error) {
+                    return "";
+                }
+            }
+        }
+
+        @JavascriptInterface public boolean savePlayer(String id, String name, String token) {
+            synchronized (MainActivity.this) {
+                try {
+                    JSONObject config = settings();
+                    if (!server.equals(config.optString("server"))) return false;
+                    JSONObject player = token.isEmpty() ? null :
+                        new JSONObject().put("id", id).put("name", name).put("token", token);
+                    config.put("player", player == null ? JSONObject.NULL : player);
+                    Vault.save(MainActivity.this, config.toString());
+                    settingsChanged();
+                    return true;
+                } catch (Exception error) {
+                    return false;
+                }
+            }
+        }
     }
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
@@ -34,10 +212,8 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        if (page != null) {
-            ((ViewGroup) page.view.getParent()).removeView(page.view);
-            page.view.destroy();
-        }
+        if (options != null) destroy(options.view);
+        if (game != null) destroy(game.view);
         super.onDestroy();
     }
 
@@ -47,30 +223,36 @@ public final class MainActivity extends Activity {
             catch (Exception error) { return "{\"vaultError\":true}"; }
         }
         @JavascriptInterface public String save(String json) {
-            try {
-                Vault.save(MainActivity.this, json);
-                runOnUiThread(() -> {
-                    MonitorService.reload();
-                    DailyJob.schedule(MainActivity.this, false);
-                });
-                return "";
-            } catch (Exception error) { return "Falha ao salvar no armazenamento protegido."; }
+            synchronized (MainActivity.this) {
+                try {
+                    JSONObject previous = MainActivity.this.settings();
+                    JSONObject next = new JSONObject(json);
+                    boolean sameServer = previous.optString("server").equals(next.optString("server"));
+                    next.put("player", sameServer ? previous.opt("player") : JSONObject.NULL);
+                    Vault.save(MainActivity.this, next.toString());
+                    if (!sameServer) runOnUiThread(() -> {
+                        if (game != null && !game.server.equals(next.optString("server"))) {
+                            destroy(game.view);
+                            game = null;
+                        }
+                    });
+                    settingsChanged();
+                    return "";
+                } catch (Exception error) { return "Falha ao salvar no armazenamento protegido."; }
+            }
         }
         @JavascriptInterface public String origin(String url) {
             try { return LocalPage.origin(url); }
             catch (Exception error) { return ""; }
         }
-        @JavascriptInterface public boolean openSite(String base) {
+        @JavascriptInterface public boolean openGame() {
             try {
-                Intent browser = GameLink.browser(base, null);
-                runOnUiThread(() -> {
-                    try { startActivity(browser); }
-                    catch (android.content.ActivityNotFoundException error) {
-                        android.widget.Toast.makeText(MainActivity.this, "Nenhum navegador disponível.", android.widget.Toast.LENGTH_SHORT).show();
-                    }
-                });
+                server();
+                runOnUiThread(MainActivity.this::returnToGame);
                 return true;
-            } catch (Exception error) { return false; }
+            } catch (Exception error) {
+                return false;
+            }
         }
         @JavascriptInterface public String state() { return MonitorService.status; }
         @JavascriptInterface public boolean running() { return MonitorService.instance != null; }

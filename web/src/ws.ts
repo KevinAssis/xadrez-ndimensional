@@ -1,3 +1,4 @@
+import { apiOrigin } from "./android";
 import type { Fleet } from "@core/continuous";
 /**
  * Cliente WebSocket — mantém a conexão com o servidor aberta enquanto a
@@ -25,6 +26,7 @@ export type WsMessage =
   | { type: "game"; id: string };
 
 export function wsUrl(): string {
+  if (apiOrigin) return apiOrigin.replace(/^http/, "ws") + "/api/ws";
   const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
   return `${proto}//${window.location.host}/api/ws`;
 }

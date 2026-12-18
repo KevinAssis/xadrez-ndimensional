@@ -67,7 +67,7 @@ On first startup the server creates an administrator account with the default pa
 | [`server/`](server/) | Express API, JSON persistence, and WebSocket updates |
 | [`web/`](web/) | Svelte 5 frontend with Vite |
 | [`bots/`](bots/) | Command-line bot, simulations, and calibration against Stockfish |
-| [`android/`](android/) | Companion app for turn and clock notifications |
+| [`android/`](android/) | Android app with the game, bots and notifications |
 
 ```sh
 npm test                               # Engine tests
@@ -78,16 +78,20 @@ npm run bot:simular -- --rounds 2 --plies 70
 
 When filing a GitHub issue, include the game rules, board dimensions, and steps to reproduce the problem. Pull requests are welcome.
 
-## Android notifications
+## Xadrez on Android
 
-The companion app notifies you when it's your turn and opens the game in your browser. To build it, install the repository dependencies, JDK 17 or newer, and the Android SDK with platform 36 and Build Tools 36.0.0. Set `ANDROID_HOME` if your SDK is outside `~/Android/Sdk`.
+The APK bundles the full game frontend and uses the selected server for accounts, games and shared templates. Android notifications cover new turns, low time and the daily summary. Tap a game notification to open the board inside the app.
+
+On first launch, select **Abrir jogo** (Open game) to confirm the Waifly address or save another server. Sign in, then open **Servidor, bots e avisos** (Server, bots and notifications) from the account menu. Adjust your options and select **Iniciar sessão** (Start session) for background monitoring and enabled bots.
+
+To build, install the repository dependencies, JDK 17 or newer, and the Android SDK with platform 36 and Build Tools 36.0.0. Set `ANDROID_HOME` if your SDK is outside `~/Android/Sdk`.
 
 ```sh
 npm run android:build
 adb install -r android/dist/xadrez-debug.apk
 ```
 
-Under **Servidor** (Server), save your instance URL. On the official Android emulator, use `http://10.0.2.2:4643` with the web build running on the host machine. Sign in under **Minha conta** (My account), set up notifications, and click **Iniciar sessão** (Start session).
+To test against a local backend from the official Android emulator, use `http://10.0.2.2:4643` as the server address. Keep Android System WebView up to date.
 
 ## License
 

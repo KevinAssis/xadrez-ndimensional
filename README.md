@@ -67,7 +67,7 @@ A primeira inicialização cria a conta administrativa com a senha padrão `admi
 | [`server/`](server/) | API Express, persistência em JSON e atualizações via WebSocket |
 | [`web/`](web/) | Interface em Svelte 5 com Vite |
 | [`bots/`](bots/) | Cliente de terminal, simulações e calibração contra Stockfish |
-| [`android/`](android/) | Aplicativo auxiliar de avisos de turno e relógio |
+| [`android/`](android/) | Aplicativo Android com jogo, bots e avisos |
 
 ```sh
 npm test                               # Testes do motor
@@ -78,16 +78,20 @@ npm run bot:simular -- --rounds 2 --plies 70
 
 Para relatar um problema no GitHub, inclua as regras da partida, as dimensões do tabuleiro e os passos para reproduzir. Pull requests são bem-vindos.
 
-## Bots e avisos no Android
+## Xadrez no Android
 
-O app auxiliar avisa quando chega a sua vez e pode jogar pelas vagas dos seus bots em segundo plano. Para compilar, instale as dependências do repositório, um JDK 17 ou mais recente e o Android SDK com a plataforma 36 e Build Tools 36.0.0. Se o SDK estiver fora de `~/Android/Sdk`, defina `ANDROID_HOME`.
+O APK inclui o frontend completo do jogo e reaproveita a conta, as partidas e os templates globais do servidor escolhido. Os avisos de turno, de relógio e o resumo diário usam notificações Android. Toque num aviso para abrir a partida dentro do app.
+
+Na primeira abertura, toque em **Abrir jogo** para confirmar o endereço do Waifly ou salve o endereço de outra instância. Entre com sua conta. No menu da conta, abra **Servidor, bots e avisos**, ajuste as opções e toque em **Iniciar sessão** para acompanhar as partidas e executar os bots habilitados em segundo plano.
+
+Para compilar, instale as dependências do repositório, um JDK 17 ou mais recente e o Android SDK com a plataforma 36 e Build Tools 36.0.0. Se o SDK estiver fora de `~/Android/Sdk`, defina `ANDROID_HOME`.
 
 ```sh
 npm run android:build
 adb install -r android/dist/xadrez-debug.apk
 ```
 
-Em **Servidor**, salve a URL da sua instância. No emulador oficial do Android, use `http://10.0.2.2:4643` com o build web em execução na máquina anfitriã. Entre em **Minha conta**, configure os avisos e clique em **Iniciar sessão**.
+Para testar com o backend local no emulador oficial do Android, aponte o app para `http://10.0.2.2:4643`. Mantenha o Android System WebView atualizado.
 
 ## Licença
 

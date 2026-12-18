@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { android, androidBackEvent, apiFetch } from "./android";
   import { onMount, tick } from "svelte";
   import AxisBar from "./AxisBar.svelte";
   import AppBar from "./AppBar.svelte";
@@ -1436,21 +1437,9 @@
     theme.settings.pollIntervalMs,
     game ? game.time.control : null
   );
-  let lastPollMs = 0;
-  let lastWsLive = false;
-  $: if (wsLive !== lastWsLive) {
-    lastWsLive = wsLive;
-    if (wsLive) {
-      stopRefresh();
-    } else {
-      lastPollMs = pollEffectiveMs;
-      startRefresh();
-    }
-  }
-  $: if (!wsLive && pollEffectiveMs !== lastPollMs) {
-    lastPollMs = pollEffectiveMs;
-    startRefresh();
-  }
+  let appForeground = true;
+  $: if (appForeground && !wsLive) startRefresh(pollEffectiveMs);
+  else stopRefresh();
 
   const statusLabel = (s: Status): string =>
     s === "pre" ? "não iniciado" : s === "active" ? "em andamento" : "finalizado";
@@ -1809,7 +1798,7 @@
   let nowTimer: ReturnType<typeof setInterval> | null = null;
   let appliedClockIntervalMs = 0;
   $: clockIntervalMs = (() => {
-    if (game === null || game.status !== "active" || game.time.control.kind === "none") return 0;
+    if (!appForeground || game === null || game.status !== "active" || game.time.control.kind === "none") return 0;
     let min = Infinity;
     for (const pid of game.turnOrder) {
       if (game.time.flagged[pid] || ((game.duckChess || game.teams) && game.eliminated.includes(pid))) continue;
@@ -2294,21 +2283,21 @@
   }
 
   async function post<T>(path: string, body?: unknown): Promise<T> {
-    const res = await fetch(`${API}${path}`, reqOpts("POST", body));
+    const res = await apiFetch(`${API}${path}`, reqOpts("POST", body));
     const data = await res.json().catch(() => null);
     if (!res.ok) throw httpError((data?.error as string) ?? "erro", res.status);
     return data as T;
   }
 
   async function get<T>(path: string): Promise<T> {
-    const res = await fetch(`${API}${path}`, reqOpts("GET"));
+    const res = await apiFetch(`${API}${path}`, reqOpts("GET"));
     const data = await res.json().catch(() => null);
     if (!res.ok) throw httpError((data?.error as string) ?? "erro", res.status);
     return data as T;
   }
 
   async function del(path: string): Promise<void> {
-    const res = await fetch(`${API}${path}`, reqOpts("DELETE"));
+    const res = await apiFetch(`${API}${path}`, reqOpts("DELETE"));
     if (!res.ok) {
       const data = (await res.json().catch(() => null)) ?? null;
       throw httpError((data?.error as string) ?? "erro", res.status);
@@ -2316,14 +2305,14 @@
   }
 
   async function delData<T>(path: string): Promise<T> {
-    const res = await fetch(`${API}${path}`, reqOpts("DELETE"));
+    const res = await apiFetch(`${API}${path}`, reqOpts("DELETE"));
     const data = (await res.json().catch(() => null)) ?? null;
     if (!res.ok) throw httpError((data?.error as string) ?? "erro", res.status);
     return data as T;
   }
 
   async function patch<T>(path: string, body?: unknown): Promise<T> {
-    const res = await fetch(`${API}${path}`, reqOpts("PATCH", body));
+    const res = await apiFetch(`${API}${path}`, reqOpts("PATCH", body));
     const data = await res.json().catch(() => null);
     if (!res.ok) throw httpError((data?.error as string) ?? "erro", res.status);
     return data as T;
@@ -2343,7 +2332,7 @@
    * Faz retry com backoff pra sobreviver a servidor ainda iniciando.
    */
   async function boot(): Promise<void> {
-    const t = localStorage.getItem(USER_KEY);
+    const t = android ? android.token() : localStorage.getItem(USER_KEY);
     if (!t) {
       user = null;
       offline = false;
@@ -2353,7 +2342,7 @@
     let res: Response | null = null;
     for (let i = 0; i < 6; i++) {
       try {
-        res = await fetch("/api/users/me", {
+        res = await apiFetch("/api/users/me", {
           headers: { authorization: `Bearer ${t}` },
         });
         break;
@@ -2370,7 +2359,8 @@
       offline = false;
       if (user.suggestPasswordChange) openPwChange();
     } else if (res.status === 401) {
-      if (localStorage.getItem(USER_KEY) === t) localStorage.removeItem(USER_KEY);
+      if (android) android.savePlayer("", "", "");
+      else if (localStorage.getItem(USER_KEY) === t) localStorage.removeItem(USER_KEY);
       user = null;
       offline = false;
     } else {
@@ -2384,8 +2374,12 @@
   }
 
   function rememberLogin({ token, ...account }: AuthenticatedUser): void {
+    if (android) {
+      if (!android.savePlayer(account.id, account.name, token)) {
+        throw new Error("Não foi possível salvar a sessão no Android.");
+      }
+    } else localStorage.setItem(USER_KEY, token);
     sessionToken = token;
-    localStorage.setItem(USER_KEY, token);
     user = account;
     void refreshTransfers();
   }
@@ -2484,7 +2478,12 @@
   }
 
   function logout(): void {
-    if (localStorage.getItem(USER_KEY) === sessionToken) localStorage.removeItem(USER_KEY);
+    if (android) {
+      if (!android.savePlayer("", "", "")) {
+        error = "Não foi possível encerrar a sessão no Android.";
+        return;
+      }
+    } else if (localStorage.getItem(USER_KEY) === sessionToken) localStorage.removeItem(USER_KEY);
     sessionToken = "";
     user = null;
     accountDialog = null;
@@ -2516,6 +2515,7 @@
         suggestPasswordChange: r.suggestPasswordChange,
       };
     }
+    if (user) android?.savePlayer(user.id, user.name, sessionToken);
     message = "Conta atualizada.";
   }
 
@@ -2747,7 +2747,7 @@
     }
   }
 
-  function startRefresh(): void {
+  function startRefresh(intervalMs: number): void {
     stopRefresh();
     refreshTimer = setInterval(() => {
       void refreshTransfers();
@@ -2758,7 +2758,7 @@
         refreshGames();
         refreshTemplates();
       }
-    }, pollEffectiveMs);
+    }, intervalMs);
   }
 
   function stopRefresh(): void {
@@ -3577,7 +3577,8 @@
       if (tplScope === "local") {
         localTemplates = [
           ...localTemplates,
-          { id: crypto.randomUUID(), createdAt: new Date().toISOString(), ...data },
+          { id: crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)),
+            (byte) => byte.toString(16).padStart(2, "0")).join(""), createdAt: new Date().toISOString(), ...data },
         ];
         persistLocalTemplates();
         message = `Modelo "${name}" salvo (pessoal, só neste navegador).`;
@@ -4025,6 +4026,30 @@
   }
 
   onMount(() => {
+    const onAndroidBack = (event: Event) => {
+      const dialog = Array.from(document.querySelectorAll<HTMLDialogElement>("dialog[open]")).at(-1);
+      if (dialog) dialog.close();
+      else if (simMode) exitSimulation();
+      else if (game) backToHome();
+      else return;
+      event.preventDefault();
+    };
+    const onAndroidForeground = (event: Event) => {
+      const active = (event as CustomEvent<boolean>).detail;
+      if (active === appForeground) return;
+      appForeground = active;
+      if (active) {
+        openWs();
+        void refreshGames();
+        void refreshTemplates();
+        void refreshGame();
+        void refreshChat();
+      } else closeWs();
+    };
+    if (android) {
+      window.addEventListener(androidBackEvent, onAndroidBack);
+      window.addEventListener("xadrez-android-foreground", onAndroidForeground);
+    }
     const onBotVisibility = () => (botVisible = !document.hidden);
     onBotVisibility();
     document.addEventListener("visibilitychange", onBotVisibility);
@@ -4064,6 +4089,8 @@
     })();
 
     return () => {
+      window.removeEventListener(androidBackEvent, onAndroidBack);
+      window.removeEventListener("xadrez-android-foreground", onAndroidForeground);
       document.removeEventListener("visibilitychange", onBotVisibility);
       document.removeEventListener("click", unlockPlaceSound, true);
       document.removeEventListener("keydown", unlockPlaceSound, true);
@@ -6473,6 +6500,9 @@
   {#if !user}
     <div class="public-help">
       <button class="secondary" on:click={() => pieceHelp.open()}>Ajuda das peças</button>
+      {#if android}
+        <button class="secondary" on:click={() => android.openOptions()}>Servidor, bots e avisos</button>
+      {/if}
     </div>
   {/if}
 
@@ -8146,6 +8176,7 @@
     onLogout={logout}
     onSaveUser={saveUser}
     onOpenTransfers={openTransfers}
+    onAndroidOptions={android ? () => android.openOptions() : undefined}
     onOpenPasswordReset={isAdminName(user) ? () => (accountDialog = "password") : null}
     incomingTransfers={accountTransfers.filter((offer) => offer.toId === user?.id).length}
     showBack={game !== null}
