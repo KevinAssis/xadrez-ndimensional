@@ -1,20 +1,32 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { flushSync, onMount } from "svelte";
   import { installApk, legacyApkLink, watchApkUpdate } from "./android-apk";
 
   let version = "";
-  let showLink = false;
+  let copied: boolean | null = null;
+  let linkInput: HTMLInputElement | undefined;
   onMount(() => watchApkUpdate(value => { version = value; }));
+
+  function copyLink() {
+    flushSync(() => { copied = false; });
+    linkInput?.focus();
+    linkInput?.select();
+    try {
+      copied = document.execCommand("copy");
+    } catch {
+      // A seleção continua disponível se a WebView bloquear a cópia.
+    }
+  }
 </script>
 
 {#if version}
   <div class="apk-update" aria-live="polite">
     <span>App Android {version} disponível</span>
     {#if legacyApkLink}
-      <button type="button" onclick={() => { showLink = !showLink; }} aria-expanded={showLink}>Obter APK</button>
-      {#if showLink}
-        <label>Copie o endereço e abra no navegador para baixar e instalar.
-          <input readonly value={legacyApkLink} onclick={event => event.currentTarget.select()} />
+      <button type="button" onclick={copyLink}>Copiar link do APK</button>
+      {#if copied !== null}
+        <label>{copied ? "Link copiado. Cole no navegador para baixar." : "Copie o link selecionado e abra no navegador."}
+          <input bind:this={linkInput} readonly value={legacyApkLink} onclick={event => event.currentTarget.select()} />
         </label>
       {/if}
     {:else}
