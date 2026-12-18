@@ -95,7 +95,8 @@
     const css = getComputedStyle(el);
     const gap = parseFloat(css.columnGap);
     const budget = el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) -
-      width(".back-btn") - width(".ws-chip") - width(".user-wrap") - width(".settings-wrap") - width(".help-btn") -
+      width(".back-btn") - width(".ws-chip") - width(".user-wrap") - width(".settings-wrap") -
+      width(".help-btn") - width(".notifications-btn") -
       Math.max(0, el.children.length - 1) * gap;
     const overflowWidth = width(".overflow-btn") || 34;
     for (const button of actionsWrap.querySelectorAll<HTMLButtonElement>(".inline-btn")) {
@@ -307,7 +308,7 @@
   });
 </script>
 
-<div class="appbar">
+<div class="appbar" class:android-appbar={!!onAndroidOptions}>
   <div class="appbar-inner" bind:this={innerEl}>
     {#if showBack}
       <button
@@ -446,6 +447,15 @@
 
     <button class="icon-btn help-btn" aria-label="Ajuda das peças" title="Ajuda das peças"
       on:click={() => { closeAll(); onHelp(); }}>?</button>
+
+    {#if onAndroidOptions}
+      <button
+        class="icon-btn notifications-btn"
+        aria-label="Notificações"
+        title="Servidor, bots e avisos"
+        on:click={() => { closeAll(); onAndroidOptions?.(); }}
+      ><span aria-hidden="true">🔔</span></button>
+    {/if}
 
     <div class="settings-wrap" bind:this={settingsWrap}>
       <button
@@ -928,7 +938,13 @@
     .settings-wrap, .ws-chip, .back-btn { flex-shrink: 0; }
   }
 
-  .help-btn { flex-shrink: 0; }
+  .help-btn, .notifications-btn { flex-shrink: 0; }
+  @media (max-width: 420px) {
+    .android-appbar .appbar-inner { gap: 6px; padding-inline: 8px; }
+    .android-appbar .ws-chip { font-size: 0; padding: 3px 5px; }
+    .android-appbar .ws-chip::after { content: "●"; font-size: 11px; }
+    .android-appbar .ws-chip.offline::after { content: "↻"; }
+  }
 
   .settings-wrap {
     position: relative;

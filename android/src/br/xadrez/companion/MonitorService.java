@@ -64,8 +64,9 @@ public final class MonitorService extends Service {
     }
 
     private PendingIntent openApp() {
-        return PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
-            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Intent intent = new Intent(this, MainActivity.class).setAction(MainActivity.OPEN_MONITOR)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE);
     }
 
     private Notification serviceNotification(String text) {

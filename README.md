@@ -82,7 +82,7 @@ Para relatar um problema no GitHub, inclua as regras da partida, as dimensões d
 
 O APK inclui o frontend completo do jogo e reaproveita a conta, as partidas e os templates globais do servidor escolhido. Os avisos de turno, de relógio e o resumo diário usam notificações Android. Toque num aviso para abrir a partida dentro do app.
 
-Na primeira abertura, toque em **Abrir jogo** para confirmar o endereço do Waifly ou salve o endereço de outra instância. Entre com sua conta. No menu da conta, abra **Servidor, bots e avisos**, ajuste as opções e toque em **Iniciar sessão** para acompanhar as partidas e executar os bots habilitados em segundo plano.
+Na primeira abertura, toque em **Abrir jogo** para confirmar o endereço do Waifly ou salve o endereço de outra instância. Entre com sua conta. Toque no sino da barra do jogo para abrir **Servidor, bots e avisos**. Use **Iniciar monitoramento sem prazo** para acompanhar as partidas e executar os bots habilitados em segundo plano. A notificação **Xadrez em segundo plano** também abre essa tela.
 
 Para compilar, instale as dependências do repositório, um JDK 17 ou mais recente e o Android SDK com a plataforma 36 e Build Tools 36.0.0. Se o SDK estiver fora de `~/Android/Sdk`, defina `ANDROID_HOME`.
 

@@ -82,7 +82,7 @@ When filing a GitHub issue, include the game rules, board dimensions, and steps 
 
 The APK bundles the full game frontend and uses the selected server for accounts, games and shared templates. Android notifications cover new turns, low time and the daily summary. Tap a game notification to open the board inside the app.
 
-On first launch, select **Abrir jogo** (Open game) to confirm the Waifly address or save another server. Sign in, then open **Servidor, bots e avisos** (Server, bots and notifications) from the account menu. Adjust your options and select **Iniciar sessão** (Start session) for background monitoring and enabled bots.
+On first launch, select **Abrir jogo** (Open game) to confirm the Waifly address or save another server. Sign in, then tap the bell on the game bar to open **Servidor, bots e avisos** (Server, bots and notifications). Select **Iniciar monitoramento sem prazo** (Start monitoring without a time limit) for background monitoring and enabled bots. The ongoing monitoring notification also opens this screen.
 
 To build, install the repository dependencies, JDK 17 or newer, and the Android SDK with platform 36 and Build Tools 36.0.0. Set `ANDROID_HOME` if your SDK is outside `~/Android/Sdk`.
 

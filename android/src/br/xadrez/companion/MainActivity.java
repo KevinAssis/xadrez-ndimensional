@@ -17,6 +17,7 @@ import android.widget.FrameLayout;
 import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
+    static final String OPEN_MONITOR = "br.xadrez.companion.OPEN_MONITOR";
     private FrameLayout content;
     private LocalPage options;
     private GamePage game;
@@ -35,6 +36,7 @@ public final class MainActivity extends Activity {
         }
         setContentView(content);
         openIntent(getIntent(), saved == null ? null : saved.getString("game"));
+        if (saved != null && saved.getBoolean("options")) showOptions();
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -45,6 +47,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        state.putBoolean("options", options != null && visible == options.view);
         if (game != null && game.view.getUrl() != null) {
             state.putString("game", Uri.parse(game.view.getUrl()).getQueryParameter("jogo"));
         }
@@ -66,6 +69,11 @@ public final class MainActivity extends Activity {
     }
 
     private void openIntent(Intent intent, String id) {
+        if (OPEN_MONITOR.equals(intent.getAction())) {
+            showOptions();
+            setIntent(new Intent(this, MainActivity.class));
+            return;
+        }
         try {
             String server = server();
             Uri data = intent.getData();
@@ -275,8 +283,8 @@ public final class MainActivity extends Activity {
         }
         @JavascriptInterface public void start() {
             runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this)
-                .setTitle("Executar em segundo plano?")
-                .setMessage("O app acompanha os turnos e executa os bots habilitados, mesmo com a tela apagada. Isso pode aumentar o consumo de bateria. Pare pelo app ou pela notificação.")
+                .setTitle("Iniciar monitoramento sem prazo?")
+                .setMessage("O app acompanha os turnos e executa os bots habilitados com a tela apagada. Você pode parar o monitoramento pelo app ou pela notificação.")
                 .setNegativeButton("Cancelar", null)
                 .setPositiveButton("Iniciar", (dialog, which) -> {
                     if (Build.VERSION.SDK_INT >= 33 && !allowed()) {

@@ -93,12 +93,13 @@ el("saveAlerts").onclick = () => {
 };
 function renderStatus() {
   el("status").textContent = Android.state();
-  el("start").hidden = Android.running();
-  el("stop").hidden = !Android.running();
+  const running = Android.running();
+  el("start").hidden = running;
+  el("stop").hidden = !running;
 }
 el("start").onclick = () => {
   if (!config.player) return feedback("Entre na sua conta para acompanhar as partidas.");
-  if (save()) Android.start();
+  Android.start();
 };
 el("stop").onclick = () => Android.stop();
 el("notifications").onclick = () => Android.notifications();
