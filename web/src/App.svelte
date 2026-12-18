@@ -4169,6 +4169,11 @@
     align-items: stretch;
     padding: 12px 20px 14px;
   }
+  @media (max-width: 767px) {
+    .game-shell[data-mode="landscape"]:not([data-status="pre"]) {
+      padding-bottom: calc(var(--appbar-h, 52px) + 14px + env(safe-area-inset-bottom));
+    }
+  }
   .game-shell[data-mode="landscape"]:not([data-status="pre"]) .status-strip {
     grid-column: 1;
     grid-row: 1 / 3;
