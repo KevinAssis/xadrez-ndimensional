@@ -14,12 +14,19 @@ interface Turn {
   time: TimeState;
   serverNow: number;
 }
+interface Invitation {
+  id: string;
+  gameId: string;
+  gameName: string;
+  creatorName: string;
+}
 interface TimedTurn extends Turn { received: number }
 interface Reminder { turn: string; lastAlert: number; low: boolean }
 interface ReminderState {
   scope: string;
   daily: string;
   games: Record<string, Reminder>;
+  invitations?: string[];
 }
 const ACTIVE_POLL_MS = 60000;
 const OFFLINE_POLL_MS = 15000;
@@ -34,6 +41,7 @@ let lastStatus = "";
 let playerTurns: TimedTurn[] = [];
 let playerSynced = false;
 let watched = new Set<string>();
+let invitedGames = new Set<string>();
 let reminders: ReminderState = JSON.parse(Android.reminders()) as ReminderState;
 const stamp = (g: Turn) => [g.id, g.ply, g.player, g.time.updatedAt].join(":");
 
@@ -47,6 +55,7 @@ function scopeReminders() {
   const scope = config.server + "/" + (config.player?.name ?? "");
   if (scope !== reminders.scope) {
     for (const id of Object.keys(reminders.games ?? {})) cancelTurnAlerts(id);
+    for (const id of reminders.invitations ?? []) Android.cancelAlert("invite:" + id);
     Android.cancelAlert("daily");
     reminders = { scope, daily: "", games: {} };
     persistReminders();
@@ -63,7 +72,7 @@ function mine(g: Turn) {
 }
 
 function alertTurns() {
-  if (!config.player || !playerSynced || !Android.canNotify()) return;
+  if (!config.player || !playerSynced || !Android.canNotify(false)) return;
   const pending = playerTurns.filter(mine);
   const currentIds = new Set(pending.map((g) => g.id));
   let changed = false;
@@ -111,6 +120,33 @@ function alertTurns() {
   }
   if (!pending.length) Android.cancelAlert("daily");
   if (changed) persistReminders();
+}
+
+function alertInvitations(invitations: Invitation[]) {
+  invitedGames = new Set(invitations.map(({ gameId }) => gameId));
+  const seen = new Set(reminders.invitations ?? []);
+  const pending = new Set(invitations.map(({ id }) => id));
+  let changed = false;
+  for (const id of seen) {
+    if (!pending.has(id)) {
+      Android.cancelAlert("invite:" + id);
+      seen.delete(id);
+      changed = true;
+    }
+  }
+  if (Android.canNotify(true)) {
+    for (const { id, gameId, gameName, creatorName } of invitations) {
+      if (seen.has(id)) continue;
+      Android.alert("invite:" + id, "Convite para jogar Xadrez", creatorName + " convidou você para " + gameName,
+        config.server, gameId);
+      seen.add(id);
+      changed = true;
+    }
+  }
+  if (changed) {
+    reminders.invitations = [...seen];
+    persistReminders();
+  }
 }
 
 let bots: BotService | undefined;
@@ -164,7 +200,8 @@ function connect() {
         if (event.type === "bot-task") void bots?.run(event);
         if (event.type === "bot-cancel") bots?.cancel(event.id);
         if (event.type === "bot-fleet") bots?.watch(event);
-        if (event.type === "games" || (event.type === "game" && watched.has(event.id))) void refresh();
+        if (event.type === "games" || (event.type === "invitations" && config.alerts.invitation) ||
+            (event.type === "game" && (watched.has(event.id) || invitedGames.has(event.id)))) void refresh();
       } catch { /* Eventos desconhecidos podem ser ignorados. */ }
     };
     ws.onclose = () => {
@@ -193,6 +230,9 @@ async function refresh() {
   syncing = true;
   lastSync = Date.now();
   const generation = epoch;
+  const invitations = config.alerts.invitation
+    ? api<Invitation[]>(server, "/invitations", player.token).catch(() => null)
+    : Promise.resolve(null);
   try {
     const list = await api<Turn[]>(server, "/companion/turns", player.token);
     if (generation !== epoch) return;
@@ -205,6 +245,8 @@ async function refresh() {
   } catch {
     if (generation === epoch) status("Falha ao atualizar as partidas");
   } finally {
+    const received = await invitations;
+    if (generation === epoch && Array.isArray(received)) alertInvitations(received);
     syncing = false;
     if (pendingRefresh) {
       pendingRefresh = false;
@@ -219,6 +261,7 @@ window.settingsChanged = () => {
   playerTurns = [];
   playerSynced = false;
   watched.clear();
+  invitedGames.clear();
   bots?.close();
   bots = undefined;
   const previous = socket;
@@ -226,6 +269,7 @@ window.settingsChanged = () => {
   previous?.close();
   socketRetry = 0;
   scopeReminders();
+  if (!config.alerts.invitation) alertInvitations([]);
   connect();
   void refresh();
 };
@@ -240,5 +284,6 @@ window.monitorTick = () => {
 };
 
 scopeReminders();
+if (!config.alerts.invitation) alertInvitations([]);
 connect();
 void refresh();

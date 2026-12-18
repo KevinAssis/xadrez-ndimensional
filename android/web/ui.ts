@@ -54,6 +54,7 @@ el("saveBots").onclick = () => {
   input("threads").value = String(config.bots.threads);
   save();
 };
+input("newInvitation").checked = config.alerts.invitation;
 input("newTurn").checked = config.alerts.turn;
 input("remind").value = String(config.alerts.remind);
 input("low").value = String(config.alerts.low);
@@ -87,7 +88,7 @@ el("openGame").onclick = () => {
 el<HTMLButtonElement>("openGame").disabled = false;
 
 el("saveAlerts").onclick = () => {
-  config.alerts = { turn: input("newTurn").checked, remind: valueIn(input("remind"), 60),
+  config.alerts = { invitation: input("newInvitation").checked, turn: input("newTurn").checked, remind: valueIn(input("remind"), 60),
     low: valueIn(input("low"), 5), daily: input("daily").checked, dailyTime: input("dailyTime").value || "19:00" };
   save();
 };

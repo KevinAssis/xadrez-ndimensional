@@ -1274,6 +1274,7 @@ app.post("/api/games/:id/invites", (req: Request, res: Response) => {
     },
   ];
   touch(g);
+  notify({ type: "invitations" });
   res.status(201).json({ invitations: publicInvites(g) });
 });
 

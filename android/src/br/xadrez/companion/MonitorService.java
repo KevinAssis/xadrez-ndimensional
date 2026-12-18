@@ -18,6 +18,7 @@ public final class MonitorService extends Service {
     private static final int SERVICE_ID = 1;
     private static final String RUN_CHANNEL = "monitor";
     private static final String ALERT_CHANNEL = "turnos";
+    private static final String INVITE_CHANNEL = "convites";
     private final Handler handler = new Handler(Looper.getMainLooper());
     private LocalPage page;
     private PowerManager.WakeLock wake;
@@ -43,6 +44,7 @@ public final class MonitorService extends Service {
         notifications = getSystemService(NotificationManager.class);
         notifications.createNotificationChannel(new NotificationChannel(RUN_CHANNEL, "Monitoramento de partidas", NotificationManager.IMPORTANCE_LOW));
         notifications.createNotificationChannel(new NotificationChannel(ALERT_CHANNEL, "Turnos e relógios", NotificationManager.IMPORTANCE_DEFAULT));
+        notifications.createNotificationChannel(new NotificationChannel(INVITE_CHANNEL, "Convites para partidas", NotificationManager.IMPORTANCE_DEFAULT));
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -109,8 +111,8 @@ public final class MonitorService extends Service {
                 notifications.notify(SERVICE_ID, serviceNotification(text));
             });
         }
-        @JavascriptInterface public boolean canNotify() {
-            NotificationChannel channel = notifications.getNotificationChannel(ALERT_CHANNEL);
+        @JavascriptInterface public boolean canNotify(boolean invitation) {
+            NotificationChannel channel = notifications.getNotificationChannel(invitation ? INVITE_CHANNEL : ALERT_CHANNEL);
             return notifications.areNotificationsEnabled() && channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
         }
         @JavascriptInterface public void alert(String key, String title, String text, String server, String game) {
@@ -119,9 +121,11 @@ public final class MonitorService extends Service {
                 PendingIntent open;
                 try { open = GameLink.notification(MonitorService.this, server, game); }
                 catch (Exception error) { open = openApp(); }
-                notifications.notify(key, 2, new Notification.Builder(MonitorService.this, ALERT_CHANNEL)
+                String channel = key.startsWith("invite:") ? INVITE_CHANNEL : ALERT_CHANNEL;
+                notifications.notify(key, 2, new Notification.Builder(MonitorService.this, channel)
                     .setAutoCancel(true).setSmallIcon(android.R.drawable.ic_dialog_info)
-                    .setContentTitle(title).setContentText(text).setContentIntent(open).build());
+                    .setContentTitle(title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
+                    .setContentIntent(open).build());
             });
         }
         @JavascriptInterface public void cancelAlert(String key) {

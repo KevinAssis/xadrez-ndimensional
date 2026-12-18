@@ -22,6 +22,7 @@ export type WsMessage =
   | { type: "games"; refreshOpenGame?: boolean }
   | { type: "templates" }
   | { type: "accounts" }
+  | { type: "invitations" }
   | { type: "chat"; id: string }
   | { type: "game"; id: string };
 

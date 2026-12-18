@@ -100,7 +100,8 @@ final class LocalPage {
         boolean botRoute = bots != null && bots.optBoolean("enabled") && !token.isEmpty() &&
             (body.isEmpty() ? path.matches("/api/games/[a-zA-Z0-9_-]+") :
                 path.matches("/api/games/[a-zA-Z0-9_-]+/move") && new JSONObject(body).has("botJobId"));
-        if (!botRoute && !path.matches("/api/(auth/login|companion/turns)")) {
+        boolean inviteRoute = "/api/invitations".equals(path) && body.isEmpty() && !token.isEmpty();
+        if (!botRoute && !inviteRoute && !path.matches("/api/(auth/login|companion/turns)")) {
             throw new IllegalArgumentException("Rota inválida.");
         }
         HttpURLConnection connection = (HttpURLConnection) new URI(base + path).toURL().openConnection();

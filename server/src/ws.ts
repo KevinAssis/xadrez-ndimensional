@@ -17,12 +17,14 @@ import { WebSocketServer, type WebSocket } from "ws";
  * - `games` / `templates`: a LISTA mudou (jogo/template criado ou excluído).
  * - `game` + `id`: o jogo mudou (jogada, promoção, cor, tempo, resultado…).
  * - `chat` + `id`: o chat/bans do jogo mudaram (não mexe lastUpdatedAt).
+ * - `invitations`: há um convite novo. A lista autenticada informa o destinatário.
  */
 
 export type WsEvent =
   | { type: "games"; refreshOpenGame?: boolean }
   | { type: "templates" }
   | { type: "accounts" }
+  | { type: "invitations" }
   | { type: "chat"; id: string }
   | { type: "game"; id: string };
 

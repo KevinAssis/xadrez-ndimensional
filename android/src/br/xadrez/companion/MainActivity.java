@@ -14,27 +14,33 @@ import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
     static final String OPEN_MONITOR = "br.xadrez.companion.OPEN_MONITOR";
     private FrameLayout content;
+    private LinearLayout layout;
     private LocalPage options;
     private GamePage game;
     private WebView visible;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
         content = new FrameLayout(this);
+        layout.addView(content, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         if (Build.VERSION.SDK_INT >= 35) {
-            content.setOnApplyWindowInsetsListener((view, insets) -> {
+            layout.setOnApplyWindowInsetsListener((view, insets) -> {
                 android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars()
                     | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime());
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
                 return insets;
             });
         }
-        setContentView(content);
+        setContentView(layout);
         openIntent(getIntent(), saved == null ? null : saved.getString("game"));
         if (saved != null && saved.getBoolean("options")) showOptions();
     }
@@ -89,11 +95,12 @@ public final class MainActivity extends Activity {
 
     private void showGame(String server, String id, boolean reload) {
         if (game != null && !game.server.equals(server)) {
-            destroy(game.view);
-            game = null;
+            destroyGame();
         }
         if (game == null) {
             game = new GamePage(this, server, new GameControls(server));
+            layout.addView(game.updates.bar, 0);
+            game.updates.bar.setVisibility(View.GONE);
             reveal(game.view);
             game.show(id);
         } else {
@@ -110,6 +117,7 @@ public final class MainActivity extends Activity {
 
     private void reveal(WebView view) {
         if (visible == view) return;
+        if (game != null) game.updates.visible(view == game.view);
         if (visible != null) {
             pauseVisible();
             visible.setVisibility(View.GONE);
@@ -121,6 +129,14 @@ public final class MainActivity extends Activity {
         view.setVisibility(View.VISIBLE);
         visible = view;
         resumeVisible();
+    }
+
+    private void destroyGame() {
+        if (game == null) return;
+        game.updates.close();
+        layout.removeView(game.updates.bar);
+        destroy(game.view);
+        game = null;
     }
 
     private void destroy(WebView view) {
@@ -141,11 +157,13 @@ public final class MainActivity extends Activity {
 
     @Override protected void onPause() {
         pauseVisible();
+        if (game != null) game.updates.visible(false);
         super.onPause();
     }
 
     @Override protected void onResume() {
         super.onResume();
+        if (game != null) game.updates.visible(visible == game.view);
         resumeVisible();
     }
 
@@ -221,7 +239,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (options != null) destroy(options.view);
-        if (game != null) destroy(game.view);
+        destroyGame();
         super.onDestroy();
     }
 
@@ -240,8 +258,7 @@ public final class MainActivity extends Activity {
                     Vault.save(MainActivity.this, next.toString());
                     if (!sameServer) runOnUiThread(() -> {
                         if (game != null && !game.server.equals(next.optString("server"))) {
-                            destroy(game.view);
-                            game = null;
+                            destroyGame();
                         }
                     });
                     settingsChanged();

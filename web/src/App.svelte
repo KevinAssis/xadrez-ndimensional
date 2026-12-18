@@ -2666,6 +2666,10 @@
       if (msg.refreshOpenGame) void refreshGame();
       return;
     }
+    if (msg.type === "invitations") {
+      void refreshMyInvitations();
+      return;
+    }
     if (msg.type === "templates") {
       void refreshTemplates();
       return;
@@ -3310,6 +3314,7 @@
     try {
       const g = await post<GameDetail>(`/invitations/${inv.id}/accept`);
       game = g;
+      setGameLink(g.id);
       resetBoard();
       placing = isCreatorGame() && g.status === "pre";
       message = "Convite aceito — você está inscrito no jogo!";
@@ -7349,6 +7354,12 @@
         class:mobile-game-tools={game.status !== "pre" && mobileGameShortcuts}>
         <!-- ============ PRE: tudo inline, rola a página ============ -->
         {#if game.status === "pre"}
+          {@const invitation = myInvitations.find((item) => item.gameId === game?.id)}
+          {#if invitation}
+            <div class="actions">
+              <button on:click={() => acceptInvitation(invitation)} disabled={loading}>Aceitar convite de {invitation.creatorName}</button>
+            </div>
+          {/if}
           <header class="pre-head">
             <div class="game-title">
               {#if editingGameId === game.id}
