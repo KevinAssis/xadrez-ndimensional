@@ -12,6 +12,7 @@ import {
   type ScoreLogEntry,
 } from "../../core/src/types";
 import { type GameRules } from "../../core/src/rules";
+import type { Random2DPreset } from "../../core/src/presets";
 
 export type GameStatus = "pre" | "active" | "finished";
 
@@ -204,6 +205,7 @@ export interface TemplateRecord {
   sizes: number[] | null;
   numPlayers: number | null;
   pieces: TemplatePiece[];
+  preset?: Random2DPreset;
   /** Planos de promoção por jogador; `null` = não armazenado no template. */
   promotions: (PromotionPlane | null)[] | null;
   /** Cores por jogo por jogador; `null` = não armazenado no template. */

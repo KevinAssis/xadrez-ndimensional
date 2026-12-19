@@ -1,5 +1,5 @@
 import { hasDeepSearch, isBotStyle, isBotLevel, isBotBudget, isStrategistNodeLimit } from "../../core/src/bots";
-import { makeTemplateCatalog, TEMPLATE_CATALOG_VERSION } from "./template-catalog";
+import { COMPACT_4D_ID, makeTemplateCatalog, TEMPLATE_CATALOG_VERSION } from "./template-catalog";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -68,18 +68,28 @@ export async function loadState(
   const catalog = makeTemplateCatalog(admin.id, new Date().toISOString());
   const installedIds = new Set(stored.templates.map(item => item.id));
   const official = new Map(catalog.map(item => [item.id, item]));
-  const missing = catalog.filter(item => !installedIds.has(item.id));
   const previousVersion = stored.templateCatalogVersion ?? 0;
   const migrate = previousVersion < TEMPLATE_CATALOG_VERSION;
+  // Cada modelo só é instalado na versão em que entrou no catálogo.
+  // Um ID ausente em uma versão posterior pode ter sido excluído pelo admin.
+  const missing = catalog.filter(item => {
+    const introduced = item.preset || item.id === COMPACT_4D_ID ? 3 : 1;
+    return previousVersion < introduced && !installedIds.has(item.id);
+  });
   if (migrate) {
     stored.templates = stored.templates.map(item => {
       const updated = official.get(item.id);
-      if (previousVersion < 2 && updated && (updated.d === 3 || updated.d === 4)) {
+      if (!updated) return item;
+      if (previousVersion < 3 && (
+        /^modelo-padrao-2d-(cruz|oito-setores)-/.test(item.id) ||
+        /^modelo-padrao-(3d-faces-[346]|4d-faces-[3468])$/.test(item.id)
+      )) {
+        return { ...item, sizes: updated.sizes, promotions: updated.promotions, pieces: updated.pieces };
+      }
+      if (previousVersion < 2 && (updated.d === 3 || updated.d === 4)) {
         return { ...item, pieces: updated.pieces };
       }
-      if (updated || previousVersion >= 1 || item.name.startsWith("Legado · ")) return item;
-      const label = ["Legado", item.d ? `${item.d}D` : null, item.numPlayers, item.name];
-      return { ...item, name: label.filter(Boolean).join(" · ") };
+      return item;
     });
     stored.templateCatalogVersion = TEMPLATE_CATALOG_VERSION;
   }

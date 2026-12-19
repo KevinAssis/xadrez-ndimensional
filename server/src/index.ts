@@ -8,6 +8,8 @@ import express, { type Request, type Response } from "express";
 import {
   Board,
   standard2D,
+  isRandom2DPreset,
+  random2D,
   applyMoveTime,
   hasFlagged,
   MAX_TIME_MS,
@@ -855,8 +857,8 @@ app.post("/api/games", (req: Request, res: Response) => {
     }
     let board: Board;
     let players: GamePlayer[];
-    if (body.preset === "standard") {
-      board = standard2D(body.duckChess);
+    if (body.preset === "standard" || isRandom2DPreset(body.preset)) {
+      board = body.preset === "standard" ? standard2D(body.duckChess) : random2D(body.preset, body.duckChess);
       players = Array.from({ length: 2 }, (_, i) => ({ id: i, userId: null, guestName: null }));
     } else {
       const dimensions = body.dimensions;
@@ -931,7 +933,7 @@ app.post("/api/games", (req: Request, res: Response) => {
       }
     }
 
-    const numColors = body.preset === "standard" ? 2 : Number(body.numPlayers);
+    const numColors = board.numPlayers;
     const playerColors = parsePlayerColors(body.playerColors, numColors);
     const timeControl = parseTimeControl(body.timeControl);
     const rules = parseRules(body.rules, board.numPlayers, board.d, board.duckChess);
@@ -2171,6 +2173,7 @@ function publicTemplate(t: TemplateRecord) {
     d: t.d,
     sizes: t.sizes ? [...t.sizes] : null,
     numPlayers: t.numPlayers,
+    preset: t.preset,
     pieces: t.pieces.map((p) => ({
       position: [...p.position],
       kind: p.kind,
@@ -2346,7 +2349,7 @@ app.post("/api/templates", (req: Request, res: Response) => {
   }
 });
 
-// Exclusão: apenas o criador do template.
+// Exclusão: criador do modelo ou administrador.
 app.delete("/api/templates/:id", (req: Request, res: Response) => {
   const t = templates.get(req.params.id);
   if (!t) return res.status(404).json({ error: "modelo não encontrado" });
@@ -2355,10 +2358,11 @@ app.delete("/api/templates/:id", (req: Request, res: Response) => {
   if (u.id !== t.creatorId && !isAdmin(u)) {
     return res
       .status(403)
-      .json({ error: "apenas o criador pode excluir o modelo" });
+      .json({ error: "apenas o criador ou o administrador pode excluir o modelo" });
   }
+  saveState([...users.values()], [...games.values()],
+    [...templates.values()].filter(template => template.id !== t.id), [...transfers.values()]);
   templates.delete(t.id);
-  persist();
   notify({ type: "templates" });
   res.status(204).json({ ok: true });
 });

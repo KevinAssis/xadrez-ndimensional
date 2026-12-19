@@ -23,6 +23,8 @@
     displayMs,
     defaultRules,
     PROMOTION_KINDS,
+    RANDOM_2D_PRESETS,
+    type Random2DPreset,
     playersInCheck,
     teamScore,
     type TimeControl,
@@ -203,6 +205,7 @@
     sizes: number[] | null;
     numPlayers: number | null;
     pieces: TemplatePiece[];
+    preset?: Random2DPreset;
     promotions?: (null | { axis: number; value: number })[] | null;
     playerColors?: (string | null)[] | null;
     teams?: number[];
@@ -214,6 +217,7 @@
   const API = "/api";
   const USER_KEY = "xadrez-user-id";
   const TPL_KEY = "xadrez-templates";
+  const TPL_FAVORITES_KEY = "xadrez-template-favorites";
   const SORT_KEY = "xadrez-sort";
   const CHAT_HIDE_KEY = "xadrez-chat-hide-spec";
 
@@ -312,6 +316,7 @@
   // Templates de tabuleiro: pessoais (localStorage) + globais (backend).
   let templates: BoardTemplate[] = [];
   let localTemplates: BoardTemplate[] = loadLocalTemplates();
+  let templateFavorites = loadTemplateFavorites();
   let selectedTemplateId: string | null = null;
   // "Salvar como modelo" (tela de configuração, só o criador).
   let saveTplOpen = false;
@@ -3405,22 +3410,45 @@
   // ---------- templates de tabuleiro ----------
 
   $: allTemplates = [...localTemplates, ...templates];
-  $: templateGroups = [
-    ...[2, 3, 4].map(d => ({
-      label: `${d}D`,
-      items: templates.filter(t => !t.name.startsWith("Legado · ") && t.d === d)
-        .sort((a, b) => (a.numPlayers ?? 0) - (b.numPlayers ?? 0)),
-    })),
-    { label: "Modelos pessoais", items: localTemplates },
-    { label: "Outros modelos globais", items: templates.filter(t => t.name.startsWith("Legado · ") || !t.d) },
-  ].filter(group => group.items.length > 0);
+  $: templateGroups = groupTemplates(allTemplates, templateFavorites);
   $: selectedTemplate =
     allTemplates.find((t) => t.id === selectedTemplateId) ?? null;
   // Deletáveis daqui: pessoais (local) + globais criados por você
   // (o admin pode excluir qualquer template global).
-  $: deletableTemplates = allTemplates.filter(
+  $: deletableTemplateIds = new Set(allTemplates.filter(
     (t) => !t.creatorId || t.creatorId === user?.id || isAdminName(user)
-  );
+  ).map(t => t.id));
+
+  function groupTemplates(items: BoardTemplate[], favorites: Set<string>) {
+    const sorted = [...items].sort((a, b) =>
+      (a.d ?? 5) - (b.d ?? 5) || (a.numPlayers ?? 25) - (b.numPlayers ?? 25) ||
+      Number(favorites.has(b.id)) - Number(favorites.has(a.id)) || a.name.localeCompare(b.name, "pt-BR"));
+    const groups = new Map<string, BoardTemplate[]>();
+    for (const item of sorted) {
+      const label = `${item.d ? `${item.d}D` : "Dimensão livre"} · ${item.numPlayers ? `${item.numPlayers} jogadores` : "Nº de jogadores livre"}`;
+      const group = groups.get(label);
+      if (group) group.push(item);
+      else groups.set(label, [item]);
+    }
+    return [...groups].map(([label, items]) => ({ label, items }));
+  }
+
+  function loadTemplateFavorites(): Set<string> {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(TPL_FAVORITES_KEY) ?? "[]");
+      return new Set(Array.isArray(saved) ? saved.filter(id => typeof id === "string") : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function toggleTemplateFavorite(id: string): void {
+    const favorites = new Set(templateFavorites);
+    if (favorites.has(id)) favorites.delete(id);
+    else favorites.add(id);
+    localStorage.setItem(TPL_FAVORITES_KEY, JSON.stringify([...favorites]));
+    templateFavorites = favorites;
+  }
 
   function loadLocalTemplates(): BoardTemplate[] {
     try {
@@ -3460,6 +3488,7 @@
     if (t.promotions?.some((p) => p !== null)) parts.push("planos de promoção");
     if (t.playerColors?.some((c) => c !== null)) parts.push("cores próprias");
     if (t.teams) parts.push(`${new Set(t.teams).size} times`);
+    if (t.preset) return [...parts, RANDOM_2D_PRESETS[t.preset].description].join(" · ");
     const walls = t.pieces.filter((p) => p.kind === "wall").length;
     if (walls > 0) parts.push(`${walls} parede${walls === 1 ? "" : "s"}`);
     const pieces = t.pieces.length - walls;
@@ -3562,6 +3591,7 @@
         templates = templates.filter((x) => x.id !== t.id);
       }
       if (selectedTemplateId === t.id) selectedTemplateId = null;
+      if (templateFavorites.has(t.id)) toggleTemplateFavorite(t.id);
       message = "Modelo excluído.";
     } catch (e) {
       error = e instanceof Error ? e.message : "erro";
@@ -3586,14 +3616,16 @@
     return slots;
   }
 
-  async function createGame(preset?: "standard" | "duck"): Promise<void> {
+  async function createGame(preset?: "standard" | "duck" | Random2DPreset): Promise<void> {
     loading = true;
     error = "";
     try {
       let body: Record<string, unknown>;
       if (preset) {
         selectedTemplateId = null; // o preset ignora o template
-        body = { preset: "standard", duckChess: preset === "duck", gameName: preset === "duck" ? "Pato 8×8" : "Padrão 8×8" };
+        body = preset === "standard" || preset === "duck"
+          ? { preset: "standard", duckChess: preset === "duck", gameName: preset === "duck" ? "Pato 8×8" : "Padrão 8×8" }
+          : { preset, gameName: RANDOM_2D_PRESETS[preset].name };
       } else {
         const sizes = setupSizes.split(",").map(Number);
         if (sizes.some((s) => !Number.isInteger(s) || s < 2)) {
@@ -3632,6 +3664,7 @@
             selectedTemplate.promotions?.[slot] ?? null);
         }
         if (Array.isArray(selectedTemplate?.teams)) body.teams = modelTeams(selectedTemplate.teams, numPlayers);
+        if (selectedTemplate?.preset) body.preset = selectedTemplate.preset;
         if (selectedTemplate && Array.isArray(selectedTemplate.playerColors)) {
           body.playerColors = selectedTemplate.playerColors;
         }
@@ -6106,11 +6139,10 @@
     font-size: 0.85rem;
   }
   .tpl-management summary { cursor: pointer; }
-  .tpl-manage {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 8px;
+  .tpl-management ul {
+    list-style: none;
+    padding: 0;
+    margin: 4px 0 0;
   }
   .tpl-chip {
     display: inline-flex;
@@ -6122,7 +6154,7 @@
     font-size: 0.8rem;
     font-weight: 600;
   }
-  .tpl-del {
+  .tpl-del, .tpl-favorite {
     padding: 0 5px;
     font-size: 0.72rem;
     line-height: 1.4;
@@ -6586,7 +6618,7 @@
             {#each templateGroups as group (group.label)}
               <optgroup label={group.label}>
                 {#each group.items as t (t.id)}
-                  <option value={t.id}>{t.name}</option>
+                  <option value={t.id}>{templateFavorites.has(t.id) ? "★ " : ""}{t.name}</option>
                 {/each}
               </optgroup>
             {/each}
@@ -6594,24 +6626,30 @@
           {#if selectedTemplate}
             <p class="hint">{templateSummary(selectedTemplate)}</p>
           {/if}
-          {#if deletableTemplates.length > 0}
-            <details class="tpl-management">
-              <summary>Gerenciar modelos</summary>
-              <div class="tpl-manage">
-                {#each deletableTemplates as t (t.id)}
-                  <span class="tpl-chip">
-                    {t.name}{t.creatorId !== undefined ? ` · ${t.creatorName ?? "?"}` : ""}
-                    <button
-                      class="tpl-del"
-                      title="Excluir modelo"
-                      aria-label="Excluir modelo {t.name}"
-                      on:click={() => deleteTemplate(t)}
-                    >✕</button>
-                  </span>
-                {/each}
-              </div>
-            </details>
-          {/if}
+          <details class="tpl-management">
+            <summary>Gerenciar modelos</summary>
+            {#each templateGroups as group (group.label)}
+              <details class="tpl-management">
+                <summary>{group.label}</summary>
+                <ul>
+                  {#each group.items as t (t.id)}
+                    <li class="tpl-chip">
+                      <button class="tpl-favorite" type="button" aria-pressed={templateFavorites.has(t.id)}
+                        title={templateFavorites.has(t.id) ? "Remover dos favoritos" : "Favoritar modelo"}
+                        aria-label="Favoritar modelo {t.name}" on:click={() => toggleTemplateFavorite(t.id)}
+                      >{templateFavorites.has(t.id) ? "★" : "☆"}</button>
+                      {t.name}
+                      {#if deletableTemplateIds.has(t.id)}
+                        <button class="tpl-del" type="button" title="Excluir modelo"
+                          aria-label="Excluir modelo {t.name}" on:click={() => deleteTemplate(t)} disabled={loading}
+                        >✕</button>
+                      {/if}
+                    </li>
+                  {/each}
+                </ul>
+              </details>
+            {/each}
+          </details>
         {/if}
 
         <label for="dimensions">Dimensões</label>
@@ -6633,6 +6671,7 @@
           id="num-players"
           value={setupNumPlayers}
           on:change={onPlayerCountSelect}
+          disabled={!!selectedTemplate?.preset}
         >
           {#each range(23) as i}
             <option value={String(i + 2)}>{i + 2}</option>
@@ -6673,6 +6712,9 @@
             Padrão 8x8
           </button>
           <button class="secondary" on:click={() => createGame("duck")} disabled={loading}>Pato 8×8</button>
+          {#each Object.entries(RANDOM_2D_PRESETS) as [preset, { name }] (preset)}
+            <button class="secondary" on:click={() => createGame(preset as Random2DPreset)} disabled={loading}>{name}</button>
+          {/each}
         </div>
       </div>
 

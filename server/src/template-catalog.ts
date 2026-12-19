@@ -1,7 +1,9 @@
-import { NO_PLAYER, standard2D, type PieceKind, type PromotionPlane } from "../../core/src/index";
+import { NO_PLAYER, RANDOM_2D_PRESETS, standard2D, type PieceKind, type PromotionPlane, type Random2DPreset } from "../../core/src/index";
 import type { TemplatePiece, TemplateRecord } from "./types";
 
-export const TEMPLATE_CATALOG_VERSION = 2;
+export const TEMPLATE_CATALOG_VERSION = 3;
+const COMPACT_4D_LAYOUT = "4d-quatro-bastioes";
+export const COMPACT_4D_ID = `modelo-padrao-${COMPACT_4D_LAYOUT}`;
 
 type LayoutPiece = readonly [kind: PieceKind, position: readonly number[]];
 type WallRule = (position: number[]) => boolean;
@@ -94,20 +96,30 @@ function cross2D(side: number, depth: number, variant: boolean): Layout {
       : ["rook", "knight", "bishop", "king", "queen", "bishop", "knight", "rook"];
   const columns = back.map((_, index) => depth + index);
   const formation: LayoutPiece[] = back.map((kind, index) => [kind, [0, columns[index]]]);
+  const pawnFiles = depth === 2 ? columns.slice(1, -1) : columns;
+  const cornerWalls = cutCorners(side, depth);
+  const group = orientations(2, [[2, -1]]);
+  const wingWalls = new Set(depth === 2
+    ? group.flatMap(orientation => [columns[0], columns.at(-1)!]
+      .map(file => orient([1, file], orientation, side - 1).join()))
+    : []);
   return layout(`2d-cruz-${side}`, `${variant ? "Variante" : "Padrão"} · 2D · 4 · Cruz ${side}×${side}`,
-    2, side, orientations(2, [[2, -1]]), [...formation, ...pawnRow(1, columns)],
-    Math.floor(side / 2), cutCorners(side, depth));
+    2, side, group, [...formation, ...pawnRow(1, pawnFiles)],
+    Math.floor(side / 2), position => cornerWalls(position) || wingWalls.has(position.join()));
 }
 
 function eightArms(side: 18 | 22): Layout {
   const back: PieceKind[] = side === 18
-    ? ["rook", "knight", "king", "bishop", "knight", "rook"]
-    : ["rook", "knight", "bishop", "king", "queen", "bishop", "knight", "rook"];
+    ? ["rook", "knight", "king", "knight", "rook"]
+    : ["rook", "knight", "bishop", "king", "queen", "knight", "rook"];
   const columns = back.map((_, index) => index + 3);
   const formation: LayoutPiece[] = back.map((kind, index) => [kind, [0, columns[index]]]);
+  const group = orientations(2, [[2, -1], [1, -2]]);
+  const dividers = new Set(group.map(orientation => orient([0, side / 2 - 1], orientation, side - 1).join()));
+  const cornerWalls = cutCorners(side, 3);
   return layout(`2d-oito-setores-${side}`, `${side === 22 ? "Padrão" : "Variante"} · 2D · 8 · Oito setores ${side}×${side}`,
-    2, side, orientations(2, [[2, -1], [1, -2]]), [...formation, ...pawnRow(1, columns)],
-    side / 2 + 1, cutCorners(side, 3));
+    2, side, group, [...formation, ...pawnRow(1, columns)],
+    side / 2 + 1, position => cornerWalls(position) || dividers.has(position.join()));
 }
 
 /** Uma formação de nove casas, simétrica pela diagonal do plano de fundo. */
@@ -122,12 +134,12 @@ function planarArmy(offset: number): LayoutPiece[] {
   ]));
 }
 
-function addFourthAxis(formation: LayoutPiece[], center: number): LayoutPiece[] {
+function addFourthAxis(formation: LayoutPiece[], center: number, lateral = 3): LayoutPiece[] {
   return [
     ...formation.map(([kind, position]): LayoutPiece => [kind, [...position, center]]),
     ...[-1, 1].flatMap((side): LayoutPiece[] => [
-      ["balloon", [0, 3, 3, center + side]],
-      ["pawn", [1, 3, 3, center + side]],
+      ["balloon", [0, lateral, lateral, center + side]],
+      ["pawn", [1, lateral, lateral, center + side]],
     ]),
   ];
 }
@@ -176,7 +188,6 @@ function broadFront(d: number): Layout {
     orientations(d, [reflection(d, 0)]), [...rear, ...front], 7);
 }
 
-const face3D = planarArmy(2);
 const sectors3D: LayoutPiece[] = [
   ["king", [0, 2, 2]], ["knight", [0, 2, 3]], ["rook", [0, 3, 2]], ["unicorn", [0, 3, 3]],
   ["bishop", [1, 2, 2]], ["queen", [1, 3, 3]],
@@ -185,6 +196,32 @@ const sectors3D: LayoutPiece[] = [
 // Multiplicações por i e j, seguidas pela permutação cíclica de i, j e k.
 // As 24 orientações levam o mesmo campo às 24 faces quadradas, orientando o avanço.
 const quaternion: Orientation[] = [[2, -1, 4, -3], [3, -4, -1, 2], [1, 3, 4, 2]];
+
+function compact4D(): Layout {
+  const rear: PieceKind[][] = [
+    ["bishop", "queen", "rook"],
+    ["king", "unicorn", "knight"],
+    ["rook", "knight", "balloon"],
+  ];
+  const formation = rear.flatMap((row, y) => row.map((kind, w): LayoutPiece => [kind, [0, 0, y + 1, w + 1]]));
+  // Cada camada abre casas para desenvolver peças sem expor a formação inicial.
+  const pawnLayers = [
+    { x: 0, z: 1, rows: [".PP", ".PP", "P.."] },
+    { x: 1, z: 0, rows: ["PPP", "PPP", "PPP"] },
+    { x: 1, z: 1, rows: ["PP.", ".P.", "PP."] },
+  ];
+  for (const { x, z, rows } of pawnLayers) {
+    rows.forEach((row, y) => [...row].forEach((cell, w) => {
+      if (cell === "P") formation.push(["pawn", [x, z, y + 1, w + 1]]);
+    }));
+  }
+  return layout(COMPACT_4D_LAYOUT, "Quatro bastiões 5×5×5×5", 4, 5,
+    orientations(4, [quaternion[0]]), formation, 4, position => {
+      const edge = (value: number) => value === 0 || value === 4;
+      const [x, z, y, w] = position.map(edge);
+      return ((x || z) && y && w) || (x && z && (y || w));
+    });
+}
 // As quatro peças repetidas e os peões espelham os dois eixos da face.
 const face4D: LayoutPiece[] = [
   ["king", [0, 0, 3, 3]], ["queen", [1, 2, 4, 4]], ["bishop", [0, 2, 4, 4]],
@@ -195,17 +232,27 @@ const face4D: LayoutPiece[] = [
 ];
 
 function faces3D(d: number, players: number, label: string, generators: Orientation[], sector: boolean): Layout {
-  const formation = sector ? sectors3D : face3D;
+  const side = sector ? 8 : 9;
+  const offset = players === 4 ? 1 : 3;
+  const formation = sector ? sectors3D : planarArmy(offset);
+  const army = d === 3 ? formation : sector ? addFourthAxis(formation, 3) : addFourthAxis(formation, 4, offset + 1);
+  const walls = sector ? cutCorners(side, 2, 2, 3) : players === 4 ? undefined : (position: number[]) =>
+    position.slice(0, 3).map(value => Math.min(value, side - 1 - value)).sort().join() === "1,2,3";
   return layout(`${d}d-faces-${players}`, `Padrão · ${d}D · ${players} · ${label}`,
-    d, 8, orientations(d, generators.map(generator => d === 4 ? [...generator, 4] : generator)),
-    d === 3 ? formation : addFourthAxis(formation, 3), 5, cutCorners(8, 2, 2, 3));
+    d, side, orientations(d, generators.map(generator => d === 4 ? [...generator, 4] : generator)),
+    army, 5, walls);
 }
 
 function faces4D(players: number, label: string, generators: Orientation[], depth: number): Layout {
+  const spread = players === 4 || players === 8;
+  const side = spread ? 9 : 8;
+  const formation: LayoutPiece[] = spread
+    ? face4D.map(([kind, [x, z, y, w]]) => [kind, [x, z, y + 1, w + 1]])
+    : face4D;
   return layout(`4d-faces-${players}${depth === 2 ? "-largas" : ""}`,
-    `${depth === 3 ? "Padrão" : "Variante"} · 4D · ${players} · ${label}`, 4, 8,
-    orientations(4, generators), face4D, 4,
-    cutCorners(8, depth, 3));
+    `${depth === 3 ? "Padrão" : "Variante"} · 4D · ${players} · ${label}`, 4, side,
+    orientations(4, generators), formation, spread ? 5 : 4,
+    spread ? undefined : cutCorners(side, depth, 3));
 }
 
 export function makeTemplateCatalog(creatorId: string, createdAt: string): TemplateRecord[] {
@@ -226,6 +273,11 @@ export function makeTemplateCatalog(creatorId: string, createdAt: string): Templ
       sizes: [8, 8], numPlayers: 2, promotions: classic.promotions,
       pieces: [...classic.iterPieces()].map(([position, piece]) => ({ position: [...position], kind: piece.kind, player: piece.player })),
     },
+    ...Object.entries(RANDOM_2D_PRESETS).map(([preset, { name, rows }]): Layout => ({
+      id: `modelo-padrao-2d-${preset}`, name, preset: preset as Random2DPreset, d: 2,
+      sizes: [rows, 8], numPlayers: 2, promotions: [{ axis: 0, value: rows - 1 }, { axis: 0, value: 0 }],
+      pieces: [],
+    })),
     cross2D(14, 3, false), cross2D(12, 2, true), cross2D(10, 2, true), cross2D(8, 2, true),
     opposingFields(2, 4, false), eightArms(22), eightArms(18),
     opposingFields(3, 2, false), opposingFields(3, 2, true), broadFront(3),
@@ -242,6 +294,7 @@ export function makeTemplateCatalog(creatorId: string, createdAt: string): Templ
     faces3D(4, 3, "Três faces adjacentes", [cycle], false),
     faces4D(4, "Quatro faces quadradas", [quaternion[0]], 3),
     opposingFields(4, 4, false),
+    compact4D(),
     faces3D(4, 6, "Seis faces", [cycle, inverse], false),
     faces4D(8, "Oito faces quadradas", quaternion.slice(0, 2), 3),
     opposingFields(4, 8, false),

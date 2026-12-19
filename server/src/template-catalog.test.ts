@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Board } from "../../core/src/board";
 import { legalMovesFor } from "../../core/src/moves";
-import { kingUnderAttack } from "../../core/src/rules";
-import { makeTemplateCatalog } from "./template-catalog";
+import { random2D } from "../../core/src/presets";
+import { VARIANT_KINDS } from "../../core/src/piece-catalog";
+import { isSquareAttacked, kingUnderAttack } from "../../core/src/rules";
+import { COMPACT_4D_ID, makeTemplateCatalog } from "./template-catalog";
 import type { TemplateRecord } from "./types";
 
 const catalog = makeTemplateCatalog("admin", "2026-01-01T00:00:00.000Z");
@@ -19,6 +21,7 @@ function symmetricPlayers(model: TemplateRecord, board: Board): Set<number> {
   const equivalent = new Set<number>();
   const pieces = [...model.pieces].sort((a, b) => b.player - a.player);
   for (const order of permutations(sizes.map((_, axis) => axis))) {
+    if (order.some((axis, target) => sizes[axis] !== sizes[target])) continue;
     for (let flips = 0; flips < 2 ** d; flips++) {
       const transform = (position: readonly number[]) => order.map((axis, target) =>
         flips & (1 << target) ? sizes[target] - 1 - position[axis] : position[axis]);
@@ -55,7 +58,7 @@ function connected(board: Board, start: readonly number[], expected: number) {
   assert.equal(visited.size, expected, "casas isoladas pelas paredes");
 }
 
-for (const model of catalog) test(model.name, () => {
+for (const model of catalog.filter(model => !model.preset)) test(model.name, () => {
   const turnOrder = Array.from({ length: model.numPlayers! }, (_, slot) => slot);
   const board = new Board({
     dimensions: model.d!, sizes: model.sizes!, numPlayers: model.numPlayers!,
@@ -87,6 +90,13 @@ for (const model of catalog) test(model.name, () => {
     const kings = army.filter(([, piece]) => piece.kind === "king");
     assert.equal(kings.length, 1);
     assert.equal(kingUnderAttack(board, slot, kings[0][0]), false);
+    if (model.d === 2 || model.id === COMPACT_4D_ID || model.sizes?.[0] === 9) {
+      for (const [target, piece] of board.iterPieces()) {
+        if (piece.player >= 0 && !board.allied(slot, piece.player)) {
+          assert.equal(isSquareAttacked(board, target, slot), false, `ameaça inicial em ${target}`);
+        }
+      }
+    }
     const { axis, value } = board.promotions[slot]!;
     const pawns = army.filter(([, piece]) => piece.kind === "pawn");
     assert(pawns.some(([start]) => {
@@ -101,3 +111,40 @@ for (const model of catalog) test(model.name, () => {
     }), `sem rota de promoção para a vaga ${slot + 1}`);
   }
 });
+
+for (const { preset, name, sizes } of catalog) {
+  if (!preset) continue;
+  test(`${name} sorteia exércitos equivalentes sem ameaças iniciais`, () => {
+    let seed = 960;
+    const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+    const formations = new Set<string>();
+    const kinds = new Set<string>();
+    let pawnsInRear = false;
+    for (let i = 0; i < (preset === "chess960" ? 200 : 4096); i++) {
+      const board = random2D(preset, false, random);
+      assert.deepEqual(board.sizes, sizes);
+      const army = [...board.iterPieces(0)];
+      const walls = [...board.iterPieces()].filter(([, piece]) => piece.kind === "wall").length;
+      if (walls) connected(board, board.kingPos(0)!, board.sizes[0] * board.sizes[1] - walls);
+      assert.equal(army.filter(([, piece]) => piece.kind === "pawn").length, 8);
+      assert.equal(army.filter(([, piece]) => piece.kind === "king").length, 1);
+      const kingFile = board.kingPos(0)![1];
+      if (preset !== "chess960-pawns") {
+        const rooks = army.filter(([, piece]) => piece.kind === "rook").map(([[, file]]) => file);
+        const bishops = army.filter(([, piece]) => piece.kind === "bishop").map(([[, file]]) => file);
+        assert(rooks[0] < kingFile && kingFile < rooks[1]);
+        assert.notEqual(bishops[0] % 2, bishops[1] % 2);
+      }
+      for (const [[row, file], piece] of army) {
+        kinds.add(piece.kind);
+        assert.equal(board.get([board.sizes[0] - 1 - row, file])?.kind, piece.kind);
+        assert.equal(isSquareAttacked(board, [row, file], 1), false);
+        if (piece.kind === "pawn" && row === 0) pawnsInRear = true;
+      }
+      formations.add(army.map(([pos, piece]) => `${pos}:${piece.kind}`).join(";"));
+    }
+    assert(formations.size > 100);
+    assert.equal(pawnsInRear, preset === "chess960-pawns");
+    if (preset !== "chess960") assert.deepEqual(VARIANT_KINDS.filter(kind => !kinds.has(kind)), []);
+  });
+}
