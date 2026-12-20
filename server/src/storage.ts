@@ -142,6 +142,7 @@ export async function loadState(
         players: r.players.map((p) => ({
           id: p.id,
           reserveTakenOver: p.reserveTakenOver === true,
+          mergedAccount: p.mergedAccount === true || undefined,
           userId: p.userId ?? null,
           guestName: p.botLevel === "estrategista" && p.guestName === "Bot Estrategista"
             ? "Bot" : p.guestName ?? null,
@@ -494,12 +495,14 @@ function normalizeInvitations(
     const slot = typeof o.slot === "number" ? o.slot : NaN;
     if (!userId || !Number.isInteger(slot) || slot < 0 || slot >= players.length)
       continue;
-    if (!knownUsers.has(userId) || seen.has(userId) ||
-        players.some(p => p.userId === userId && p.guestName === null)) continue;
+    const guestName = typeof o.guestName === "string" ? o.guestName.trim().slice(0, 50) || undefined : undefined;
+    if (!knownUsers.has(userId) || (!guestName &&
+        (seen.has(userId) || players.some(p => p.userId === userId && p.guestName === null)))) continue;
     const p = players[slot];
     if (!p || p.userId !== null || p.guestName !== null) continue;
-    seen.add(userId);
+    if (!guestName) seen.add(userId);
     out.push({
+      guestName,
       id: typeof o.id === "string" && o.id ? o.id : `inv-${out.length}-${userId}`,
       userId,
       slot,

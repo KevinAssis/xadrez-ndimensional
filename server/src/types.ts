@@ -49,6 +49,8 @@ export interface Invitation {
   slot: number;
   /** ISO timestamp do convite. */
   invitedAt: string;
+  /** Nome preservado quando duas contas com vagas no jogo são mescladas. */
+  guestName?: string;
 }
 
 /** Mensagem de chat (jogadores E expectadores falam; persistida por jogo). */
@@ -121,6 +123,7 @@ export interface Championship {
   scoring: ChampionshipScoring;
   reserveBot?: ReserveBotConfig | null;
   cancelledAt?: string;
+  fixtureBatches?: ChampionshipBatch[];
 }
 
 export type FixtureSource = string | { winnerOf: string };
@@ -132,6 +135,29 @@ export interface ChampionshipFixture {
   replayOf?: string;
   replayDelayMs?: number;
   initialBoard?: BoardSnapshot;
+  onAvailability?: true;
+}
+
+export interface FixtureSetup {
+  board: BoardSnapshot;
+  control: TimeState["control"];
+  rules: GameRules;
+  playerColors: (string | null)[];
+  playerOutlineColors: (string | null)[];
+}
+
+export interface QueuedFixture {
+  id: string;
+  name: string;
+  sources: FixtureSource[];
+  round?: number;
+}
+
+export interface ChampionshipBatch {
+  setup: FixtureSetup;
+  earliest: string;
+  permutationRevision?: string;
+  pending: QueuedFixture[];
 }
 
 interface ChampionshipSchedule {
@@ -143,6 +169,7 @@ interface ChampionshipSchedule {
 
 export interface GamePlayer {
   reserveTakenOver?: boolean;
+  mergedAccount?: boolean;
   botStyle?: import("../../core/src/bots").BotStyle;
   botLevel?: import("../../core/src/bots").BotLevel;
   botThinkMs?: number;

@@ -21,11 +21,12 @@ export function championshipStandings(
     const result = match.status === "finished" ? match.result : null;
     for (const slot of match.players) {
       if (!slot.userId) continue;
-      const id = slot.guestName
-        ? JSON.stringify([slot.userId, slot.botLevel ? "bot" : "guest", slot.guestName])
+      const guestName = slot.mergedAccount ? null : slot.guestName;
+      const id = guestName
+        ? JSON.stringify([slot.userId, slot.botLevel ? "bot" : "guest", guestName])
         : slot.userId;
       if (!standings.has(id)) {
-        standings.set(id, { id, name: slot.guestName ?? playerName(slot.userId), played: 0, timeouts: 0, points: 0 });
+        standings.set(id, { id, name: guestName ?? playerName(slot.userId), played: 0, timeouts: 0, points: 0 });
       }
       if (!result) continue;
       const entry = points.get(id) ?? { hundredths: 0, timedOut: false };
@@ -85,4 +86,40 @@ export function eliminationRounds(players: string[], seats: number): number[] {
   const rounds = preliminary ? [preliminary] : [];
   for (let remaining = power; remaining >= seats; remaining /= seats) rounds.push(remaining / seats);
   return rounds;
+}
+
+type ScheduledMatch = Pick<GameRecord, "status" | "scheduledAt" | "players" | "invitations" | "fixture">;
+
+export function scheduledPlayers(match: ScheduledMatch): Set<string> {
+  const players = new Set(match.invitations.map(invitation => invitation.userId));
+  for (const { userId } of match.players) if (userId) players.add(userId);
+  for (const source of match.fixture?.sources ?? []) if (typeof source === "string") players.add(source);
+  return players;
+}
+
+export function scheduledChampionshipSlots(matches: Iterable<ScheduledMatch>): Map<number, Set<string>> {
+  const slots = new Map<number, Set<string>>();
+  for (const match of matches) {
+    if (match.status === "finished" || !match.scheduledAt) continue;
+    const at = Date.parse(match.scheduledAt);
+    const occupied = slots.get(at) ?? new Set();
+    for (const player of scheduledPlayers(match)) occupied.add(player);
+    slots.set(at, occupied);
+  }
+  return slots;
+}
+
+export function reserveMatchTime(
+  slots: Map<number, Set<string>>, players: Iterable<string>, first: number, interval: number,
+): number | null {
+  const lineup = [...new Set(players)];
+  let at = first;
+  while (lineup.some(id => slots.get(at)?.has(id))) {
+    if (interval <= 0) return null;
+    at += interval;
+  }
+  const occupied = slots.get(at) ?? new Set();
+  for (const id of lineup) occupied.add(id);
+  slots.set(at, occupied);
+  return at;
 }

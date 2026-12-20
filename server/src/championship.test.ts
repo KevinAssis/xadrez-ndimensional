@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { Board } from "../../core/src/board";
 import { defaultRules } from "../../core/src/rules";
 import { newTimeState } from "../../core/src/time";
-import { championshipStandings, eliminationRounds, matchPermutations } from "./championship";
+import { championshipStandings, eliminationRounds, matchPermutations, reserveMatchTime, scheduledChampionshipSlots } from "./championship";
 
 test("soma pontos de todos os jogadores elegíveis, inclusive quem perdeu a partida", () => {
   const board = new Board({
@@ -58,4 +58,26 @@ test("monta chaves completas com passagens diretas quando necessário", () => {
   assert.deepEqual(eliminationRounds(["a", "b", "c", "d", "e"], 2), [1, 2, 1]);
   assert.deepEqual(eliminationRounds(["a", "b", "c", "d", "e"], 3), [1, 1]);
   assert.throws(() => eliminationRounds(["a", "b", "c", "d"], 3), /partidas completas/);
+});
+
+test("compartilha o horário entre escalações diferentes e preserva as vagas dos convites", () => {
+  const at = Date.parse("2026-12-22T19:00:00Z");
+  const interval = 60_000;
+  const slots = scheduledChampionshipSlots([{
+    status: "pre",
+    scheduledAt: new Date(at).toISOString(),
+    players: [{ id: 0, userId: "a", guestName: null }],
+    invitations: [{ id: "convite", userId: "b", slot: 1, invitedAt: "2026-12-22T18:00:00Z" }],
+  }, {
+    status: "active",
+    scheduledAt: new Date(at).toISOString(),
+    players: [{ id: 0, userId: "e", guestName: null }],
+    invitations: [],
+  }]);
+  assert.equal(reserveMatchTime(slots, ["e", "f"], at, 0), null);
+  assert.equal(reserveMatchTime(slots, ["c", "d"], at, interval), at);
+  assert.equal(reserveMatchTime(slots, ["b", "c"], at, 0), null);
+  assert.equal(reserveMatchTime(slots, ["a", "c"], at, interval), at + interval);
+  assert.equal(reserveMatchTime(slots, ["b", "d"], at, interval), at + interval);
+  assert.equal(reserveMatchTime(slots, ["c", "d"], at, interval), at + interval * 2);
 });

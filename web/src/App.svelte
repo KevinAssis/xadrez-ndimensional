@@ -171,6 +171,7 @@
     reserveBot?: ReserveBotConfig | null;
     cancelledAt?: string;
     status: Status;
+    queuedMatches?: number;
     model: { id: string; name: string; seats: number; blocker: string | null } | null;
     matches: Array<{
       id: string;
@@ -221,6 +222,7 @@
     creatorId: string;
     creatorName: string;
     invitedAt: string;
+    scheduledAt?: string;
   };
 
   /** Usuário cadastrado (lista do picker de convites; sem dados de senha). */
@@ -300,7 +302,6 @@
   let championshipUsers: UserSummary[] = [];
   let rosterSearch = "";
   let scheduleDraft = "";
-  let intervalMinutes = 60;
   let scheduleEdit = "";
   let createPanel: HTMLDivElement;
   let game: GameDetail | null = null;
@@ -2782,21 +2783,23 @@
   }
 
   async function generateFixtures(championship: Championship): Promise<void> {
-    if (!championship.model || !scheduleDraft) return;
+    if (!championship.model) return;
     loading = true;
     error = "";
     message = "";
     try {
-      const result = await post<{ count: number }>(`/championships/${championship.id}/fixtures`, {
+      const result = await post<{ created: number; queued: number }>(`/championships/${championship.id}/fixtures`, {
         mode: fixtureMode,
         playerIds: roster,
-        scheduledAt: new Date(scheduleDraft).toISOString(),
-        intervalMinutes,
+        scheduledAt: scheduleDraft ? new Date(scheduleDraft).toISOString() : undefined,
       });
       fixturesChampionshipId = "";
       roster = [];
       scheduleDraft = "";
-      message = result.count === 1 ? "Partida criada e convites enviados." : `${result.count} partidas criadas. Os convites são enviados quando as vagas são definidas.`;
+      const created = result.created === 1 ? "Uma partida criada." : `${result.created} partidas criadas.`;
+      message = result.queued === 0 ? created : result.queued === 1
+        ? `${created} Uma partida na fila.`
+        : `${created} ${result.queued} partidas na fila.`;
       await refreshGames();
     } catch (err) {
       error = err instanceof Error ? err.message : "Não foi possível montar as partidas.";
@@ -7085,7 +7088,7 @@
                     <span class="invite-card-sep">·</span> {timeAgo(inv.invitedAt)}
                     <span class="invite-card-sep">·</span>
                   {/if}
-                  Convite de {inv.creatorName}
+                  Convite de {inv.creatorName}{#if inv.scheduledAt} · {scheduleLabel(inv.scheduledAt)}{/if}
                 </div>
               </div>
               <div class="invite-card-actions">
@@ -7182,7 +7185,7 @@
                 {#if fixtureMode === "permutations"}
                   <p class="hint">Cada atribuição de jogadores às vagas vai aparecer uma vez. Cada conta joga o mesmo número de vezes em cada posição.</p>
                 {:else if fixtureMode === "elimination"}
-                  <p class="hint">O sorteio monta a chave. Um vencedor avança por partida. Em caso de empate, o jogo agenda um desempate.</p>
+                  <p class="hint">O sorteio monta a chave. Um vencedor avança por partida. Empates geram um desempate.</p>
                 {/if}
                 <fieldset>
                   <legend>Jogadores · {roster.length} selecionados · {championship.model.seats} vagas por partida</legend>
@@ -7193,22 +7196,23 @@
                     {/each}
                   </div>
                 </fieldset>
-                <label>Início da primeira partida (horário local) <input type="datetime-local" bind:value={scheduleDraft} required /></label>
-                {#if fixtureMode !== "single"}
-                  <label>Intervalo entre partidas em minutos <input type="number" min="1" max="43200" bind:value={intervalMinutes} required /></label>
-                {/if}
+                <label>Início da primeira partida, se quiser agendar <input type="datetime-local" bind:value={scheduleDraft} /></label>
+                <p class="hint">O campeonato ocupa primeiro todos os jogadores disponíveis. As próximas partidas são criadas assim que houver vagas livres, com um convite por jogador de cada vez.</p>
                 {#if count > 512}
                   <p class="hint">O lote ultrapassa 512 partidas. Reduza o número de jogadores ou escolha a chave eliminatória.</p>
                 {:else if fixtureMode === "elimination" && roster.length >= championship.model.seats && !count}
                   <p class="hint">Para formar partidas completas, escolha 1 + um múltiplo de {championship.model.seats - 1} jogadores.</p>
                 {/if}
                 <div class="btns">
-                  <button disabled={loading || !!championship.model.blocker || !count || count > 512 || !scheduleDraft}>
-                    {fixtureMode === "single" ? "Criar partida" : count && count <= 512 ? "Criar " + count + " partidas" : "Criar partidas"}
+                  <button disabled={loading || !!championship.model.blocker || !count || count > 512}>
+                    {fixtureMode === "single" ? "Criar partida" : count && count <= 512 ? "Montar tabela de " + count + " partidas" : "Montar tabela"}
                   </button>
                   <button type="button" class="secondary" on:click={() => { fixturesChampionshipId = ""; }}>Fechar</button>
                 </div>
               </form>
+            {/if}
+            {#if championship.queuedMatches}
+              <p class="hint">{championship.queuedMatches === 1 ? "Uma partida na fila" : championship.queuedMatches + " partidas na fila"} · aguardando jogadores livres</p>
             {/if}
             {#each championship.matches as match, index (match.id)}
               {#if match.round && match.round !== championship.matches[index - 1]?.round}
@@ -8087,7 +8091,7 @@
               <h3>{championships.find(c => c.id === game?.championshipId)?.name ?? "Campeonato"}</h3>
               <p>Início agendado para {scheduleLabel(game.scheduledAt)}.</p>
               {#if game.scheduleBlocker}
-                <p class="hint">{game.scheduleBlocker} Após o horário, a partida começa assim que a configuração estiver pronta.</p>
+                <p class="hint">{game.scheduleBlocker} Após o horário, a partida começa assim que estiver pronta e os jogadores estiverem livres.</p>
               {/if}
               {#if canAdministerGame && !game.cancelledChampionship && game.status === "pre"}
                 <form class="match-schedule" on:submit|preventDefault={saveSchedule}>
@@ -9031,6 +9035,16 @@
     changeRole={async (id, admin) => {
       await patch(`/admin/users/${id}`, { isAdmin: admin });
       if (id === user?.id) await refreshAdminRole();
+    }}
+    mergeAccounts={async (fromId, toId) => {
+      const wasSource = user?.id === fromId;
+      await post("/admin/users/merge", { fromId, toId });
+      if (wasSource) {
+        if (user?.id === fromId) logout();
+        authError = "Sua conta foi mesclada. Entre com a conta de destino.";
+        return;
+      }
+      await Promise.all([refreshGames(), refreshGame(), refreshTemplates(), refreshTransfers()]);
     }}
     saveRetention={(retention) => patch("/admin/game-retention", retention)}
     onClose={() => (adminDialogOpen = false)}

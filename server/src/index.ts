@@ -32,8 +32,12 @@ import {
   hasDeepSearch, isBotStyle, parseBotLevel, isBotBudget,
   isStrategistNodeLimit, type BotMove,
 } from "../../core/src/bots";
-import { championshipStandings, eliminationRounds, matchPermutations } from "./championship";
+import {
+  championshipStandings, eliminationRounds, matchPermutations, reserveMatchTime,
+  scheduledChampionshipSlots, scheduledPlayers,
+} from "./championship";
 import { BotDispatcher } from "./bot-dispatch";
+import { transferChampionship, transferGame } from "./account-transfer";
 import { parseReserveBot } from "./reserve-bot";
 import { attachWs, notify } from "./ws";
 import {
@@ -51,7 +55,11 @@ import {
   CHAT_MAX_MESSAGES,
   isPlayerOutlineColor,
   isRetentionHours,
+  type Championship,
+  type ChampionshipBatch,
   type ChampionshipScoring,
+  type FixtureSetup,
+  type QueuedFixture,
   type ChampionshipFixture,
   type FixtureSource,
   type ChatMessage,
@@ -266,7 +274,7 @@ function pruneInvitations(g: GameRecord): void {
     const p = g.players[inv.slot];
     if (!p || slotOccupied(p)) return false;
     if (users.get(inv.userId) === undefined) return false;
-    if (g.players.some((x) => x.userId === inv.userId && x.guestName === null)) return false;
+    if (!inv.guestName && g.players.some((x) => x.userId === inv.userId && x.guestName === null)) return false;
     return true;
   });
   if (g.players.every((p) => slotOccupied(p))) g.invitations = [];
@@ -454,10 +462,12 @@ function applyFlag(g: GameRecord, p: number, now: number): void {
 function startClockTick(): void {
   setInterval(() => {
     const now = Date.now();
+    const due = [...games.values()].filter(g => g.status === "pre" && g.scheduledAt && Date.parse(g.scheduledAt) <= now)
+      .sort((a, b) => a.scheduledAt!.localeCompare(b.scheduledAt!));
+    for (const g of due) {
+      if (!startBlocker(g, now)) startGame(g, now);
+    }
     for (const g of games.values()) {
-      if (g.status === "pre" && g.scheduledAt && Date.parse(g.scheduledAt) <= now && !startBlocker(g)) {
-        startGame(g, now);
-      }
       if (g.status !== "active") continue;
       const t = g.time;
       if (t.control.kind === "none") continue;
@@ -466,6 +476,7 @@ function startClockTick(): void {
       if (hasFlagged(t, cur, now)) applyFlag(g, cur, now);
     }
     updateElimination(now);
+    updateFixtureQueues(now);
   }, 1000);
 }
 
@@ -824,6 +835,19 @@ adminRouter.patch("/users/:id", (req, res) => {
   res.sendStatus(204);
 });
 
+adminRouter.post("/users/merge", (req, res) => {
+  const { fromId, toId } = req.body ?? {};
+  if (typeof fromId !== "string" || typeof toId !== "string" || fromId === toId) {
+    return res.status(400).json({ error: "Selecione duas contas diferentes." });
+  }
+  const source = users.get(fromId);
+  const target = users.get(toId);
+  if (!source || !target) return res.status(404).json({ error: "Uma das contas não foi encontrada." });
+  if (isRootAdmin(source)) return res.status(409).json({ error: "A conta do administrador principal é permanente." });
+  applyAccountTransfer(source, target, true, true);
+  res.sendStatus(204);
+});
+
 adminRouter.get("/game-retention", (_req, res) => {
   res.json(getGameRetention());
 });
@@ -904,55 +928,46 @@ app.post("/api/transfers/:id/accept", (req: Request, res: Response) => {
     return res.status(404).json({ error: "oferta não encontrada para esta conta" });
   }
   const source = users.get(offer.fromId)!;
-  const deleteSource = !isAdmin(source);
+  applyAccountTransfer(source, target, offer.includeTemplates, false, offer.id);
+  res.sendStatus(204);
+});
+
+function applyAccountTransfer(
+  source: UserRecord,
+  target: UserRecord,
+  includeTemplates: boolean,
+  administrative: boolean,
+  offerId?: string,
+): void {
+  const deleteSource = administrative || !isAdmin(source);
   const updatedGames = new Map<string, GameRecord>();
   const updatedTemplates = new Map<string, TemplateRecord>();
   const updatedAt = new Date().toISOString();
 
-  for (const g of games.values()) {
-    const sourcePlays = isRegisteredPlayer(source, g);
-    const targetPlays = isRegisteredPlayer(target, g);
-    const targetHasOwnSlot = g.players.some((p) => p.userId === target.id && p.guestName === null);
-    const players = g.players.map((p) => p.userId === source.id ? {
-      ...p,
-      userId: target.id,
-      guestName: p.guestName ?? (targetHasOwnSlot ? source.name : null),
-    } : p);
-    const invitations = g.invitations.filter((inv) =>
-      !(deleteSource && inv.userId === source.id) && !(sourcePlays && inv.userId === target.id));
-    const fixtureChanged = g.fixture?.sources.includes(source.id);
-    if (!sourcePlays && !fixtureChanged && g.creatorId !== source.id && invitations.length === g.invitations.length) continue;
-
-    let drawProposal = g.drawProposal;
-    if (sourcePlays && targetPlays) drawProposal = null;
-    else if (drawProposal?.byUserId === source.id) drawProposal = { ...drawProposal, byUserId: target.id };
-    updatedGames.set(g.id, {
-      ...g,
-      creatorId: g.creatorId === source.id ? target.id : g.creatorId,
-      players,
-      fixture: g.fixture && fixtureChanged ? {
-        ...g.fixture, sources: g.fixture.sources.map(entry => entry === source.id ? target.id : entry),
-      } : g.fixture,
-      invitations,
-      drawProposal,
-      lastUpdatedAt: updatedAt,
-    });
+  for (const game of games.values()) {
+    const updated = transferGame(game, source, target, deleteSource, administrative, updatedAt);
+    if (updated !== game) updatedGames.set(game.id, updated);
   }
 
   for (const t of templates.values()) {
     if (t.creatorId !== source.id) continue;
-    if (offer.includeTemplates) updatedTemplates.set(t.id, { ...t, creatorId: target.id });
+    if (includeTemplates) updatedTemplates.set(t.id, { ...t, creatorId: target.id, formerCreatorName: undefined });
     else if (deleteSource) updatedTemplates.set(t.id, { ...t, formerCreatorName: source.name });
   }
 
   const nextTransfers = new Map(transfers);
   for (const pending of transfers.values()) {
-    if (pending.id === offer.id || (deleteSource && (pending.fromId === source.id || pending.toId === source.id))) {
+    if (pending.id === offerId || (deleteSource && pending.fromId === source.id)) {
       nextTransfers.delete(pending.id);
+    } else if (deleteSource && pending.toId === source.id) {
+      if (administrative && pending.fromId !== target.id) {
+        nextTransfers.set(pending.id, { ...pending, toId: target.id });
+      } else nextTransfers.delete(pending.id);
     }
   }
   const nextChampionships = [...championships.values()].map(championship =>
-    championship.creatorId === source.id ? { ...championship, creatorId: target.id } : championship);
+    transferChampionship(championship, source.id, target.id));
+  const championshipsChanged = nextChampionships.some(c => c !== championships.get(c.id));
   saveState(
     [...users.values()].filter((u) => !deleteSource || u.id !== source.id),
     [...games.values()].map((g) => updatedGames.get(g.id) ?? g),
@@ -966,14 +981,14 @@ app.post("/api/transfers/:id/accept", (req: Request, res: Response) => {
   transfers = nextTransfers;
   for (const g of updatedGames.values()) games.set(g.id, g);
   for (const t of updatedTemplates.values()) templates.set(t.id, t);
+  if (updatedGames.size > 0 || championshipsChanged) notify({ type: "games", refreshOpenGame: true });
   if (updatedGames.size > 0) {
-    notify({ type: "games", refreshOpenGame: true });
     notify({ type: "invitations" });
+    if (deleteSource) for (const id of updatedGames.keys()) notify({ type: "chat", id });
   }
   if (updatedTemplates.size > 0) notify({ type: "templates" });
   notify({ type: "accounts" });
-  res.sendStatus(204);
-});
+}
 
 // ---------- Jogos ----------
 
@@ -1009,9 +1024,9 @@ function parseSchedule(raw: unknown): string {
   return new Date(raw).toISOString();
 }
 
-function championshipStatus(matches: GameRecord[]): GameStatus {
+function championshipStatus(matches: GameRecord[], queued = 0): GameStatus {
   if (matches.every(g => g.status === "pre")) return "pre";
-  if (matches.some(g => g.status !== "finished")) return "active";
+  if (queued || matches.some(g => g.status !== "finished")) return "active";
   const latest = latestBracketMatches(matches);
   return [...latest.values()].every(g => advancingPlayer(g)) ? "finished" : "active";
 }
@@ -1038,12 +1053,15 @@ app.get("/api/championships", (_req: Request, res: Response) => {
     const entries = matchesByChampionship.get(championship.id) ?? [];
     const model = entries.find(match => match.championshipModel);
     const matches = entries.filter(match => !match.championshipModel);
-    const status = championshipStatus(matches);
+    const queuedMatches = championship.fixtureBatches?.reduce((total, batch) => total + batch.pending.length, 0) ?? 0;
+    const status = championshipStatus(matches, queuedMatches);
+    const { fixtureBatches: _fixtureBatches, ...publicChampionship } = championship;
     matches.sort((a, b) => (a.fixture?.round ?? 0) - (b.fixture?.round ?? 0) ||
       (a.scheduledAt ?? "").localeCompare(b.scheduledAt ?? ""));
     return {
-      ...championship,
+      ...publicChampionship,
       status,
+      queuedMatches,
       model: model ? { id: model.id, name: model.name, seats: model.board.numPlayers, blocker: modelBlocker(model) } : null,
       matches: matches.map(match => ({
         id: match.id,
@@ -1114,7 +1132,8 @@ app.patch("/api/championships/:id", (req: Request, res: Response) => {
     throw err;
   }
   notify({ type: "games" });
-  res.json(updated);
+  const { fixtureBatches: _fixtureBatches, ...publicChampionship } = updated;
+  res.json(publicChampionship);
 });
 
 app.delete("/api/championships/:id", (req: Request, res: Response) => {
@@ -1126,7 +1145,7 @@ app.delete("/api/championships/:id", (req: Request, res: Response) => {
     return res.status(403).json({ error: "Apenas a organização ou a administração pode excluir." });
   }
   const matches = [...games.values()].filter(g => g.championshipId === championship.id);
-  if (!isAdmin(u) && championshipStatus(matches.filter(g => !g.championshipModel)) === "active") {
+  if (!isAdmin(u) && championshipStatus(matches.filter(g => !g.championshipModel), championship.fixtureBatches?.some(b => b.pending.length) ? 1 : 0) === "active") {
     return res.status(409).json({ error: "Apenas a administração pode excluir um campeonato em andamento." });
   }
   saveState([...users.values()],
@@ -1169,24 +1188,55 @@ app.post("/api/championships/:id/cancel", (req: Request, res: Response) => {
   res.sendStatus(204);
 });
 
-function copyFixture(model: GameRecord, fixture: ChampionshipFixture, name: string, scheduledAt: string): GameRecord {
-  const now = new Date().toISOString();
+const SCHEDULE_CONFLICT = "Já existe partida do campeonato nesse horário para um dos jogadores.";
+
+function tournamentSlots(championshipId: string, except?: string, added: GameRecord[] = []) {
+  return scheduledChampionshipSlots([...games.values(), ...added].filter(g =>
+    g.id !== except && g.championshipId === championshipId && !g.championshipModel));
+}
+
+function conflictingInvitation(game: GameRecord, userId: string): boolean {
+  if (!game.championshipId || !game.scheduledAt) return false;
+  for (const other of games.values()) {
+    if (other.id !== game.id && other.championshipId === game.championshipId &&
+        (game.fixture?.onAvailability || other.fixture?.onAvailability) && playingAccounts(other).has(userId)) {
+      return true;
+    }
+  }
+  const occupied = tournamentSlots(game.championshipId, game.id).get(Date.parse(game.scheduledAt));
+  return occupied?.has(userId) === true;
+}
+
+function fixtureSetup(game: GameRecord): FixtureSetup {
   return {
-    ...model,
-    id: crypto.randomUUID(),
-    name,
+    board: game.fixture?.initialBoard ?? game.board.snapshot(),
+    control: game.time.control,
+    rules: game.rules,
+    playerColors: [...game.playerColors],
+    playerOutlineColors: [...game.playerOutlineColors],
+  };
+}
+
+function createFixture(
+  championship: Championship, setup: FixtureSetup, fixture: ChampionshipFixture,
+  id: string, name: string, scheduledAt: string,
+): GameRecord {
+  const now = new Date().toISOString();
+  const board = Board.fromSnapshot(setup.board);
+  return {
+    id, name, board, scheduledAt, fixture,
     status: "pre",
-    board: Board.fromSnapshot(fixture.initialBoard ?? model.board.snapshot()),
-    time: newTimeState(model.time.control, model.board.numPlayers),
-    championshipModel: undefined,
-    fixture,
-    scheduledAt,
-    players: model.players.map(p => ({ id: p.id, userId: null, guestName: null })),
-    playerColors: [...model.playerColors],
-    playerOutlineColors: [...model.playerOutlineColors],
+    time: newTimeState(setup.control, board.numPlayers),
+    creatorId: championship.creatorId,
+    championshipId: championship.id,
+    reserveBot: championship.reserveBot ?? null,
+    players: Array.from({ length: board.numPlayers }, (_, id) => ({ id, userId: null, guestName: null })),
+    playerColors: [...setup.playerColors],
+    playerOutlineColors: [...setup.playerOutlineColors],
+    rules: setup.rules,
     result: null,
     drawProposal: null,
-    scores: model.players.map(() => 0),
+    scores: Array(board.numPlayers).fill(0),
     eliminated: [],
     scoreLog: [],
     lastMover: null,
@@ -1203,9 +1253,15 @@ function copyFixture(model: GameRecord, fixture: ChampionshipFixture, name: stri
 
 function inviteFixture(g: GameRecord, lineup: string[]): void {
   const invitedAt = new Date().toISOString();
+  const invited = new Set<string>();
   for (const [slot, userId] of lineup.entries()) {
-    if (userId === g.creatorId) g.players[slot].userId = userId;
-    else g.invitations.push({ id: crypto.randomUUID(), userId, slot, invitedAt });
+    const guestName = invited.has(userId) ? playerName(userId) : undefined;
+    invited.add(userId);
+    if (userId === g.creatorId) {
+      g.players[slot].userId = userId;
+      g.players[slot].guestName = guestName ?? null;
+      if (guestName) g.players[slot].mergedAccount = true;
+    } else g.invitations.push({ id: crypto.randomUUID(), userId, slot, invitedAt, guestName });
   }
 }
 
@@ -1218,34 +1274,143 @@ function advancingPlayer(g: GameRecord): { id: string; name: string } | null {
   return player?.userId ? { id: player.userId, name: playerNameOrEmpty(player) } : null;
 }
 
+function playingAccounts(game: GameRecord): Set<string> {
+  if (game.status === "pre") return scheduledPlayers(game);
+  const accounts = new Set<string>();
+  if (game.status === "active") {
+    for (const p of game.players) if (p.userId && !p.reserveTakenOver && !game.time.flagged[p.id] &&
+        !game.eliminated.includes(p.id)) accounts.add(p.userId);
+  }
+  return accounts;
+}
+
+function reservedAccounts(championshipId: string, added: readonly GameRecord[] = []): Set<string> {
+  const busy = new Set<string>();
+  for (const game of [...games.values(), ...added]) {
+    if (game.championshipId !== championshipId || game.championshipModel) continue;
+    for (const account of playingAccounts(game)) busy.add(account);
+  }
+  return busy;
+}
+
+function fixtureLineup(sources: readonly FixtureSource[], latest: Map<string, GameRecord>): string[] | null {
+  const lineup: string[] = [];
+  for (const source of sources) {
+    const prior = typeof source === "string" ? undefined : latest.get(source.winnerOf);
+    const account = typeof source === "string" ? source : prior && advancingPlayer(prior)?.id;
+    if (!account || !users.has(account)) return null;
+    lineup.push(account);
+  }
+  return lineup;
+}
+
+/** Só cria as partidas que podem reservar todas as contas agora. */
+function stageFixtureQueue(championship: Championship, now: number): GameRecord[] {
+  const batches = championship.fixtureBatches ?? [];
+  if (!batches.length || championship.cancelledAt) return [];
+  const ownGames = [...games.values()].filter(g => g.championshipId === championship.id);
+  const latest = latestBracketMatches(ownGames);
+  const busy = reservedAccounts(championship.id);
+  const created: GameRecord[] = [];
+  const remaining: ChampionshipBatch[] = [];
+  for (const batch of batches) {
+    const pending: QueuedFixture[] = [];
+    for (const item of batch.pending) {
+      const lineup = fixtureLineup(item.sources, latest);
+      if (!lineup || lineup.some(account => busy.has(account))) {
+        pending.push(item);
+        continue;
+      }
+      const fixture: ChampionshipFixture = {
+        sources: item.sources, round: item.round, onAvailability: true,
+        permutationRevision: batch.permutationRevision,
+        initialBoard: item.round ? batch.setup.board : undefined,
+      };
+      const startAt = new Date(Math.max(now, Date.parse(batch.earliest))).toISOString();
+      const game = createFixture(championship, batch.setup, fixture, item.id, item.name, startAt);
+      inviteFixture(game, lineup);
+      for (const account of lineup) busy.add(account);
+      created.push(game);
+    }
+    if (pending.length) remaining.push({ ...batch, pending });
+  }
+  if (created.length) championship.fixtureBatches = remaining;
+  return created;
+}
+
+function saveQueuedFixtures(championship: Championship, now: number, batch?: ChampionshipBatch): number {
+  const previous = championship.fixtureBatches;
+  if (batch) championship.fixtureBatches = [...(previous ?? []), batch];
+  let created: GameRecord[] = [];
+  try {
+    created = stageFixtureQueue(championship, now);
+    if (!created.length && !batch) return 0;
+    for (const game of created) games.set(game.id, game);
+    persist();
+  } catch (err) {
+    championship.fixtureBatches = previous;
+    for (const game of created) games.delete(game.id);
+    throw err;
+  }
+  notify({ type: "games" });
+  if (created.length) notify({ type: "invitations" });
+  return created.length;
+}
+
+function updateFixtureQueues(now: number): void {
+  for (const championship of championships.values()) {
+    if (!championship.fixtureBatches?.length || championship.cancelledAt) continue;
+    try {
+      saveQueuedFixtures(championship, now);
+    } catch (err) {
+      console.error("Falha ao criar partidas para jogadores disponíveis:", err);
+    }
+  }
+}
+
 function updateElimination(now: number): void {
   const bracket = [...games.values()].filter(g => g.fixture?.round && g.championshipId &&
     !championships.get(g.championshipId)?.cancelledAt);
   if (!bracket.length) return;
   const latest = latestBracketMatches(bracket);
   const added: GameRecord[] = [];
-  const changed: GameRecord[] = [];
+  const changed: { match: GameRecord; scheduledAt: string | undefined }[] = [];
   for (const [root, match] of latest) {
     const fixture = match.fixture!;
     if (match.status === "finished") {
       if (!advancingPlayer(match)) {
-        const replayAt = new Date(now + fixture.replayDelayMs!).toISOString();
+        const lineup = match.players.flatMap(p => p.userId ? [p.userId] : []);
+        if (lineup.length !== match.board.numPlayers) continue;
+        const championship = championships.get(match.championshipId!);
+        if (!championship) continue;
+        const delay = fixture.replayDelayMs ?? 60_000;
+        let at = now;
+        if (fixture.onAvailability) {
+          const busy = reservedAccounts(championship.id, added);
+          if (lineup.some(id => busy.has(id))) continue;
+        } else {
+          const slots = tournamentSlots(championship.id, undefined, added);
+          at = reserveMatchTime(slots, lineup, now + delay, delay)!;
+        }
         const first = games.get(root)!;
-        const replay = copyFixture(match, { ...fixture, replayOf: root }, first.name + " · desempate", replayAt);
-        inviteFixture(replay, match.players.map(p => p.userId!));
+        const replay = createFixture(championship, fixtureSetup(match), { ...fixture, replayOf: root },
+          crypto.randomUUID(), first.name + " · desempate", new Date(at).toISOString());
+        inviteFixture(replay, lineup);
         added.push(replay);
       }
       continue;
     }
     if (match.status !== "pre" || match.invitations.length || match.players.some(slotOccupied)) continue;
-    const lineup = fixture.sources.map(source => {
-      if (typeof source === "string") return source;
-      const previous = latest.get(source.winnerOf);
-      return previous ? advancingPlayer(previous)?.id : undefined;
-    });
-    if (!lineup.every((id): id is string => !!id)) continue;
+    const lineup = fixtureLineup(fixture.sources, latest);
+    if (!lineup) continue;
+    const slots = tournamentSlots(match.championshipId!, match.id, added);
+    const planned = Date.parse(match.scheduledAt ?? "") || now;
+    const delay = fixture.replayDelayMs ?? 60_000;
+    const at = reserveMatchTime(slots, lineup, planned, 0) ??
+      reserveMatchTime(slots, lineup, Math.max(now, planned) + delay, delay)!;
+    changed.push({ match, scheduledAt: match.scheduledAt });
+    match.scheduledAt = new Date(at).toISOString();
     inviteFixture(match, lineup);
-    changed.push(match);
   }
   if (!added.length && !changed.length) return;
   for (const match of added) games.set(match.id, match);
@@ -1253,7 +1418,8 @@ function updateElimination(now: number): void {
     persist();
   } catch (err) {
     for (const match of added) games.delete(match.id);
-    for (const match of changed) {
+    for (const { match, scheduledAt } of changed) {
+      match.scheduledAt = scheduledAt;
       match.invitations = [];
       for (const slot of match.players) slot.userId = null;
     }
@@ -1275,7 +1441,7 @@ app.post("/api/championships/:id/fixtures", (req: Request, res: Response) => {
   if (!model) return res.status(409).json({ error: "Configure uma partida modelo primeiro." });
   const blocker = modelBlocker(model);
   if (blocker) return res.status(400).json({ error: blocker });
-  const { playerIds, mode, scheduledAt, intervalMinutes } = req.body ?? {};
+  const { playerIds, mode, scheduledAt } = req.body ?? {};
   if (!Array.isArray(playerIds) || new Set(playerIds).size !== playerIds.length ||
       playerIds.some(id => typeof id !== "string" || !users.has(id))) {
     return res.status(400).json({ error: "Escolha contas existentes, sem repetir jogadores." });
@@ -1287,60 +1453,59 @@ app.post("/api/championships/:id/fixtures", (req: Request, res: Response) => {
   if (mode !== "single" && mode !== "permutations" && mode !== "elimination") {
     return res.status(400).json({ error: "Escolha um formato de campeonato." });
   }
-  if (mode === "elimination" && [...games.values()].some(g => g.championshipId === championship.id && g.fixture?.round)) {
+  const existingGames = [...games.values()].filter(g => g.championshipId === championship.id && !g.championshipModel);
+  const batches = championship.fixtureBatches ?? [];
+  const queued = batches.flatMap(batch => batch.pending);
+  if (mode === "elimination" && (existingGames.some(g => g.fixture?.round) || queued.some(f => f.round))) {
     return res.status(409).json({ error: "Este campeonato já tem uma chave de eliminação." });
   }
 
-  const matches: GameRecord[] = [];
+  const pending: QueuedFixture[] = [];
   try {
     if (playerIds.length > 512) throw new Error("Escolha até 512 contas por lote.");
-    const first = Date.parse(parseSchedule(scheduledAt));
-    const delay = mode === "single" ? 0 : parseMsField(intervalMinutes, "Intervalo em minutos", 1, 30 * 24 * 60) * 60_000;
-    const initialBoard = mode === "elimination" ? model.board.snapshot() : undefined;
-    function add(sources: FixtureSource[], round?: number): GameRecord {
+    const now = Date.now();
+    const earliest = scheduledAt === undefined ? new Date(now).toISOString() : parseSchedule(scheduledAt);
+    function add(sources: FixtureSource[], round?: number): QueuedFixture {
       const label = round ? ` · rodada ${round}` : "";
-      const name = `${championship!.name}${label} · partida ${existing + matches.length + 1}`;
-      const fixture = {
-        sources, round, initialBoard, replayDelayMs: round ? delay : undefined,
-        permutationRevision: mode === "permutations" ? model!.lastUpdatedAt : undefined,
-      };
-      const match = copyFixture(model!, fixture, name, new Date(first + matches.length * delay).toISOString());
-      if (sources.every((source): source is string => typeof source === "string")) inviteFixture(match, sources);
-      matches.push(match);
-      return match;
+      const name = `${championship!.name}${label} · partida ${existingGames.length + queued.length + pending.length + 1}`;
+      const item = { id: crypto.randomUUID(), name, sources, round };
+      pending.push(item);
+      return item;
     }
-    const existing = [...games.values()].filter(g => g.championshipId === championship.id && !g.championshipModel).length;
     if (mode === "elimination") {
-      const rounds = eliminationRounds(playerIds, seats);
-      const seeded = shuffleArray(playerIds);
-      let queue: FixtureSource[] = seeded;
-      for (const [index, count] of rounds.entries()) {
+      eliminationRounds(playerIds, seats); // valida se o número permite chaves com todas as vagas preenchidas
+      let queue: FixtureSource[] = shuffleArray(playerIds);
+      for (let round = 1; queue.length >= seats; round++) {
         const next: FixtureSource[] = [];
+        const count = Math.floor(queue.length / seats);
         for (let i = 0; i < count; i++) {
-          const match = add(queue.slice(i * seats, (i + 1) * seats), index + 1);
-          next.push({ winnerOf: match.id });
+          const item = add(queue.slice(i * seats, (i + 1) * seats), round);
+          next.push({ winnerOf: item.id });
         }
         queue = shuffleArray([...next, ...queue.slice(count * seats)]);
       }
     } else {
       let lineups = mode === "single" ? [playerIds as string[]] : matchPermutations(playerIds, seats);
       if (mode === "permutations") {
-        const existingLineups = new Set([...games.values()].filter(g => g.championshipId === championship.id &&
-          g.fixture?.permutationRevision === model.lastUpdatedAt).map(g => JSON.stringify(g.fixture!.sources)));
-        lineups = shuffleArray(lineups.filter(lineup => !existingLineups.has(JSON.stringify(lineup))));
+        const existing = new Set([
+          ...existingGames.filter(g => g.fixture?.permutationRevision === model.lastUpdatedAt)
+            .map(g => JSON.stringify(g.fixture!.sources)),
+          ...batches.filter(batch => batch.permutationRevision === model.lastUpdatedAt)
+            .flatMap(batch => batch.pending.map(item => JSON.stringify(item.sources))),
+        ]);
+        lineups = shuffleArray(lineups.filter(lineup => !existing.has(JSON.stringify(lineup))));
         if (!lineups.length) throw new Error("Essas permutações já estão na tabela.");
       }
       for (const lineup of lineups) add(lineup);
     }
-    for (const match of matches) games.set(match.id, match);
-    persist();
+    const created = saveQueuedFixtures(championship, now, {
+      setup: fixtureSetup(model), earliest, pending,
+      permutationRevision: mode === "permutations" ? model.lastUpdatedAt : undefined,
+    });
+    res.status(201).json({ count: pending.length, created, queued: pending.length - created });
   } catch (err) {
-    for (const match of matches) games.delete(match.id);
-    return res.status(400).json({ error: err instanceof Error ? err.message : "Não foi possível montar as partidas." });
+    res.status(400).json({ error: err instanceof Error ? err.message : "Não foi possível montar as partidas." });
   }
-  notify({ type: "games" });
-  notify({ type: "invitations" });
-  res.status(201).json({ count: matches.length });
 });
 
 app.patch("/api/games/:id/schedule", (req: Request, res: Response) => {
@@ -1351,8 +1516,13 @@ app.patch("/api/games/:id/schedule", (req: Request, res: Response) => {
   if (!isGameAdmin(u, g)) return res.status(403).json({ error: "Apenas a organização pode reagendar a partida." });
   if (g.status !== "pre") return res.status(409).json({ error: "A partida já iniciou." });
   try {
-    g.scheduledAt = parseSchedule(req.body?.scheduledAt);
-    touch(g);
+    const scheduledAt = parseSchedule(req.body?.scheduledAt);
+    const slots = tournamentSlots(g.championshipId, g.id);
+    if (reserveMatchTime(slots, scheduledPlayers(g), Date.parse(scheduledAt), 0) === null) {
+      return res.status(409).json({ error: SCHEDULE_CONFLICT });
+    }
+    g.scheduledAt = scheduledAt;
+    touch(g, g.invitations.length > 0);
     res.json({ ...summary(g), board: g.board.snapshot() });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : "Erro ao reagendar a partida." });
@@ -1574,6 +1744,9 @@ app.post("/api/games/:id/register", (req: Request, res: Response) => {
   if (g.players.some((p) => p.userId === u.id && p.guestName === null)) {
     return res.status(409).json({ error: "você ja tem um slot neste jogo" });
   }
+  if (conflictingInvitation(g, u.id)) {
+    return res.status(409).json({ error: SCHEDULE_CONFLICT });
+  }
   p.userId = u.id;
   touch(g);
   res.json({ ...summary(g), board: g.board.snapshot() });
@@ -1637,6 +1810,9 @@ app.post("/api/games/:id/guest", (req: Request, res: Response) => {
   }
   if (g.invitations.some(inv => inv.slot === slot)) {
     return res.status(409).json({ error: "Esta vaga está reservada por um convite." });
+  }
+  if (conflictingInvitation(g, u.id)) {
+    return res.status(409).json({ error: SCHEDULE_CONFLICT });
   }
   p.userId = u.id;
   p.guestName = name;
@@ -1707,6 +1883,7 @@ app.post("/api/games/:id/unregister", (req: Request, res: Response) => {
     }
     ps.userId = null;
     ps.guestName = null;
+    delete ps.mergedAccount;
     delete ps.botLevel;
     delete ps.botStyle;
     delete ps.botThinkMs;
@@ -1820,6 +1997,9 @@ app.post("/api/games/:id/invites", (req: Request, res: Response) => {
   if (g.invitations.some(inv => inv.slot === slot)) {
     return res.status(409).json({ error: "Esta vaga já tem um convite pendente." });
   }
+  if (conflictingInvitation(g, userId)) {
+    return res.status(409).json({ error: SCHEDULE_CONFLICT });
+  }
   g.invitations = [
     ...g.invitations,
     {
@@ -1870,6 +2050,7 @@ app.get("/api/invitations", (req: Request, res: Response) => {
     slot: number;
     creatorId: string;
     creatorName: string;
+    scheduledAt?: string;
     invitedAt: string;
   }> = [];
   for (const g of games.values()) {
@@ -1888,6 +2069,7 @@ app.get("/api/invitations", (req: Request, res: Response) => {
         slot: inv.slot,
         creatorId: g.creatorId,
         creatorName: playerName(g.creatorId),
+        scheduledAt: g.scheduledAt,
         invitedAt: inv.invitedAt,
       });
     }
@@ -1932,6 +2114,8 @@ app.post("/api/invitations/:id/accept", (req: Request, res: Response) => {
       .json({ error: "slot ocupado — convite expirado" });
   }
   p.userId = u.id;
+  p.guestName = inv.guestName ?? null;
+  if (inv.guestName) p.mergedAccount = true;
   g.invitations = g.invitations.filter((i) => i.id !== inv.id);
   touch(g, true);
   res.json({ ...summary(g), board: g.board.snapshot() });
@@ -2250,13 +2434,23 @@ app.post("/api/games/:id/start", (req: Request, res: Response) => {
   res.json({ ...summary(g), board: g.board.snapshot() });
 });
 
-function startBlocker(g: GameRecord): string | null {
+function startBlocker(g: GameRecord, now = Date.now()): string | null {
   if (g.championshipModel) return "Esta partida é o modelo do campeonato.";
   if (g.championshipId && championships.get(g.championshipId)?.cancelledAt) return "Campeonato cancelado.";
   if (g.fixture?.sources.some(source => typeof source !== "string") &&
       !g.invitations.length && !g.players.some(slotOccupied)) return "Aguardando a classificação da rodada anterior.";
   const emptySlots = g.players.filter(p => !slotOccupied(p)).map(p => p.id + 1);
   if (emptySlots.length) return "Preencha as vagas " + emptySlots.join(", ") + ".";
+  if (g.championshipId && (!g.scheduledAt || Date.parse(g.scheduledAt) <= now)) {
+    const players = scheduledPlayers(g);
+    for (const active of games.values()) {
+      if (active.status !== "active" || active.championshipId !== g.championshipId) continue;
+      if (active.players.some(p => p.userId && players.has(p.userId) &&
+          !p.reserveTakenOver && !active.time.flagged[p.id] && !active.eliminated.includes(p.id))) {
+        return "Aguardando jogadores que ainda estão em outra partida do campeonato.";
+      }
+    }
+  }
   return modelBlocker(g);
 }
 
@@ -2543,7 +2737,8 @@ app.post("/api/championships/:id/reserve-bot", (req: Request, res: Response) => 
     throw err;
   }
   notify({ type: "games", refreshOpenGame: true });
-  res.json(championship);
+  const { fixtureBatches: _fixtureBatches, ...publicChampionship } = championship;
+  res.json(publicChampionship);
 });
 
 // Configuração do tabuleiro: apenas o criador, antes do início.

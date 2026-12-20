@@ -7,6 +7,7 @@
   export let userId: string;
   export let loadAccounts: () => Promise<Account[]>;
   export let loadRetention: () => Promise<Retention>;
+  export let mergeAccounts: (fromId: string, toId: string) => Promise<void>;
   export let changeRole: (id: string, isAdmin: boolean) => Promise<void>;
   export let saveRetention: (retention: Retention) => Promise<{ deleted: number }>;
   export let onClose: () => void;
@@ -14,6 +15,8 @@
   let dialog: HTMLDialogElement;
   let accounts: Account[] = [];
   let accountId = "";
+  let sourceId = "";
+  let survivorId = "";
   let unstartedHours: number | undefined;
   let finishedHours: number | undefined;
   let retention: Retention | null = null;
@@ -22,6 +25,8 @@
   let message = "";
 
   $: account = accounts.find((item) => item.id === accountId);
+  $: source = accounts.find((item) => item.id === sourceId && !item.isRootAdmin);
+  $: survivor = accounts.find((item) => item.id === survivorId && item.id !== sourceId);
   $: draft = { unstartedHours: unstartedHours ?? null, finishedHours: finishedHours ?? null };
   $: retentionDirty = retention !== null &&
     (draft.unstartedHours !== retention.unstartedHours || draft.finishedHours !== retention.finishedHours);
@@ -68,6 +73,21 @@
     });
   }
 
+  function submitMerge(): void {
+    if (!source || !survivor || busy) return;
+    const from = source;
+    const to = survivor;
+    if (!confirm(`Excluir definitivamente a conta de ${from.name} e transferir seus dados para ${to.name}? A sessão de ${from.name} será encerrada.`)) return;
+    void run(async () => {
+      await mergeAccounts(from.id, to.id);
+      accounts = accounts.filter(item => item.id !== from.id);
+      if (accountId === from.id) accountId = "";
+      sourceId = "";
+      survivorId = "";
+      message = `A conta de ${from.name} foi mesclada em ${to.name}.`;
+    });
+  }
+
   function submitRetention(): void {
     if (!retention || !retentionDirty || busy) return;
     const next = draft;
@@ -107,6 +127,26 @@
           {account?.isAdmin ? "Remover permissão" : "Conceder permissão de administrador"}
         </button>
       {/if}
+    </form>
+
+    <form on:submit|preventDefault={submitMerge} aria-describedby="merge-help">
+      <h3>Mesclar contas</h3>
+      <p id="merge-help">Transfere partidas, campeonatos, modelos do servidor e demais vínculos para a conta de destino. A exclusão da conta de origem é definitiva.</p>
+      <label for="merge-source">Conta a excluir</label>
+      <select id="merge-source" bind:value={sourceId} disabled={busy} required>
+        <option value="">Escolha a conta de origem</option>
+        {#each accounts.filter(item => !item.isRootAdmin) as item (item.id)}
+          <option value={item.id}>{item.name}</option>
+        {/each}
+      </select>
+      <label for="merge-survivor">Conta que permanece</label>
+      <select id="merge-survivor" bind:value={survivorId} disabled={busy} required>
+        <option value="">Escolha a conta de destino</option>
+        {#each accounts.filter(item => item.id !== sourceId) as item (item.id)}
+          <option value={item.id}>{item.name}</option>
+        {/each}
+      </select>
+      <button type="submit" disabled={busy || !source || !survivor}>Mesclar contas</button>
     </form>
 
     <form on:submit|preventDefault={submitRetention} aria-describedby="retention-help">
