@@ -5,6 +5,7 @@
   import AxisBar from "./AxisBar.svelte";
   import AppBar from "./AppBar.svelte";
   import AccountDialog from "./AccountDialog.svelte";
+  import AdminDialog from "./AdminDialog.svelte";
   import type { AccountTransfer } from "./account-transfers";
   import PieceHelp from "./PieceHelp.svelte";
   import { AXIS_LABELS, pieceOptions as kindOptions } from "./piece-options.js";
@@ -73,6 +74,8 @@
     id: string;
     name: string;
     createdAt: string;
+    isAdmin: boolean;
+    isRootAdmin: boolean;
     /** Admin ainda usa a senha padrão → sugerir trocar (login/boot). */
     suggestPasswordChange?: boolean;
   };
@@ -225,6 +228,20 @@
   let user: User | null = null;
   let sessionToken = "";
   let accountDialog: "transfer" | "password" | null = null;
+  let adminDialogOpen = false;
+  let advancedMode = localStorage.getItem("xadrez-setup-mode") === "advanced";
+  let basicModel = "standard";
+  $: basicPre = !advancedMode && game?.status === "pre";
+  $: canManageGame = !!game && !!user && (user.id === game.creator.id || isAdmin(user));
+  $: canStartGame = canManageGame && game?.status === "pre" &&
+    game.players.every((p) => p.registered) && game.promotions.every((p) => p !== null);
+
+  function setAdvancedMode(advanced: boolean): void {
+    if (advanced === advancedMode) return;
+    advancedMode = advanced;
+    openPlayerCard = null;
+    localStorage.setItem("xadrez-setup-mode", advanced ? "advanced" : "basic");
+  }
   let accountTransfers: AccountTransfer[] = [];
   let transferRequest = 0;
   let games: GameSummary[] = [];
@@ -309,7 +326,6 @@
   let setupTime: TimeControl = { kind: "none" };
   // Regras em edição no form de criação (só aparece para 3+ jogadores).
   let setupRules: GameRules = defaultRules();
-  let placing = false;
   let pieceKind: string = "queen";
   let placingPlayer = 0;
 
@@ -1115,11 +1131,16 @@
 
   type SavedAxes = { order: number[]; flip: boolean[] };
 
-  function loadAxes(id: string, d: number): SavedAxes {
+  function loadAxes(id: string, d: number, classicView = false): SavedAxes {
     const def: SavedAxes = { order: defaultAxisOrder(d), flip: defaultAxisFlip(d) };
     try {
       const raw = localStorage.getItem(axesStorageKey(id));
-      if (!raw) return def;
+      if (!raw) {
+        if (!classicView) return def;
+        const classic = { order: [1, 0], flip: [true, false] };
+        localStorage.setItem(axesStorageKey(id), JSON.stringify(classic));
+        return classic;
+      }
       const parsed: unknown = JSON.parse(raw);
       // Formato antigo = array solto (só order); atual = {order, flip}.
       const obj =
@@ -1414,6 +1435,39 @@
   let promoSlot = 0;
   let promoAxis = "0";
   let promoValue = "0";
+  let basicPromotionId = "";
+  $: basicPromotionChoices = basicPre && game && openPlayerCard !== null
+    ? promotionChoices(game, openPlayerCard, axisOrder, flipRev)
+    : [];
+
+  function promotionLineLabel(
+    plane: PromotionPlane,
+    order: number[],
+    flips: (number | null)[],
+  ): string {
+    const slot = order.indexOf(plane.axis);
+    const label = ["Coluna", "Linha", "Fatia", "Camada"][slot] ?? "Coordenada";
+    const flip = flips[plane.axis];
+    const value = flip == null ? plane.value : flip - plane.value;
+    return `${label} ${value}`;
+  }
+
+  function promotionChoices(g: GameDetail, player: number, order: number[], flips: (number | null)[]) {
+    const blocked = g.sizes.map(() => new Set<number>());
+    for (const [key, piece] of Object.entries(g.board.cells)) {
+      if (piece.kind !== "pawn" || piece.player !== player) continue;
+      key.split("_").forEach((value, axis) => blocked[axis].add(Number(value)));
+    }
+    return order.flatMap((axis) => range(g.sizes[axis]).map((index) => {
+      const flip = flips[axis];
+      const value = flip == null ? index : flip - index;
+      return {
+        id: `${axis}:${value}`,
+        label: promotionLineLabel({ axis, value }, order, flips),
+        disabled: blocked[axis].has(value),
+      };
+    }));
+  }
   // Editor de opções de promoção (quais peças o peão pode se tornar).
   // Set de kinds = escolha pendente; novo a cada toggle (reatividade legacy).
   let promoOpts: Set<string> = new Set();
@@ -1500,7 +1554,7 @@
         chatBans = [];
         chatText = "";
         void refreshChat();
-        const savedAxes = loadAxes(game.id, game.d);
+        const savedAxes = loadAxes(game.id, game.d, !advancedMode && game.d === 2 && game.numPlayers === 2);
         axisOrder = savedAxes.order;
         axisFlip = savedAxes.flip;
         axisPanelOpen = false;
@@ -1552,7 +1606,7 @@
     invites: GameInvite[]
   ): UserSummary[] {
     if (!g || !u) return [];
-    if (u.id !== g.creator.id && !isAdminName(u)) return [];
+    if (u.id !== g.creator.id && !isAdmin(u)) return [];
     if (g.status !== "pre") return [];
     return cache.filter((x) => {
       if (x.id === g.creator.id) return false;
@@ -1834,6 +1888,7 @@
     if (!game || i >= game.promotions.length) return;
     promoSlot = i;
     const p = game.promotions[i];
+    basicPromotionId = p ? `${p.axis}:${p.value}` : "";
     promoAxis = p ? String(p.axis) : "0";
     promoValue = p ? String(p.value) : "0";
     const opts = game.promotionOptions?.[i];
@@ -1888,7 +1943,7 @@
     }
   }
 
-  async function savePromotion(): Promise<void> {
+  async function savePromotion(useBasic = false): Promise<void> {
     if (!game) return;
     const axis = parseInt(promoAxis, 10);
     const value = parseInt(promoValue, 10);
@@ -1911,7 +1966,8 @@
         promotion: { axis, value },
       });
       game = g;
-      message = `Plano definido para ${playerNameFor(g, promoSlot)}.`;
+      message = `Promoção definida para ${playerNameFor(g, promoSlot)}.`;
+      if (useBasic) openPlayerCard = null;
     } catch (e) {
       error = e instanceof Error ? e.message : "erro";
     } finally {
@@ -2440,6 +2496,7 @@
     sessionToken = "";
     user = null;
     accountDialog = null;
+    adminDialogOpen = false;
     accountTransfers = [];
     transferRequest++;
     offline = false;
@@ -2509,7 +2566,6 @@
       const g = await get<GameDetail>(`/games/${prev.id}`);
       if (game?.id !== prev.id || g.history.length < game.history.length) return;
       game = g;
-      placing = isCreatorGame() && g.status === "pre";
       // O tabuleiro mudou (jogada de outro jogador / push do servidor):
       // limpa seleção/marcações antigas para não sobrepor o estado novo.
       if (g.lastUpdatedAt !== prev.lastUpdatedAt) {
@@ -2522,7 +2578,7 @@
       // Jogo excluído por outro client: fecha a tela do jogo.
       if (game?.id === prev.id && e !== null && typeof e === "object" && (e as { status?: number }).status === 404) {
         backToHome();
-        error = "Este jogo foi excluído pelo criador.";
+        error = "Este jogo foi excluído.";
         return;
       }
       // ruído de rede no polling/push: ignora
@@ -2548,6 +2604,27 @@
         logout();
         authError = "Sua sessão foi encerrada. Entre com uma conta ativa.";
       }
+    }
+  }
+
+  let profileRequest = 0;
+  async function refreshAdminRole(): Promise<void> {
+    if (!user) return;
+    const token = sessionToken;
+    const request = ++profileRequest;
+    try {
+      const profile = await get<User>("/users/me");
+      if (request !== profileRequest || token !== sessionToken || user?.id !== profile.id) return;
+      if (user.isAdmin === profile.isAdmin && user.isRootAdmin === profile.isRootAdmin) return;
+      user = { ...user, isAdmin: profile.isAdmin, isRootAdmin: profile.isRootAdmin };
+      if (!isAdmin(user)) {
+        adminDialogOpen = false;
+        if (accountDialog === "password") accountDialog = null;
+      }
+      void refreshGameInvites();
+      void refreshInviteCandidates();
+    } catch {
+      // A sessão é validada também por refreshTransfers.
     }
   }
 
@@ -2629,6 +2706,7 @@
     }
     if (msg.type === "accounts" || msg.type === "welcome") {
       void refreshTransfers();
+      void refreshAdminRole();
       return;
     }
     if (game && msg.id === game.id) {
@@ -2708,6 +2786,7 @@
     stopRefresh();
     refreshTimer = setInterval(() => {
       void refreshTransfers();
+      void refreshAdminRole();
       if (game) {
         refreshGame();
         refreshChat();
@@ -2726,13 +2805,13 @@
   }
 
   // O admin tem permissão de criador sobre todos os jogos.
-  function isAdminName(u: { name: string } | null | undefined): boolean {
-    return u !== null && u !== undefined && u.name.toLowerCase() === "admin";
+  function isAdmin(u: User | null | undefined): boolean {
+    return u?.isAdmin === true;
   }
 
   function isCreatorGame(): boolean {
     if (game === null || user === null) return false;
-    return user.id === game.creator.id || isAdminName(user);
+    return user.id === game.creator.id || isAdmin(user);
   }
 
   // Papel do usuário logado no jogo.
@@ -2740,7 +2819,7 @@
   function userRole(g: GameSummary | null): Role {
     const u = user;
     if (!u || !g) return "expectador";
-    if (u.id === g.creator.id || isAdminName(u)) return "criador";
+    if (u.id === g.creator.id || isAdmin(u)) return "criador";
     if (g.players.some((p) => p.userId === u.id)) return "jogador";
     return "expectador";
   }
@@ -2798,7 +2877,7 @@
     u: User | null = user
   ): boolean {
     if (!u || !g) return false;
-    if (u.id === g.creator.id || isAdminName(u)) return true;
+    if (u.id === g.creator.id || isAdmin(u)) return true;
     return g.players.some((p) => p.userId === u.id);
   }
 
@@ -2965,7 +3044,8 @@
     return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toLowerCase();
   }
 
-  $: filteredGames = !theme.settings.gameFilters ? sortedGames : sortedGames.filter((g) =>
+  $: filteredGames = !advancedMode ? sortGames(games, "mine", user)
+    : !theme.settings.gameFilters ? sortedGames : sortedGames.filter((g) =>
     (gameStatusFilter === "all" || gameStatusFilter === g.status) &&
     searchText([g.name, g.creator.name, ...g.players.map((p) => p.name)].join(" ")).includes(searchText(gameSearch))
   );
@@ -3200,7 +3280,6 @@
       game = await get<GameDetail>(`/games/${id}`);
       setGameLink(game.id);
       resetBoard();
-      placing = isCreatorGame() && game.status === "pre";
       inviteUserId = "";
       inviteSlot = null;
       void refreshGameInvites();
@@ -3269,7 +3348,6 @@
       game = g;
       setGameLink(g.id);
       resetBoard();
-      placing = isCreatorGame() && g.status === "pre";
       message = "Convite aceito — você está inscrito no jogo!";
       void refreshMyInvitations();
       void refreshGames();
@@ -3307,7 +3385,6 @@
     try {
       const g = await post<GameDetail>(`/games/${game.id}/start`);
       game = g;
-      placing = false;
       selected = null;
       legal = new Set();
       message = `Jogo iniciado! ${playerNameFor(g, g.currentPlayer)} joga.`;
@@ -3410,13 +3487,22 @@
   // ---------- templates de tabuleiro ----------
 
   $: allTemplates = [...localTemplates, ...templates];
+  const basicTemplateLabels: Record<string, string> = {
+    "modelo-padrao-2d-cruz-14": "2D · Cruz para 4 jogadores",
+    "modelo-padrao-3d-campos-2": "3D · Duelo para 2 jogadores",
+    "modelo-padrao-4d-campos-2": "4D · Duelo para 2 jogadores",
+  };
+  $: basicTemplates = Object.keys(basicTemplateLabels).flatMap((id) => {
+    const template = templates.find((item) => item.id === id);
+    return template ? [template] : [];
+  });
   $: templateGroups = groupTemplates(allTemplates, templateFavorites);
   $: selectedTemplate =
     allTemplates.find((t) => t.id === selectedTemplateId) ?? null;
   // Deletáveis daqui: pessoais (local) + globais criados por você
   // (o admin pode excluir qualquer template global).
   $: deletableTemplateIds = new Set(allTemplates.filter(
-    (t) => !t.creatorId || t.creatorId === user?.id || isAdminName(user)
+    (t) => !t.creatorId || t.creatorId === user?.id || isAdmin(user)
   ).map(t => t.id));
 
   function groupTemplates(items: BoardTemplate[], favorites: Set<string>) {
@@ -3616,42 +3702,51 @@
     return slots;
   }
 
-  async function createGame(preset?: "standard" | "duck" | Random2DPreset): Promise<void> {
+  function createBasicGame(): Promise<void> {
+    if (basicModel === "standard" || basicModel === "chess960") return createGame(basicModel);
+    const template = basicTemplates.find((item) => item.id === basicModel);
+    if (template) return createGame(undefined, template);
+    basicModel = "standard";
+    return createGame("standard");
+  }
+
+  async function createGame(preset?: "standard" | "duck" | Random2DPreset, basicTemplate?: BoardTemplate): Promise<void> {
     loading = true;
     error = "";
     try {
       let body: Record<string, unknown>;
       if (preset) {
-        selectedTemplateId = null; // o preset ignora o template
+        if (advancedMode) selectedTemplateId = null;
         body = preset === "standard" || preset === "duck"
           ? { preset: "standard", duckChess: preset === "duck", gameName: preset === "duck" ? "Pato 8×8" : "Padrão 8×8" }
           : { preset, gameName: RANDOM_2D_PRESETS[preset].name };
       } else {
-        const sizes = setupSizes.split(",").map(Number);
+        const template = basicTemplate ?? selectedTemplate;
+        const sizes = basicTemplate?.sizes ?? setupSizes.split(",").map(Number);
         if (sizes.some((s) => !Number.isInteger(s) || s < 2)) {
           throw new Error(
             "tamanhos das dimensões inválidos (inteiros >= 2, separados por vírgula)"
           );
         }
-        const numPlayers = Number(setupNumPlayers);
+        const dimensions = basicTemplate?.d ?? Number(setupDimensions);
+        const numPlayers = basicTemplate?.numPlayers ?? Number(setupNumPlayers);
         body = {
-          dimensions: Number(setupDimensions),
+          dimensions,
           sizes,
           numPlayers,
-          gameName: selectedTemplate
-            ? selectedTemplate.name
+          gameName: template
+            ? basicTemplateLabels[basicTemplate?.id ?? ""] ?? template.name
             : `Jogo ${setupDimensions}D`,
         };
         // Template selecionado: as peças entram na criação (POST /games aceita pieces).
-        if (selectedTemplate && selectedTemplate.pieces.length > 0) {
-          const dNum = Number(setupDimensions);
-          const dTpl = selectedTemplate.pieces[0].position.length;
-          if (dTpl !== dNum) {
+        if (template && template.pieces.length > 0) {
+          const dTpl = template.pieces[0].position.length;
+          if (dTpl !== dimensions) {
             throw new Error(
-              `o modelo "${selectedTemplate.name}" tem peças para ${dTpl}D, mas o formulário está em ${dNum}D`
+              `o modelo "${template.name}" tem peças para ${dTpl}D, mas o formulário está em ${dimensions}D`
             );
           }
-          body.pieces = selectedTemplate.pieces
+          body.pieces = template.pieces
             .filter(p => p.kind === "wall" || p.player < numPlayers)
             .map(p => ({
               position: p.position.join(","),
@@ -3659,29 +3754,28 @@
               player: p.player,
             }));
         }
-        if (Array.isArray(selectedTemplate?.promotions)) {
+        if (Array.isArray(template?.promotions)) {
           body.promotions = Array.from({ length: numPlayers }, (_, slot) =>
-            selectedTemplate.promotions?.[slot] ?? null);
+            template.promotions?.[slot] ?? null);
         }
-        if (Array.isArray(selectedTemplate?.teams)) body.teams = modelTeams(selectedTemplate.teams, numPlayers);
-        if (selectedTemplate?.preset) body.preset = selectedTemplate.preset;
-        if (selectedTemplate && Array.isArray(selectedTemplate.playerColors)) {
-          body.playerColors = selectedTemplate.playerColors;
+        if (Array.isArray(template?.teams)) body.teams = modelTeams(template.teams, numPlayers);
+        if (template?.preset) body.preset = template.preset;
+        if (Array.isArray(template?.playerColors)) {
+          body.playerColors = template.playerColors;
         }
-        // Controle de tempo escolhido no formulário ("sem tempo" = omitido).
-        if (setupTime.kind !== "none") body.timeControl = setupTime;
-        // Regras de vitória (só 3+ jogadores; 2p = clássico).
-        if (setupDuck) {
-          body.duckChess = true;
-          if (Number(setupNumPlayers) >= 3) body.rules = { pieceFate: setupRules.pieceFate };
-        } else if (Number(setupNumPlayers) >= 3) body.rules = setupRules;
+        if (!basicTemplate) {
+          if (setupTime.kind !== "none") body.timeControl = setupTime;
+          if (setupDuck) {
+            body.duckChess = true;
+            if (numPlayers >= 3) body.rules = { pieceFate: setupRules.pieceFate };
+          } else if (numPlayers >= 3) body.rules = setupRules;
+        }
       }
       const g = await post<GameDetail>("/games", body);
       game = g;
       selected = null;
       legal = new Set();
       resetBoard();
-      placing = isCreatorGame() && g.status === "pre";
       message = `Jogo criado! ${user?.name ?? "você"} é o criador.`;
       await refreshGames();
     } catch (e) {
@@ -3759,7 +3853,6 @@
       }
       const g = await post<GameDetail>(`/games/${game.id}/place`, body);
       game = g;
-      placing = isCreatorGame() && g.status === "pre";
       error = "";
       if (added && theme.settings.moveSound) playPlaceSound();
     } catch (e) {
@@ -3837,6 +3930,7 @@
     const key = pos.join("_");
 
     if (game.status === "pre") {
+      if (!advancedMode) return;
       if (!isCreatorGame()) {
         message = "Aguarde o criador configurar o tabuleiro e iniciar o jogo.";
         return;
@@ -4429,6 +4523,37 @@
   .pre-head {
     flex: 0 0 auto;
     padding: 4px 14px 0;
+  }
+  .setup-mode-row, .setup-mode, .basic-ready, .basic-promotion {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .setup-mode-row { justify-content: space-between; }
+  .setup-mode-row h2 { margin: 0; }
+  .pre-head .setup-mode { margin-top: 6px; }
+  .setup-mode button { margin: 0; }
+  .setup-mode button[aria-pressed="true"] {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+  .basic-create, .basic-promotion-form {
+    display: grid;
+    gap: 8px;
+  }
+  .basic-create { margin-top: 14px; }
+  .basic-create button, .basic-promotion-form button { justify-self: start; }
+  .basic-ready { justify-content: space-between; }
+  .basic-ready .message { flex-basis: 100%; }
+  .basic-promotion {
+    padding: 6px 10px;
+    color: var(--ui-muted);
+  }
+  .basic-promotion-form { padding: 4px 10px 10px; }
+  .cell.basic-promotion-preview {
+    outline: 2px solid var(--ui-confirm, #298443);
+    outline-offset: -3px;
   }
   .drawer {
     box-sizing: border-box;
@@ -6486,6 +6611,13 @@
   }
 </style>
 
+{#snippet setupModePicker()}
+  <div class="setup-mode" role="group" aria-label="Modo de configuração">
+    <button type="button" class="secondary" aria-pressed={!advancedMode} on:click={() => setAdvancedMode(false)}>Básico</button>
+    <button type="button" class="secondary" aria-pressed={advancedMode} on:click={() => setAdvancedMode(true)}>Avançado</button>
+  </div>
+{/snippet}
+
 <main class:modern-ui={theme.settings.modernInterface} class:move-markers={theme.settings.moveMarkers} class:active-view={game?.status === "active"} class:game-open={game !== null} data-status={game?.status ?? 'home'}>
   <h1>Xadrez n-dimensional</h1>
   {#if !user}
@@ -6583,9 +6715,12 @@
               <div class="invite-card-main">
                 <div class="invite-card-title">{inv.gameName}</div>
                 <div class="invite-card-meta">
-                  {inv.d}D · {inv.sizes.join("×")} · {inv.numPlayers} jogadores · slot #{inv.slot + 1}
-                  <span class="invite-card-sep">·</span> {inv.creatorName} criou
-                  <span class="invite-card-sep">·</span> {timeAgo(inv.invitedAt)}
+                  {#if advancedMode}
+                    {inv.d}D · {inv.sizes.join("×")} · {inv.numPlayers} jogadores · vaga {inv.slot + 1}
+                    <span class="invite-card-sep">·</span> {timeAgo(inv.invitedAt)}
+                    <span class="invite-card-sep">·</span>
+                  {/if}
+                  Convite de {inv.creatorName}
                 </div>
               </div>
               <div class="invite-card-actions">
@@ -6603,8 +6738,24 @@
 
       <div class="home-sections">
       <div class="setup create-panel">
-        <h2>Novo jogo</h2>
+        <div class="setup-mode-row">
+          <h2>Novo jogo</h2>
+          {@render setupModePicker()}
+        </div>
 
+        {#if !advancedMode}
+          <form class="basic-create" on:submit|preventDefault={createBasicGame}>
+            <label for="basic-model">Modelo</label>
+            <select id="basic-model" bind:value={basicModel} disabled={loading}>
+              <option value="standard">2D · Clássico 8×8</option>
+              <option value="chess960">2D · Xadrez 960</option>
+              {#each basicTemplates as model (model.id)}
+                <option value={model.id}>{basicTemplateLabels[model.id]}</option>
+              {/each}
+            </select>
+            <button type="submit" disabled={loading}>Criar jogo</button>
+          </form>
+        {:else}
         {#if allTemplates.length > 0}
           <label for="template">Modelo (opcional)</label>
           <p class="hint" id="choose-model-hint">A forma mais fácil de criar um jogo é escolher um modelo e clicar em Criar jogo.</p>
@@ -6716,6 +6867,7 @@
             <button class="secondary" on:click={() => createGame(preset as Random2DPreset)} disabled={loading}>{name}</button>
           {/each}
         </div>
+        {/if}
       </div>
 
       {#if message}
@@ -6728,6 +6880,7 @@
       <div class="setup games-panel">
         <div class="list-sort-row">
           <h2>Jogos</h2>
+          {#if advancedMode}
           <label class="sort-label" for="sort-mode">Ordenar por</label>
           <select
             id="sort-mode"
@@ -6741,8 +6894,9 @@
             <option value="created-asc">Criação: mais antigas</option>
             <option value="recent">Atividade recente</option>
           </select>
+          {/if}
         </div>
-        {#if theme.settings.gameFilters}
+        {#if advancedMode && theme.settings.gameFilters}
           <div class="game-filters">
             <label>
               <span>Buscar jogo</span>
@@ -6789,7 +6943,7 @@
                   </span>
                 </div>
 
-                {#if g.status === "active"}
+                {#if advancedMode && g.status === "active"}
                   <div class="gi-turn-line">
                     <span class="slot-swatch" style="background:{playerColor(g.id, g.currentPlayer, g.playerColors)}"></span>
                     {#if isTheirTurn(g) && !currentIsGuest(g)}
@@ -6806,21 +6960,23 @@
                   <div class="gi-result">{resultShort(g)}</div>
                 {/if}
 
-                <div class="gi-meta gi-meta-3">
-                  <span class="gi-config">{g.d}D · {g.sizes.join(" × ")} · {timeControlLabel(g.time.control) || "sem tempo"}{rulesLabel(g) ? " · " + rulesLabel(g) : ""}</span>
+                <div class="gi-meta" class:gi-meta-3={advancedMode}>
+                  <span class="gi-config">{g.d}D · {g.sizes.join(" × ")}{advancedMode ? " · " + (timeControlLabel(g.time.control) || "sem tempo") : ""}{rulesLabel(g) ? " · " + rulesLabel(g) : ""}</span>
                   <span>por {g.creator.name}</span>
-                  <span class="gi-time">{timeAgo(lastActivity(g))}</span>
+                  {#if advancedMode}<span class="gi-time">{timeAgo(lastActivity(g))}</span>{/if}
                 </div>
 
-                {#if g.status !== "finished"}
+                {#if g.status !== "finished" && (advancedMode || g.status === "pre")}
                   <div class="gi-players">
-                    <span class="gi-count">{g.players.filter((p) => p.registered).length}/{g.numPlayers}</span>
-                    {#each g.players.filter((p) => p.registered) as p (p.id)}
-                      <span class="gi-chip">
-                        <span class="slot-swatch" style="background:{playerColor(g.id, p.id, g.playerColors)}"></span>
-                        {p.botLevel ? "🤖 " : p.guest ? "👤 " : ""}{p.name}
-                      </span>
-                    {/each}
+                    <span class="gi-count">{g.players.filter((p) => p.registered).length}/{g.numPlayers}{advancedMode ? "" : " jogadores"}</span>
+                    {#if advancedMode}
+                      {#each g.players.filter((p) => p.registered) as p (p.id)}
+                        <span class="gi-chip">
+                          <span class="slot-swatch" style="background:{playerColor(g.id, p.id, g.playerColors)}"></span>
+                          {p.botLevel ? "🤖 " : p.guest ? "👤 " : ""}{p.name}
+                        </span>
+                      {/each}
+                    {/if}
                   </div>
                 {/if}
               </article>
@@ -6851,14 +7007,16 @@
           class:duck-target={duckPlacement && pendingAction?.duckTo !== key && duckPlacement.board.canPlaceDuck(duckPlacement.move, pos)}
           class:dest={destKey === key}
           class:in-check={checkCells.has(key)}
+          class:basic-promotion-preview={basicPre && openPlayerCard !== null && basicPromotionId !== "" && pos[Number(promoAxis)] === Number(promoValue)}
           style={mark?.style ?? ""}
           role="button"
-          tabindex="0"
+          aria-disabled={basicPre ? true : undefined}
+          tabindex={basicPre ? -1 : 0}
           aria-label={cellAccessibility(cellCoordsLabel(col, row, s2, s3), piece, game)}
           on:click={() => inExpanded ? onExpandedCell(col, row, s2, s3) : onCellClick(pos)}
           on:keydown={(e) => onCellKeydown(e, pos)}
         >
-          {#if coordsVisible}
+          {#if coordsVisible || (basicPre && openPlayerCard !== null)}
             <span class="cell-coord {coords.align}" class:has-bg={coords.bg !== null} aria-hidden="true">{cellCoordsLabel(col, row, s2, s3)}</span>
           {/if}
           {#if piece?.kind === "wall"}
@@ -6896,6 +7054,7 @@
             {/if}
           </div>
         {/if}
+          {#if !basicPre || game.d > 2}
           <div class="axis-swap" bind:this={axisSwapEl}>
             <button
               class="ctrl"
@@ -6985,6 +7144,7 @@
           </button>
           <button class="ctrl" on:click={() => zoomBy(1.15)} aria-label="Aumentar zoom" title="Aumentar zoom">+</button>
           <button class="ctrl" on:click={() => zoomBy(1 / 1.15)} aria-label="Diminuir zoom" title="Diminuir zoom">−</button>
+          {/if}
           <button class="ctrl" on:click={fitZoom} aria-label="Ajustar zoom" title="Ajustar tabuleiro à tela">↺</button>
           {#if hasA2}
             <button
@@ -7387,7 +7547,7 @@
                 </div>
               {:else}
                 {game.name} — {statusLabel(game.status)}
-                {#if isCreatorGame()}
+                {#if canManageGame}
                   <button
                     class="gi-pencil"
                     aria-label="Renomear jogo"
@@ -7398,12 +7558,30 @@
                 {/if}
               {/if}
             </div>
+            {#if game.status === "pre"}{@render setupModePicker()}{/if}
           </header>
           <div class="stage pre-stage">
             {@render boardStage()}
           </div>
           <div class="pre-panels">
-                    {#if game.status === "pre"}
+          {#if basicPre}
+            <div class="setup basic-ready">
+              <div>
+                {#if game.players.some((p) => !p.registered)}
+                  Preencha as vagas para começar.
+                {:else if game.promotions.some((p) => p === null)}
+                  Defina onde os peões promovem para começar.
+                {:else}
+                  Tudo pronto para começar.
+                {/if}
+              </div>
+              {#if canManageGame}
+                <button on:click={startGame} disabled={loading || !canStartGame}>Iniciar jogo</button>
+              {/if}
+              {#if message}<div class="message" role="status">{message}</div>{/if}
+              {#if error}<div class="message error" role="alert">{error}</div>{/if}
+            </div>
+          {:else if game.status === "pre"}
           <div class="actions">
             <span
               class="hint {
@@ -7437,17 +7615,19 @@
                     {#if game.status === "pre"}
           <div class="setup players-panel">
             <div class="row">
-              <h3>Jogadores · ordem de turnos</h3>
+              <h3>{basicPre ? "Jogadores" : "Jogadores · ordem de turnos"}</h3>
+              {#if !basicPre}
               <span class="row-actions">
                 <button class="help-btn" title="Regras de jogadores e inscrição" on:click={() => { helpJogadores = !helpJogadores; }}>?</button>
                 <button class="help-btn" title="Regras de turnos" on:click={() => { helpTurno = !helpTurno; }}>?</button>
-                {#if isCreatorGame()}
+                {#if canManageGame}
                   <button class="help-btn" title="Regras de promoção" on:click={() => { helpPromocao = !helpPromocao; }}>?</button>
                 {/if}
               </span>
+              {/if}
             </div>
 
-            {#if helpJogadores}
+            {#if !basicPre && helpJogadores}
               <div class="help-text">
                 Cada jogo tem de 2 a 24 slots, definidos pelo criador ao criar o
                 jogo. Quem tem conta clica em "Inscrever" num slot vazio (o
@@ -7462,13 +7642,13 @@
                 preenchidos.
               </div>
             {/if}
-            {#if helpTurno}
+            {#if !basicPre && helpTurno}
               <div class="help-text">
                 A lista mostra a ordem de turnos (1º, 2º, ...). Depois que o jogo
                 começa, o turno avança nessa ordem e volta ao primeiro.
               </div>
             {/if}
-            {#if helpPromocao}
+            {#if !basicPre && helpPromocao}
               <div class="help-text">
                 O criador define o plano de promoção de cada jogador (eixo =
                 valor, ex.: Z = 1): uma linha em 2D, um plano em 3D e um
@@ -7477,9 +7657,9 @@
               </div>
             {/if}
 
-            {#if game.numPlayers > 2 && (isCreatorGame() || game.teams)}
+            {#if !basicPre && game.numPlayers > 2 && (canManageGame || game.teams)}
               <div class="help-text">
-                {#if isCreatorGame()}
+                {#if canManageGame}
                   Escolha o mesmo time nas vagas que vão jogar juntas. Mantenha pelo menos dois times.
                   {#if game.teams}
                     <button class="tiny" disabled={loading} on:click={() => saveTeams(range(game.numPlayers))}>Voltar ao modo individual</button>
@@ -7495,7 +7675,7 @@
               {#each game.turnOrder as pid, pos (pid)}
                 <div class="player-card {openPlayerCard === pid ? 'open' : ''}">
                   <div class="pc-head">
-                    {#if isCreatorGame()}
+                    {#if !basicPre && canManageGame}
                       <button
                         class="slot-arrow"
                         title="Subir na ordem"
@@ -7514,9 +7694,9 @@
                       </button>
                     {/if}
                     <span class="slot-swatch" style="background:{playerColor(game.id, pid, colorEdits)}"></span>
-                    <span class="slot-name">{playerNameFor(game, pid)}</span>
-                    <span class="slot-turno">#{pos + 1}</span>
-                    {#if game.numPlayers > 2 && isCreatorGame()}
+                    <span class="slot-name">{basicPre && !game.players[pid]?.registered ? `Vaga ${pid + 1}` : playerNameFor(game, pid)}</span>
+                    {#if !basicPre}<span class="slot-turno">#{pos + 1}</span>{/if}
+                    {#if !basicPre && game.numPlayers > 2 && canManageGame}
                       <select aria-label={"Time da vaga " + (pid + 1)} disabled={loading}
                         value={game.teams?.[pid] ?? pid} on:change={(e) => changeTeam(pid, e.currentTarget)}>
                         {#each range(game.numPlayers) as team}
@@ -7524,6 +7704,7 @@
                         {/each}
                       </select>
                     {/if}
+                    {#if !basicPre}
                     <span class="slot-promo {game.promotions[pid] === null ? 'unset' : ''}">
                       {#if game.promotions[pid]}
                         {AXIS_LABELS[game.promotions[pid].axis]} = {game.promotions[pid].value}
@@ -7531,6 +7712,7 @@
                         —
                       {/if}
                     </span>
+                    {/if}
                     <span class="slot-btns">
                       {#if game.players.find((p) => p.id === pid && p.userId === user?.id && !p.guest)}
                         <button
@@ -7553,7 +7735,7 @@
                             on:input={(e) => { guestName = (e.target as HTMLInputElement).value; }}
                             on:keydown={(e) => { if (e.key === "Enter") void addGuest(pid); }}
                           />
-                          {#if guestBotLevel}
+                          {#if guestBotLevel && !basicPre}
                             <label>Nível
                               <select aria-label="Nível do bot" value={guestBotLevel} on:change={(e) => {
                                 guestBotLevel = e.currentTarget.value as BotLevel;
@@ -7585,7 +7767,7 @@
                           </button>
                         {/if}
                       {:else if game.players.find((p) => p.id === pid && p.registered)}
-                        <span class="slot-occupied">ocupado</span>
+                        {#if !basicPre}<span class="slot-occupied">ocupado</span>{/if}
                       {:else}
                         <button
                           class="tiny"
@@ -7593,14 +7775,14 @@
                           disabled={loading}
                           on:click={() => onRegisterClick(pid)}
                         >
-                          Inscrever
+                          {basicPre ? (userSlot(game) === null ? "Jogar nesta vaga" : "Adicionar no aparelho") : "Inscrever"}
                         </button>
                         {#if user && isPlayerGame()}
                           <button class="tiny" disabled={loading} on:click={() => openGuestSlot(pid, "estrategista")}>Adicionar bot</button>
                         {/if}
                       {/if}
                     </span>
-                    {#if isCreatorGame()}
+                    {#if canManageGame && !basicPre}
                       <button
                         class="pc-toggle"
                         title="Configurar jogador (promoção)"
@@ -7612,13 +7794,38 @@
                     {/if}
                   </div>
 
-                  {#if game.players[pid]?.botLevel && game.players[pid]?.userId === user?.id}
+                  {#if !basicPre && game.players[pid]?.botLevel && game.players[pid]?.userId === user?.id}
                     <BotTimeForm {stylesEnabled} botStyle={game.players[pid].botStyle ?? "equilibrado"} level={game.players[pid].botLevel} name={game.players[pid].name}
                       thinkMs={game.players[pid].botThinkMs ?? defaultBotMs(game.players[pid].botLevel)}
                       maxNodes={game.players[pid].botNodeLimit ?? null}
                       save={(ms, nodes, style) => saveBotSettings(pid, ms, nodes, style)} />
                   {/if}
-                  {#if isCreatorGame() && openPlayerCard === pid}
+                  {#if basicPre}
+                    {@const plane = game.promotions[pid]}
+                    <div class="basic-promotion">
+                      <span>{plane ? `Peões promovem em ${promotionLineLabel(plane, axisOrder, flipRev).toLowerCase()}` : "Promoção a definir"}</span>
+                      {#if canManageGame}
+                        <button class="tiny secondary" aria-expanded={openPlayerCard === pid} on:click={() => togglePlayerCard(pid)}>
+                          {openPlayerCard === pid ? "Fechar" : plane ? "Alterar promoção" : "Definir promoção"}
+                        </button>
+                      {/if}
+                    </div>
+                    {#if canManageGame && openPlayerCard === pid}
+                      <form class="basic-promotion-form" on:submit|preventDefault={() => savePromotion(true)}>
+                        <label for="promotion-destination">Onde os peões se tornam outra peça?</label>
+                        <select id="promotion-destination" value={basicPromotionId} on:change={(e) => {
+                          basicPromotionId = e.currentTarget.value;
+                          if (basicPromotionId) [promoAxis, promoValue] = basicPromotionId.split(":");
+                        }}>
+                          <option value="">Escolha o destino</option>
+                          {#each basicPromotionChoices as choice (choice.id)}
+                            <option value={choice.id} disabled={choice.disabled}>{choice.label}</option>
+                          {/each}
+                        </select>
+                        <button type="submit" disabled={loading || !basicPromotionId}>Salvar promoção</button>
+                      </form>
+                    {/if}
+                  {:else if canManageGame && openPlayerCard === pid}
                     <div class="pc-body">
                       <div class="pc-section">
                         <h4>Plano de promoção</h4>
@@ -7637,7 +7844,7 @@
                             value={promoValue}
                             on:input={(e) => { promoValue = (e.target as HTMLInputElement).value; }}
                           />
-                          <button title="Salvar plano" on:click={savePromotion} disabled={loading}>
+                          <button title="Salvar plano" on:click={() => savePromotion()} disabled={loading}>
                             ✓
                           </button>
                         </div>
@@ -7695,7 +7902,7 @@
               {/each}
             </div>
 
-            {#if isCreatorGame()}
+            {#if !basicPre && canManageGame}
               <div class="btns">
                 <button class="secondary" title="Aleatorizar a ordem de turnos" on:click={shuffleSlots} disabled={loading}>
                   🎲 Aleatorizar turnos
@@ -7704,13 +7911,13 @@
             {/if}
           </div>
 
-          {#if isParticipant(game, user)}
+          {#if !basicPre && isParticipant(game, user)}
             <div class="setup">
               {@render playerAppearance(game.id)}
             </div>
           {/if}
 
-          {#if isCreatorGame()}
+          {#if !basicPre && canManageGame}
             <div class="setup time-panel">
               <h3>Tempo</h3>
               <TimeControlPicker
@@ -7725,7 +7932,7 @@
             </div>
           {/if}
 
-          {#if isCreatorGame()}
+          {#if !basicPre && canManageGame}
             <div class="setup time-panel">
               <h3>Regras</h3>
               {#if game.numPlayers >= 3}
@@ -7744,7 +7951,7 @@
                 <p class="rpk-hint">{rulesSummary(game)}</p>
               {/if}
             </div>
-          {:else}
+          {:else if !basicPre}
             <div class="players">
               Criador: {game.creator.name} · Jogadores:
               {#each game.players as p (p.id)}
@@ -7757,19 +7964,21 @@
             </div>
           {/if}
 
-          {#if isCreatorGame()}
+          {#if canManageGame}
             <div class="setup invites-panel">
-              <h3>📨 Convites</h3>
+              <h3>{basicPre ? "Convidar alguém" : "📨 Convites"}</h3>
+              {#if !basicPre}
               <p class="hint">
                 Convide usuários cadastrados a ocupar um slot vazio — eles verão
                 o convite destacado na tela inicial. O convite expira quando o
                 jogo ficar com todos os slots preenchidos.
               </p>
+              {/if}
               {#if emptySlots.length === 0}
                 <p class="hint">Todos os slots já estão preenchidos — não há onde convidar.</p>
               {:else}
                 <form class="invite-form" on:submit|preventDefault={inviteUser}>
-                  <label for="invite-user">Usuário</label>
+                  <label for="invite-user">{basicPre ? "Quem vai jogar?" : "Usuário"}</label>
                   <select
                     id="invite-user"
                     value={inviteUserId}
@@ -7780,16 +7989,18 @@
                       <option value={u.id}>{u.name}</option>
                     {/each}
                   </select>
-                  <label for="invite-slot">Slot</label>
+                  {#if !basicPre || emptySlots.length > 1}
+                  <label for="invite-slot">{basicPre ? "Vaga" : "Slot"}</label>
                   <select
                     id="invite-slot"
                     value={effectiveInviteSlot !== null ? String(effectiveInviteSlot) : ""}
                     on:change={(e) => { inviteSlot = Number((e.currentTarget as HTMLSelectElement).value); }}
                   >
                     {#each emptySlots as s (s)}
-                      <option value={String(s)}>#{s + 1} · {game.turnOrder.indexOf(s) + 1}º na ordem</option>
+                      <option value={String(s)}>{basicPre ? `Vaga ${s + 1}` : `#${s + 1} · ${game.turnOrder.indexOf(s) + 1}º na ordem`}</option>
                     {/each}
                   </select>
+                  {/if}
                   <button
                     type="submit"
                     disabled={loading || !inviteUserId || inviteCandidates.length === 0}
@@ -7798,7 +8009,7 @@
                   </button>
                 </form>
                 {#if inviteCandidates.length === 0 && usersCache.length > 0}
-                  <p class="hint">Não há usuários convidáveis — todos já estão inscritos ou foram convidados.</p>
+                  <p class="hint">Nenhuma conta disponível para convidar.</p>
                 {/if}
               {/if}
               {#if gameInvites.length > 0}
@@ -7806,8 +8017,8 @@
                   {#each gameInvites as inv (inv.id)}
                     <div class="invite-row">
                       <span class="invite-row-name">👤 {inv.userName}</span>
-                      <span class="invite-row-slot">slot #{inv.slot + 1}</span>
-                      <span class="invite-row-time">{timeAgo(inv.invitedAt)}</span>
+                      <span class="invite-row-slot">Vaga {inv.slot + 1}</span>
+                      {#if !basicPre}<span class="invite-row-time">{timeAgo(inv.invitedAt)}</span>{/if}
                       <button
                         class="tiny danger"
                         title="Revogar convite"
@@ -7819,19 +8030,21 @@
                     </div>
                   {/each}
                 </div>
-              {:else}
+              {:else if !basicPre}
                 <p class="hint">Nenhum convite pendente.</p>
               {/if}
             </div>
           {/if}
         {/if}
+            {#if !basicPre}
             <div class="message-strip">
               {#if message}<div class="message">{message}</div>{/if}
               {#if error}<div class="message error">{error}</div>{/if}
             </div>
             {@render historyPanel()}
             {@render chatPanel()}
-                    {#if placing}
+            {/if}
+                    {#if advancedMode && canManageGame && game.status === "pre"}
           <div class="setup board-wrap">
             <h3>Configurar tabuleiro (criador)</h3>
             <p>
@@ -8186,7 +8399,8 @@
     onSaveUser={saveUser}
     onOpenTransfers={openTransfers}
     onAndroidOptions={android ? () => android.openOptions() : undefined}
-    onOpenPasswordReset={isAdminName(user) ? () => (accountDialog = "password") : null}
+    onOpenPasswordReset={isAdmin(user) ? () => (accountDialog = "password") : null}
+    onOpenAdmin={isAdmin(user) ? () => (adminDialogOpen = true) : null}
     incomingTransfers={accountTransfers.filter((offer) => offer.toId === user?.id).length}
     showBack={game !== null}
     onBack={backToHome}
@@ -8207,17 +8421,15 @@
             title: "Simular as próximas jogadas (qualquer jogador; local por navegador; não altera o jogo real)",
           }]
         : []),
-      ...(isCreatorGame() && game?.status === "pre"
+      ...(advancedMode && canManageGame && game?.status === "pre"
         ? [{
             label: "Iniciar jogo",
             on: startGame,
-            disabled:
-              (game?.players ?? []).some((p) => !p.registered) ||
-              (game?.promotions ?? []).some((p) => p === null),
+            disabled: !canStartGame,
             title: "Iniciar o jogo (requer todos os slots preenchidos e planos definidos)",
           }]
         : []),
-      ...(game !== null && game.status === "active" && isPlayerGame() && (canVoteInGame(game, user) || isCreatorGame())
+      ...(game !== null && game.status === "active" && isPlayerGame() && (canVoteInGame(game, user) || canManageGame)
         ? [{
             label: "Desistir",
             danger: true,
@@ -8241,10 +8453,24 @@
               : "Rejeitar a proposta de empate",
           }]
         : []),
-      ...(isCreatorGame() && (game?.status === "pre" || game?.status === "finished")
+      ...(canManageGame && (game?.status === "pre" || game?.status === "finished")
         ? [{ label: "Excluir", danger: true, on: deleteGame, title: "Excluir este jogo" }]
         : []),
     ]}
+  />
+{/if}
+
+{#if user && isAdmin(user) && adminDialogOpen}
+  <AdminDialog
+    userId={user.id}
+    loadAccounts={() => get("/admin/users")}
+    loadRetention={() => get("/admin/game-retention")}
+    changeRole={async (id, admin) => {
+      await patch(`/admin/users/${id}`, { isAdmin: admin });
+      if (id === user?.id) await refreshAdminRole();
+    }}
+    saveRetention={(retention) => patch("/admin/game-retention", retention)}
+    onClose={() => (adminDialogOpen = false)}
   />
 {/if}
 
@@ -8252,10 +8478,14 @@
   <AccountDialog
     mode={accountDialog}
     userId={user.id}
-    isAdmin={isAdminName(user)}
+    isAdmin={isAdmin(user)}
     offers={accountTransfers}
     onClose={() => (accountDialog = null)}
-    loadAccounts={() => get<UserSummary[]>("/users")}
+    loadAccounts={async () => {
+      const accounts = await get<UserSummary[]>("/users");
+      return accountDialog === "password" && !user?.isRootAdmin
+        ? accounts.filter((account) => account.name.toLowerCase() !== "admin") : accounts;
+    }}
     sendOffer={sendTransfer}
     acceptOffer={acceptTransfer}
     removeOffer={removeTransfer}

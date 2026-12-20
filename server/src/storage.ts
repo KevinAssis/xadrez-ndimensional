@@ -16,9 +16,11 @@ import { computeInertPlayers } from "../../core/src/engine";
 import {
   CHAT_MAX_MESSAGES,
   isPlayerOutlineColor,
+  isRetentionHours,
   type ChatMessage,
   type GamePlayer,
   type GameRecord,
+  type GameRetention,
   type HistoryEntry,
   type Invitation,
   type ScoreLogEntry,
@@ -45,9 +47,15 @@ interface StoredState {
   templates: TemplateRecord[];
   transfers: TransferOffer[];
   templateCatalogVersion?: number;
+  gameRetention?: GameRetention;
 }
 
 let templateCatalogVersion: number | undefined;
+let gameRetention: GameRetention = { unstartedHours: null, finishedHours: null };
+
+export function getGameRetention(): GameRetention {
+  return gameRetention;
+}
 
 /** Cria a pasta de dados se não existir. */
 export async function initStorage(): Promise<void> {
@@ -96,6 +104,12 @@ export async function loadState(
   if (missing.length) stored.templates = [...missing, ...stored.templates];
   if (migrate || changed || missing.length) writeJsonFile(STATE_FILE, stored);
   templateCatalogVersion = stored.templateCatalogVersion;
+  const unstartedHours = stored.gameRetention?.unstartedHours;
+  const finishedHours = stored.gameRetention?.finishedHours;
+  gameRetention = {
+    unstartedHours: isRetentionHours(unstartedHours) ? unstartedHours : null,
+    finishedHours: isRetentionHours(finishedHours) ? finishedHours : null,
+  };
   const { users, games: gamesRaw, templates, transfers } = stored;
   const games: GameRecord[] = [];
   for (const r of gamesRaw) {
@@ -180,8 +194,12 @@ export function saveState(
   games: GameRecord[],
   templates: TemplateRecord[],
   transfers: TransferOffer[],
+  retention = gameRetention,
 ): void {
-  writeJsonFile(STATE_FILE, { users, games: games.map(toSerialized), templates, transfers, templateCatalogVersion });
+  writeJsonFile(STATE_FILE, {
+    users, games: games.map(toSerialized), templates, transfers, templateCatalogVersion, gameRetention: retention,
+  });
+  gameRetention = retention;
 }
 
 function toSerialized(g: GameRecord): SerializedGameRecord {

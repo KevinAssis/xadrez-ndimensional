@@ -37,6 +37,7 @@
   export let onAndroidOptions: (() => void) | undefined = undefined;
   export let onOpenTransfers: () => void;
   export let onOpenPasswordReset: (() => void) | null = null;
+  export let onOpenAdmin: (() => void) | null = null;
   export let incomingTransfers = 0;
   export let showBack: boolean = false;
   export let onBack: () => void;
@@ -443,6 +444,11 @@
           {#if onOpenPasswordReset}
             <button class="menu-item" on:click={() => { closeAll(); onOpenPasswordReset?.(); }}>
               Redefinir senha de outra conta
+            </button>
+          {/if}
+          {#if onOpenAdmin}
+            <button class="menu-item" on:click={() => { closeAll(); onOpenAdmin?.(); }}>
+              Administração
             </button>
           {/if}
           <button class="menu-item danger" on:click={onLogoutClick}>

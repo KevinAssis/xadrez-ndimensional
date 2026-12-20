@@ -72,6 +72,7 @@ export interface DrawProposal {
 
 export interface UserRecord {
   id: string;
+  admin?: boolean;
   sessionToken?: string;
   name: string;
   passwordHash: string;
@@ -83,6 +84,16 @@ export interface UserRecord {
    * trocar. Demais usuários: `true` desde a criação.
    */
   passwordChanged: boolean;
+}
+
+export interface GameRetention {
+  unstartedHours: number | null;
+  finishedHours: number | null;
+}
+
+export function isRetentionHours(value: unknown): value is number | null {
+  return value === null ||
+    (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 87600);
 }
 
 export interface TransferOffer {

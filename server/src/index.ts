@@ -27,7 +27,7 @@ import {
   type TimeControl,
 } from "../../core/src/index";
 import { normalizeTeams } from "../../core/src/board";
-import { initStorage, loadState, saveState } from "./storage";
+import { getGameRetention, initStorage, loadState, saveState } from "./storage";
 import { hasDeepSearch, isBotStyle, BOT_LEVELS, parseBotLevel, isBotBudget, isStrategistNodeLimit } from "../../core/src/bots";
 import { BotDispatcher } from "./bot-dispatch";
 import { attachWs, notify } from "./ws";
@@ -45,9 +45,11 @@ import { parseRules } from "./rules";
 import {
   CHAT_MAX_MESSAGES,
   isPlayerOutlineColor,
+  isRetentionHours,
   type ChatMessage,
   type GamePlayer,
   type GameRecord,
+  type GameRetention,
   type GameStatus,
   type Invitation,
   type TemplatePiece,
@@ -88,8 +90,12 @@ function verifyPassword(
 const ADMIN_NAME = "admin";
 const ADMIN_PASSWORD = "admin";
 
-function isAdmin(u: UserRecord): boolean {
+function isRootAdmin(u: UserRecord): boolean {
   return u.name.toLowerCase() === ADMIN_NAME;
+}
+
+function isAdmin(u: UserRecord): boolean {
+  return isRootAdmin(u) || u.admin === true;
 }
 
 function findUserFromReq(req: Request): UserRecord | null {
@@ -110,7 +116,9 @@ function publicUser(record: UserRecord) {
     id: record.id,
     name: record.name,
     createdAt: record.createdAt,
-    suggestPasswordChange: isAdmin(record) && record.passwordChanged === false,
+    isAdmin: isAdmin(record),
+    isRootAdmin: isRootAdmin(record),
+    suggestPasswordChange: isRootAdmin(record) && record.passwordChanged === false,
   };
 }
 
@@ -126,6 +134,41 @@ let transfers = new Map<string, TransferOffer>();
 // Persistência: salva o estado inteiro em disco (atômico: tmp + rename) a cada mutação.
 function persist(): void {
   saveState([...users.values()], [...games.values()], [...templates.values()], [...transfers.values()]);
+}
+
+function removeGames(ids: Set<string>, retention?: GameRetention): void {
+  if (ids.size === 0 && retention === undefined) return;
+  saveState([...users.values()], [...games.values()].filter((g) => !ids.has(g.id)),
+    [...templates.values()], [...transfers.values()], retention);
+  for (const id of ids) games.delete(id);
+  if (ids.size > 0) {
+    notify({ type: "games" });
+    for (const id of ids) notify({ type: "game", id });
+    notify({ type: "invitations" });
+  }
+}
+
+function expiredGames(retention: GameRetention): Set<string> {
+  const now = Date.now();
+  const ids = new Set<string>();
+  for (const g of games.values()) {
+    if (g.status === "active") continue;
+    const hours = g.status === "pre" ? retention.unstartedHours : retention.finishedHours;
+    if (hours === null) continue;
+    const since = g.status === "pre"
+      ? g.lastUpdatedAt ?? g.createdAt
+      : g.finishedAt ?? g.result?.at ?? g.lastUpdatedAt;
+    if (now - Date.parse(since) >= hours * 3_600_000) ids.add(g.id);
+  }
+  return ids;
+}
+
+function sweepExpiredGames(): void {
+  try {
+    removeGames(expiredGames(getGameRetention()));
+  } catch (err) {
+    console.error("Falha ao excluir jogos expirados:", err);
+  }
 }
 
 function saveUserRecord(record: UserRecord): void {
@@ -657,7 +700,7 @@ app.patch("/api/users/me", (req: Request, res: Response) => {
       return res.status(400).json({ error: "nome até 50 caracteres" });
     }
     const lower = name.toLowerCase();
-    if (isAdmin(u) && lower !== ADMIN_NAME) {
+    if (isRootAdmin(u) && lower !== ADMIN_NAME) {
       return res.status(400).json({ error: "o nome da conta admin é reservado" });
     }
     if ([
@@ -690,6 +733,7 @@ app.patch("/api/users/:id/password", (req: Request, res: Response) => {
   const target = users.get(req.params.id);
   if (!target) return res.status(404).json({ error: "conta não encontrada" });
   if (target.id === admin.id) return res.status(400).json({ error: "use Editar conta para trocar sua senha" });
+  if (isRootAdmin(target)) return res.status(403).json({ error: "a senha do administrador principal só pode ser alterada pela própria conta" });
   const password = req.body?.password;
   if (typeof password !== "string" || password.length < 6) {
     return res.status(400).json({ error: "senha deve ter pelo menos 6 caracteres" });
@@ -699,6 +743,50 @@ app.patch("/api/users/:id/password", (req: Request, res: Response) => {
   notify({ type: "accounts" });
   res.sendStatus(204);
 });
+
+const adminRouter = express.Router();
+adminRouter.use((req, res, next) => {
+  const user = findUserFromReq(req);
+  if (!user) return res.status(401).json({ error: "usuário não autenticado" });
+  if (!isAdmin(user)) return res.status(403).json({ error: "acesso restrito a administradores" });
+  next();
+});
+
+adminRouter.get("/users", (_req, res) => {
+  res.json([...users.values()]
+    .map((user) => ({ id: user.id, name: user.name, isAdmin: isAdmin(user), isRootAdmin: isRootAdmin(user) }))
+    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR")));
+});
+
+adminRouter.patch("/users/:id", (req, res) => {
+  const target = users.get(req.params.id);
+  if (!target) return res.status(404).json({ error: "conta não encontrada" });
+  const admin = req.body?.isAdmin;
+  if (typeof admin !== "boolean") return res.status(400).json({ error: "informe se a conta deve ser administradora" });
+  if (isRootAdmin(target)) return res.status(409).json({ error: "a função do administrador principal é permanente" });
+  if (isAdmin(target) !== admin) {
+    saveUserRecord({ ...target, admin });
+    notify({ type: "accounts" });
+  }
+  res.sendStatus(204);
+});
+
+adminRouter.get("/game-retention", (_req, res) => {
+  res.json(getGameRetention());
+});
+
+adminRouter.patch("/game-retention", (req, res) => {
+  const { unstartedHours, finishedHours } = req.body ?? {};
+  if (!isRetentionHours(unstartedHours) || !isRetentionHours(finishedHours)) {
+    return res.status(400).json({ error: "informe prazos inteiros de 1 a 87600 horas, ou null para desativar" });
+  }
+  const retention = { unstartedHours, finishedHours };
+  const expired = expiredGames(retention);
+  removeGames(expired, retention);
+  res.json({ ...retention, deleted: expired.size });
+});
+
+app.use("/api/admin", adminRouter);
 
 function publicTransfer(offer: TransferOffer) {
   const from = users.get(offer.fromId)!;
@@ -2029,10 +2117,7 @@ app.delete("/api/games/:id", (req: Request, res: Response) => {
       error: "só é possível excluir jogos que não iniciaram ou que já terminaram",
     });
   }
-  games.delete(g.id);
-  persist();
-  notify({ type: "games" });
-  notify({ type: "game", id: g.id });
+  removeGames(new Set([g.id]));
   res.status(204).json({ ok: true });
 });
 
@@ -2424,6 +2509,8 @@ async function main(): Promise<void> {
       transfers.set(offer.id, offer);
     }
   }
+  sweepExpiredGames();
+  setInterval(sweepExpiredGames, 60_000).unref();
   startClockTick();
   mountWebDist();
   const server = app.listen(PORT, () => {

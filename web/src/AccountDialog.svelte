@@ -75,7 +75,7 @@
   function accept(offer: AccountTransfer): void {
     if (!confirm(`Aceitar a transferência de ${offer.fromName}? ${offer.deletesSource
       ? "A conta de origem será excluída."
-      : "A conta admin continuará ativa."}`)) return;
+      : "A conta de origem continuará ativa."}`)) return;
     void run(() => acceptOffer(offer.id), "Transferência concluída.");
   }
 
@@ -106,7 +106,7 @@
         {#each incoming as offer (offer.id)}
           <div class="offer">
             <p><strong>{offer.fromName}</strong> ofereceu os jogos que criou e suas participações{offer.includeTemplates ? ", além dos modelos globais" : ""}.</p>
-            <p>{offer.deletesSource ? "A conta de origem será excluída após o aceite." : "A conta admin continuará ativa após o aceite."}</p>
+            <p>{offer.deletesSource ? "A conta de origem será excluída após o aceite." : "A conta de origem continuará ativa após o aceite."}</p>
             <div class="actions">
               <button type="button" disabled={busy} on:click={() => accept(offer)}>Aceitar</button>
               <button type="button" disabled={busy} on:click={() => run(() => removeOffer(offer.id), "Oferta recusada.")}>Recusar</button>
