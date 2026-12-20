@@ -220,6 +220,8 @@ export interface TimeState {
   movesMade: number[];
   /** Jogadores que esgotaram o tempo (fora do jogo). */
   flagged: boolean[];
+  /** Vagas assumidas por bots reserva têm relógio parado em zero. */
+  reservePaused?: boolean[];
 }
 
 // ───────────────────────────────────────────────────────────────────────
@@ -291,6 +293,7 @@ export type HistoryEndEntry = GameResult;
 
 /** Linha do histórico do jogo, em ordem cronológica. */
 export type HistoryEntry = HistoryMoveEntry | HistoryEndEntry |
+  { type: "reserve"; player: number; n: number; at: string } |
   { type: "flag"; by: number; removedPieces: HistoryRemoval[]; at: string };
 
 /** Entrada do log de pontos. */

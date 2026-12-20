@@ -17,6 +17,7 @@ import {
   CHAT_MAX_MESSAGES,
   isPlayerOutlineColor,
   isRetentionHours,
+  type Championship,
   type ChatMessage,
   type GamePlayer,
   type GameRecord,
@@ -46,9 +47,12 @@ interface StoredState {
   games: SerializedGameRecord[];
   templates: TemplateRecord[];
   transfers: TransferOffer[];
+  championships?: Championship[];
   templateCatalogVersion?: number;
   gameRetention?: GameRetention;
 }
+
+export const championships = new Map<string, Championship>();
 
 let templateCatalogVersion: number | undefined;
 let gameRetention: GameRetention = { unstartedHours: null, finishedHours: null };
@@ -111,6 +115,10 @@ export async function loadState(
     finishedHours: isRetentionHours(finishedHours) ? finishedHours : null,
   };
   const { users, games: gamesRaw, templates, transfers } = stored;
+  championships.clear();
+  for (const entry of stored.championships ?? []) {
+    championships.set(entry.id, { ...entry, scoring: entry.scoring === "result" ? "result" : "gamePoints" });
+  }
   const games: GameRecord[] = [];
   for (const r of gamesRaw) {
     try {
@@ -125,6 +133,8 @@ export async function loadState(
         // Salvas antigas podem não ter guestName/result/drawProposal/time/rules → normaliza.
         players: r.players.map((p) => ({
           id: p.id,
+          reserveBotLevel: isBotLevel(p.reserveBotLevel) ? p.reserveBotLevel : undefined,
+          reserveTakenOver: p.reserveTakenOver === true && isBotLevel(p.reserveBotLevel),
           userId: p.userId ?? null,
           guestName: p.botLevel === "estrategista" && p.guestName === "Bot Estrategista"
             ? "Bot" : p.guestName ?? null,
@@ -152,6 +162,9 @@ export async function loadState(
             ? r.lastMover
             : null,
       };
+      if (rec.players.some(p => p.reserveTakenOver)) {
+        rec.time.reservePaused = rec.players.map(p => p.reserveTakenOver === true);
+      }
       // Jogo ativo ao recarregar: o relógio "retoma" (o tempo fora do ar não conta).
       if (rec.status === "active") rec.time.updatedAt = Date.now();
       // Inertes sempre recalculados (flag+eliminação; salvas antigas sem o campo).
@@ -195,9 +208,11 @@ export function saveState(
   templates: TemplateRecord[],
   transfers: TransferOffer[],
   retention = gameRetention,
+  championshipSnapshot = [...championships.values()],
 ): void {
   writeJsonFile(STATE_FILE, {
     users, games: games.map(toSerialized), templates, transfers, templateCatalogVersion, gameRetention: retention,
+    championships: championshipSnapshot,
   });
   gameRetention = retention;
 }
@@ -208,6 +223,8 @@ function toSerialized(g: GameRecord): SerializedGameRecord {
     name: g.name,
     status: g.status,
     board: g.board.snapshot(),
+    championshipId: g.championshipId,
+    scheduledAt: g.scheduledAt,
     time: g.time,
     creatorId: g.creatorId,
     players: g.players,
@@ -358,7 +375,12 @@ function normalizeHistory(raw: unknown, dimensions: number): HistoryEntry[] {
         at: o.at,
       });
     } else if (typeof o.type === "string" && typeof o.at === "string") {
-      if (o.type === "flag") {
+      if (o.type === "reserve") {
+        if (typeof o.player === "number" && Number.isInteger(o.player) && o.player >= 0 &&
+            typeof o.n === "number" && Number.isInteger(o.n) && o.n > 0) {
+          out.push({ type: "reserve", player: o.player, n: o.n, at: o.at });
+        }
+      } else if (o.type === "flag") {
         const removedPieces = normalizeRemoved(o.removedPieces);
         if (typeof o.by === "number" && Number.isInteger(o.by) && removedPieces.length) {
           out.push({ type: "flag", by: o.by, removedPieces, at: o.at });
@@ -444,7 +466,8 @@ function normalizeInvitations(
     const slot = typeof o.slot === "number" ? o.slot : NaN;
     if (!userId || !Number.isInteger(slot) || slot < 0 || slot >= players.length)
       continue;
-    if (!knownUsers.has(userId) || seen.has(userId)) continue;
+    if (!knownUsers.has(userId) || seen.has(userId) ||
+        players.some(p => p.userId === userId && p.guestName === null)) continue;
     const p = players[slot];
     if (!p || p.userId !== null || p.guestName !== null) continue;
     seen.add(userId);

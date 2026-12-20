@@ -96,7 +96,7 @@ export class BotDispatcher {
     const { player, historyLength, level } = lease.task;
     const slot = game.players[player];
     return game.board.currentPlayer === player && game.history.length === historyLength &&
-      game.time.updatedAt === lease.clockUpdatedAt && slot?.botLevel === level && slot.userId === lease.browser.owner &&
+      game.time.updatedAt === lease.clockUpdatedAt && !slot?.reserveTakenOver && slot?.botLevel === level && slot.userId === lease.browser.owner &&
       slot.botStyle === lease.task.style &&
       (slot.botThinkMs ?? defaultBotMs(level)) === lease.task.thinkMs && slot.botNodeLimit === lease.task.maxNodes;
   }
@@ -141,7 +141,7 @@ export class BotDispatcher {
       if (leader?.continuous) {
         for (const game of this.games.values()) {
           if (game.status === "active" && !game.board.duckChess && game.players.some(p =>
-            p.userId === owner && (p.botLevel === "mestre" || p.botLevel === "estrategista"))) {
+            p.userId === owner && !p.reserveTakenOver && (p.botLevel === "mestre" || p.botLevel === "estrategista"))) {
             watch.push([game.id, game.history.length + "/" + game.lastUpdatedAt]);
           }
         }
@@ -166,7 +166,7 @@ export class BotDispatcher {
       if (!available.size) break;
       const player = game.board.currentPlayer;
       const slot = game.players[player];
-      if (!slot?.botLevel || !slot.userId || game.time.flagged[player]) continue;
+      if (!slot?.botLevel || slot.reserveTakenOver || !slot.userId || game.time.flagged[player]) continue;
       const choices = available.get(slot.userId);
       const idle = choices?.shift();
       if (!idle) continue;

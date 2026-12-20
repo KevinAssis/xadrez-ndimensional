@@ -111,7 +111,23 @@ export interface PublicUser {
   suggestPasswordChange: boolean;
 }
 
+export type ChampionshipScoring = "gamePoints" | "result";
+
+export interface Championship {
+  id: string;
+  name: string;
+  creatorId: string;
+  scoring: ChampionshipScoring;
+}
+
+interface ChampionshipSchedule {
+  championshipId?: string;
+  scheduledAt?: string;
+}
+
 export interface GamePlayer {
+  reserveBotLevel?: import("../../core/src/bots").BotLevel;
+  reserveTakenOver?: boolean;
   botStyle?: import("../../core/src/bots").BotStyle;
   botLevel?: import("../../core/src/bots").BotLevel;
   botThinkMs?: number;
@@ -123,7 +139,7 @@ export interface GamePlayer {
 }
 
 /** Jogo em memória (com `Board` ao vivo). */
-export interface GameRecord {
+export interface GameRecord extends ChampionshipSchedule {
   id: string;
   name: string;
   status: GameStatus;
@@ -170,7 +186,7 @@ export interface GameRecord {
 }
 
 /** Jogo serializado (persistido em disco; `board` vira snapshot). */
-export interface SerializedGameRecord {
+export interface SerializedGameRecord extends ChampionshipSchedule {
   id: string;
   name: string;
   status: GameStatus;

@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import { parentPort, Worker, workerData } from "node:worker_threads";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import cors from "cors";
@@ -27,8 +28,12 @@ import {
   type TimeControl,
 } from "../../core/src/index";
 import { normalizeTeams } from "../../core/src/board";
-import { getGameRetention, initStorage, loadState, saveState } from "./storage";
-import { hasDeepSearch, isBotStyle, BOT_LEVELS, parseBotLevel, isBotBudget, isStrategistNodeLimit } from "../../core/src/bots";
+import { championships, getGameRetention, initStorage, loadState, saveState } from "./storage";
+import {
+  botHistoryLength, chooseBotMove, hasDeepSearch, isBotStyle, BOT_LEVELS, parseBotLevel, isBotBudget,
+  isStrategistNodeLimit, type BotLevel, type BotMove, type BotPosition,
+} from "../../core/src/bots";
+import { championshipStandings } from "./championship";
 import { BotDispatcher } from "./bot-dispatch";
 import { attachWs, notify } from "./ws";
 import {
@@ -46,6 +51,7 @@ import {
   CHAT_MAX_MESSAGES,
   isPlayerOutlineColor,
   isRetentionHours,
+  type ChampionshipScoring,
   type ChatMessage,
   type GamePlayer,
   type GameRecord,
@@ -152,7 +158,7 @@ function expiredGames(retention: GameRetention): Set<string> {
   const now = Date.now();
   const ids = new Set<string>();
   for (const g of games.values()) {
-    if (g.status === "active") continue;
+    if (g.status === "active" || g.championshipId) continue;
     const hours = g.status === "pre" ? retention.unstartedHours : retention.finishedHours;
     if (hours === null) continue;
     const since = g.status === "pre"
@@ -212,12 +218,14 @@ function isGameAdmin(u: UserRecord, g: GameRecord): boolean {
   return u.id === g.creatorId || isAdmin(u);
 }
 
-function touch(g: GameRecord): void {
+function touch(g: GameRecord, invitationsChanged = false): void {
+  const before = g.invitations.length;
   g.lastUpdatedAt = new Date().toISOString();
   pruneInvitations(g);
   persist();
   // Atualiza a tela de todos os clientes abertos (WebSocket).
   notify({ type: "game", id: g.id });
+  if (invitationsChanged || before !== g.invitations.length) notify({ type: "invitations" });
 }
 
 function playerName(id: string): string {
@@ -256,7 +264,7 @@ function pruneInvitations(g: GameRecord): void {
     const p = g.players[inv.slot];
     if (!p || slotOccupied(p)) return false;
     if (users.get(inv.userId) === undefined) return false;
-    if (g.players.some((x) => x.userId === inv.userId)) return false;
+    if (g.players.some((x) => x.userId === inv.userId && x.guestName === null)) return false;
     return true;
   });
   if (g.players.every((p) => slotOccupied(p))) g.invitations = [];
@@ -319,6 +327,9 @@ function summary(g: GameRecord) {
     d: g.board.d,
     sizes: [...g.board.sizes],
     status: g.status,
+    championshipId: g.championshipId,
+    scheduledAt: g.scheduledAt,
+    scheduleBlocker: g.scheduledAt && g.status === "pre" ? startBlocker(g) : null,
     duckChess: g.board.duckChess,
     currentPlayer: g.board.currentPlayer,
     numPlayers: g.board.numPlayers,
@@ -337,6 +348,9 @@ function summary(g: GameRecord) {
       name: playerNameOrEmpty(p),
       guestName: p.guestName,
       botLevel: p.botLevel ?? null,
+      reserved: g.invitations.some(inv => inv.slot === p.id),
+      reserveBotLevel: p.reserveBotLevel ?? null,
+      reserveTakenOver: p.reserveTakenOver === true,
       botStyle: p.botStyle ?? null,
       botThinkMs: p.botThinkMs ?? null,
       botNodeLimit: p.botNodeLimit ?? null,
@@ -386,11 +400,23 @@ function resignWinner(g: GameRecord, by: number | null): number {
 function applyFlag(g: GameRecord, p: number, now: number): void {
   const t = g.time;
   settleTime(t, p, now, g.board.duckChess || g.board.teams ? g.eliminated : undefined); // consolida até o zero (hourglass: transfere o resto)
-  t.flagged[p] = true;
-  t.updatedAt = now;
   g.drawProposal = null;
+  const slot = g.players[p];
+  if (slot.reserveBotLevel) {
+    slot.reserveTakenOver = true;
+    t.reservePaused ??= g.players.map(() => false);
+    t.reservePaused[p] = true;
+    botDispatcher.invalidate(g.id, p);
+    g.history.push({ type: "reserve", player: p, n: t.movesMade.reduce((total, n) => total + n, 0) + 1,
+      at: new Date(now).toISOString() });
+    touch(g);
+    return;
+  }
+  t.flagged[p] = true;
   const removedPieces: HistoryRemoval[] = [];
-  if (g.board.teams || (g.board.duckChess && g.board.numPlayers > 2)) eliminatePlayer(g, p, null, removedPieces);
+  if (g.board.teams || g.rules.victory === "score" || (g.board.duckChess && g.board.numPlayers > 2)) {
+    eliminatePlayer(g, p, null, removedPieces);
+  }
   const active = g.board.turnOrder.filter((player) => !t.flagged[player] &&
     (!(g.board.duckChess || g.board.teams) || !g.eliminated.includes(player)));
   if (active.length && active.every(player => g.board.allied(player, active[0])) && g.rules.victory === "lastKing") {
@@ -423,13 +449,17 @@ function startClockTick(): void {
   setInterval(() => {
     const now = Date.now();
     for (const g of games.values()) {
+      if (g.status === "pre" && g.scheduledAt && Date.parse(g.scheduledAt) <= now && !startBlocker(g)) {
+        startGame(g, now);
+      }
       if (g.status !== "active") continue;
       const t = g.time;
       if (t.control.kind === "none") continue;
       const cur = g.board.currentPlayer;
-      if (t.flagged[cur]) continue;
+      if (t.flagged[cur] || g.players[cur]?.reserveTakenOver) continue;
       if (hasFlagged(t, cur, now)) applyFlag(g, cur, now);
     }
+    runReserveBot();
   }, 1000);
 }
 
@@ -894,17 +924,25 @@ app.post("/api/transfers/:id/accept", (req: Request, res: Response) => {
       nextTransfers.delete(pending.id);
     }
   }
+  const nextChampionships = [...championships.values()].map(championship =>
+    championship.creatorId === source.id ? { ...championship, creatorId: target.id } : championship);
   saveState(
     [...users.values()].filter((u) => !deleteSource || u.id !== source.id),
     [...games.values()].map((g) => updatedGames.get(g.id) ?? g),
     [...templates.values()].map((t) => updatedTemplates.get(t.id) ?? t),
     [...nextTransfers.values()],
+    undefined,
+    nextChampionships,
   );
+  for (const championship of nextChampionships) championships.set(championship.id, championship);
   if (deleteSource) users.delete(source.id);
   transfers = nextTransfers;
   for (const g of updatedGames.values()) games.set(g.id, g);
   for (const t of updatedTemplates.values()) templates.set(t.id, t);
-  if (updatedGames.size > 0) notify({ type: "games", refreshOpenGame: true });
+  if (updatedGames.size > 0) {
+    notify({ type: "games", refreshOpenGame: true });
+    notify({ type: "invitations" });
+  }
   if (updatedTemplates.size > 0) notify({ type: "templates" });
   notify({ type: "accounts" });
   res.sendStatus(204);
@@ -919,7 +957,7 @@ app.get("/api/companion/turns", (req: Request, res: Response) => {
   const now = Date.now();
   const watched = [];
   for (const g of games.values()) {
-    const slots = g.players.filter((p) => p.userId === u.id && !p.botLevel).map((p) => p.id);
+    const slots = g.players.filter((p) => p.userId === u.id && !p.botLevel && !p.reserveTakenOver).map((p) => p.id);
     if (!slots.length || g.status === "finished") continue;
     watched.push({
       id: g.id, name: g.name, status: g.status, slots,
@@ -927,6 +965,107 @@ app.get("/api/companion/turns", (req: Request, res: Response) => {
     });
   }
   res.json(watched);
+});
+
+function canManageChampionship(u: UserRecord, id: string): boolean {
+  return championships.get(id)?.creatorId === u.id || isAdmin(u);
+}
+
+function isChampionshipScoring(value: unknown): value is ChampionshipScoring {
+  return value === "gamePoints" || value === "result";
+}
+
+function parseSchedule(raw: unknown): string {
+  if (typeof raw !== "string" || !Number.isFinite(Date.parse(raw)) || Date.parse(raw) <= Date.now()) {
+    throw new Error("Escolha uma data e um horário futuros para iniciar a partida.");
+  }
+  return new Date(raw).toISOString();
+}
+
+app.get("/api/championships", (_req: Request, res: Response) => {
+  const matchesByChampionship = new Map<string, GameRecord[]>();
+  for (const match of games.values()) {
+    if (!match.championshipId) continue;
+    const matches = matchesByChampionship.get(match.championshipId) ?? [];
+    matches.push(match);
+    matchesByChampionship.set(match.championshipId, matches);
+  }
+  res.json([...championships.values()].map(championship => {
+    const matches = matchesByChampionship.get(championship.id) ?? [];
+    matches.sort((a, b) => (a.scheduledAt ?? "").localeCompare(b.scheduledAt ?? ""));
+    return {
+      ...championship,
+      matches: matches.map(match => ({
+        id: match.id,
+        name: match.name,
+        status: match.status,
+        scheduledAt: match.scheduledAt,
+        scheduleBlocker: match.status === "pre" ? startBlocker(match) : null,
+        scoring: match.rules.victory === "score",
+      })),
+      standings: championshipStandings(matches, championship.scoring, playerName),
+    };
+  }));
+});
+
+app.post("/api/championships", (req: Request, res: Response) => {
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "Entre na sua conta." });
+  const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+  if (!name || name.length > 80) return res.status(400).json({ error: "Informe um nome de até 80 caracteres." });
+  const scoring: unknown = req.body?.scoring ?? "gamePoints";
+  if (!isChampionshipScoring(scoring)) return res.status(400).json({ error: "Opção de pontuação inválida." });
+  const championship = { id: crypto.randomUUID(), name, creatorId: u.id, scoring };
+  championships.set(championship.id, championship);
+  try {
+    persist();
+  } catch (err) {
+    championships.delete(championship.id);
+    throw err;
+  }
+  notify({ type: "games" });
+  res.status(201).json(championship);
+});
+
+app.patch("/api/championships/:id", (req: Request, res: Response) => {
+  const championship = championships.get(req.params.id);
+  if (!championship) return res.status(404).json({ error: "Campeonato não encontrado." });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "Entre na sua conta." });
+  if (!canManageChampionship(u, championship.id)) {
+    return res.status(403).json({ error: "Apenas a organização pode alterar a pontuação." });
+  }
+  if ([...games.values()].some(match => match.championshipId === championship.id && match.status !== "pre")) {
+    return res.status(409).json({ error: "A pontuação fica fixa após a primeira partida começar." });
+  }
+  const scoring: unknown = req.body?.scoring;
+  if (!isChampionshipScoring(scoring)) return res.status(400).json({ error: "Opção de pontuação inválida." });
+  const updated = { ...championship, scoring };
+  championships.set(championship.id, updated);
+  try {
+    persist();
+  } catch (err) {
+    championships.set(championship.id, championship);
+    throw err;
+  }
+  notify({ type: "games" });
+  res.json(updated);
+});
+
+app.patch("/api/games/:id/schedule", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g?.championshipId) return res.status(404).json({ error: "Partida de campeonato não encontrada." });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "Entre na sua conta." });
+  if (!isGameAdmin(u, g)) return res.status(403).json({ error: "Apenas a organização pode reagendar a partida." });
+  if (g.status !== "pre") return res.status(409).json({ error: "A partida já iniciou." });
+  try {
+    g.scheduledAt = parseSchedule(req.body?.scheduledAt);
+    touch(g);
+    res.json({ ...summary(g), board: g.board.snapshot() });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "Erro ao reagendar a partida." });
+  }
 });
 
 app.get("/api/games", (_req: Request, res: Response) => {
@@ -939,7 +1078,17 @@ app.post("/api/games", (req: Request, res: Response) => {
   if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
 
   const body = req.body ?? {};
+  const championshipId = body.championshipId;
+  if (championshipId !== undefined) {
+    if (typeof championshipId !== "string" || !championships.has(championshipId)) {
+      return res.status(404).json({ error: "Campeonato não encontrado." });
+    }
+    if (!canManageChampionship(u, championshipId)) {
+      return res.status(403).json({ error: "Apenas a organização pode adicionar partidas." });
+    }
+  }
   try {
+    const scheduledAt = championshipId === undefined ? undefined : parseSchedule(body.scheduledAt);
     if (body.duckChess !== undefined && typeof body.duckChess !== "boolean") {
       throw new Error("duckChess deve ser booleano");
     }
@@ -1036,7 +1185,9 @@ app.post("/api/games", (req: Request, res: Response) => {
       status: "pre",
       board,
       time: newTimeState(timeControl, board.numPlayers, Date.now()),
-      creatorId: u.id,
+      creatorId: championshipId ? championships.get(championshipId)!.creatorId : u.id,
+      championshipId,
+      scheduledAt,
       players,
       playerColors,
       playerOutlineColors: Array<string | null>(numColors).fill(null),
@@ -1113,6 +1264,10 @@ app.post("/api/games/:id/register", (req: Request, res: Response) => {
       error: `slot ${slot} ja ocupado por ${playerNameOrEmpty(p)}`,
     });
   }
+  const invitation = g.invitations.find(inv => inv.slot === slot);
+  if (invitation || (g.championshipId && !isGameAdmin(u, g))) {
+    return res.status(409).json({ error: "Esta vaga é preenchida por convite." });
+  }
   if (g.players.some((p) => p.userId === u.id && p.guestName === null)) {
     return res.status(409).json({ error: "você ja tem um slot neste jogo" });
   }
@@ -1130,7 +1285,7 @@ app.post("/api/games/:id/guest", (req: Request, res: Response) => {
   if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
   const u = findUserFromReq(req);
   if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
-  if (!isGameAdmin(u, g) && !isRegisteredPlayer(u, g)) {
+  if (!isGameAdmin(u, g) && (g.championshipId || !isRegisteredPlayer(u, g))) {
     return res
       .status(403)
       .json({ error: "apenas o criador ou jogadores inscritos podem convidar" });
@@ -1176,6 +1331,9 @@ app.post("/api/games/:id/guest", (req: Request, res: Response) => {
     return res
       .status(409)
       .json({ error: `slot ${slot} ja ocupado por ${playerNameOrEmpty(p)}` });
+  }
+  if (g.invitations.some(inv => inv.slot === slot)) {
+    return res.status(409).json({ error: "Esta vaga está reservada por um convite." });
   }
   p.userId = u.id;
   p.guestName = name;
@@ -1239,7 +1397,7 @@ app.post("/api/games/:id/unregister", (req: Request, res: Response) => {
     if (!ps) {
       return res.status(400).json({ error: `slot fora do intervalo (0 a ${g.board.numPlayers - 1})` });
     }
-    if (ps.userId !== u.id) {
+    if (ps.userId !== u.id && !(g.championshipId && isGameAdmin(u, g))) {
       return res
         .status(403)
         .json({ error: "só o dono do slot pode liberá-lo" });
@@ -1340,7 +1498,7 @@ app.post("/api/games/:id/invites", (req: Request, res: Response) => {
   if (userId === g.creatorId) {
     return res.status(400).json({ error: "o criador nao pode ser convidado" });
   }
-  if (g.players.some((p) => p.userId === userId)) {
+  if (g.players.some((p) => p.userId === userId && p.guestName === null)) {
     return res
       .status(409)
       .json({ error: "usuario ja esta inscrito neste jogo" });
@@ -1356,6 +1514,9 @@ app.post("/api/games/:id/invites", (req: Request, res: Response) => {
       .status(409)
       .json({ error: `slot ${slot} ja ocupado por ${playerNameOrEmpty(p)}` });
   }
+  if (g.invitations.some(inv => inv.slot === slot)) {
+    return res.status(409).json({ error: "Esta vaga já tem um convite pendente." });
+  }
   g.invitations = [
     ...g.invitations,
     {
@@ -1365,8 +1526,7 @@ app.post("/api/games/:id/invites", (req: Request, res: Response) => {
       invitedAt: new Date().toISOString(),
     },
   ];
-  touch(g);
-  notify({ type: "invitations" });
+  touch(g, true);
   res.status(201).json({ invitations: publicInvites(g) });
 });
 
@@ -1387,7 +1547,7 @@ app.delete("/api/games/:id/invites/:userId", (req: Request, res: Response) => {
   if (g.invitations.length === before) {
     return res.status(404).json({ error: "convite nao encontrado" });
   }
-  touch(g);
+  touch(g, true);
   res.json({ invitations: publicInvites(g) });
 });
 
@@ -1463,14 +1623,14 @@ app.post("/api/invitations/:id/accept", (req: Request, res: Response) => {
   if (!p || slotOccupied(p)) {
     // Slot ocupado enquanto o convite pendurava: o convite morreu.
     g.invitations = g.invitations.filter((i) => i.id !== inv!.id);
-    touch(g);
+    touch(g, true);
     return res
       .status(409)
       .json({ error: "slot ocupado — convite expirado" });
   }
   p.userId = u.id;
   g.invitations = g.invitations.filter((i) => i.id !== inv.id);
-  touch(g);
+  touch(g, true);
   res.json({ ...summary(g), board: g.board.snapshot() });
 });
 
@@ -1780,62 +1940,44 @@ app.post("/api/games/:id/start", (req: Request, res: Response) => {
   }
   if (g.status !== "pre") return res.status(409).json({ error: "jogo ja iniciado" });
 
-  const emptySlots = g.players.filter((p) => !slotOccupied(p)).map((p) => p.id);
-  if (emptySlots.length > 0) {
-    return res.status(400).json({
-      error: `posições vazias: slot(s) ${emptySlots.join(" e ")}`,
-    });
-  }
-  if (!g.board.allPromotionsDefined()) {
-    return res.status(400).json({
-      error: "todos os jogadores precisam de um plano de promoção definido",
-    });
-  }
-  if (g.board.hasPawnOnOwnPlane()) {
-    return res
-      .status(400)
-      .json({ error: "um peão está sobre o próprio plano de promoção" });
-  }
-  if (g.rules.victory === "lastKing") {
-    const semRei = Array.from({ length: g.board.numPlayers }, (_, i) => i).filter(
-      (p) => !g.board.hasKing(p)
-    );
-    if (semRei.length > 0) {
-      return res.status(400).json({
-        error: `regras "lastKing": todos os jogadores precisam de um rei (faltando: ${semRei.join(", ")})`,
-      });
-    }
-  } else {
-    let kings = 0;
-    for (let p = 0; p < g.board.numPlayers; p++) {
-      if (g.board.hasKing(p)) kings++;
-    }
-    if (kings === 0) {
-      return res.status(400).json({
-        error: 'regras "score": precisa de pelo menos 1 rei no tabuleiro',
-      });
-    }
-  }
+  if (g.scheduledAt) return res.status(409).json({ error: "Esta partida inicia pelo agendamento." });
+  const blocker = startBlocker(g);
+  if (blocker) return res.status(400).json({ error: blocker });
+  startGame(g, Date.now());
+  res.json({ ...summary(g), board: g.board.snapshot() });
+});
 
-  if (g.board.duckChess && g.board.numPlayers > 2) {
-    const multipleKings = g.board.turnOrder.some((player) =>
-      [...g.board.iterPieces(player)].filter(([, piece]) => piece.kind === "king").length > 1);
-    if (multipleKings) {
-      return res.status(400).json({ error: "No modo Pato, cada jogador precisa de exatamente um rei." });
-    }
+function startBlocker(g: GameRecord): string | null {
+  const emptySlots = g.players.filter(p => !slotOccupied(p)).map(p => p.id + 1);
+  if (emptySlots.length) return "Preencha as vagas " + emptySlots.join(", ") + ".";
+  if (!g.board.allPromotionsDefined()) return "Defina o plano de promoção de todos os jogadores.";
+  if (g.board.hasPawnOnOwnPlane()) return "Um peão está sobre o próprio plano de promoção.";
+  const kingOwners = g.board.turnOrder.filter(p => g.board.hasKing(p));
+  if (g.rules.victory === "lastKing" && kingOwners.length !== g.board.numPlayers) {
+    return "Todos os jogadores precisam de um rei.";
   }
+  if (g.rules.victory === "score" && kingOwners.length === 0) {
+    return "A partida por pontuação precisa de pelo menos um rei.";
+  }
+  if (g.board.duckChess && g.board.numPlayers > 2 && g.board.turnOrder.some(player =>
+    [...g.board.iterPieces(player)].filter(([, piece]) => piece.kind === "king").length > 1)) {
+    return "No modo Pato, cada jogador precisa de exatamente um rei.";
+  }
+  return null;
+}
+
+function startGame(g: GameRecord, now: number): void {
   g.board.setCurrentPlayer(g.board.turnOrder[0]);
-  g.time.updatedAt = Date.now(); // o relógio nasce no início
+  g.time.updatedAt = now;
   g.status = "active";
-  g.startedAt = new Date().toISOString();
+  g.startedAt = new Date(now).toISOString();
   syncInert(g);
   // O primeiro jogador pode já estar sem lances (ex.: sem peças): resolve.
   resolveGame(g);
   checkEnd(g);
   pushEndHistory(g);
   touch(g);
-  res.json({ ...summary(g), board: g.board.snapshot() });
-});
+}
 
 // Desistir (unilateral): jogadores inscritos (ou o criador) em jogo em
 // andamento. Registra o vencedor (próximo da vez) e encerra.
@@ -1853,8 +1995,8 @@ app.post("/api/games/:id/finish", (req: Request, res: Response) => {
     return res.status(409).json({ error: "jogo nao em andamento" });
   }
   const slot = g.players.find((p) => p.userId === u.id &&
-    (!(g.board.duckChess || g.board.teams) || canVoteForDraw(g, p.id)));
-  if ((g.board.duckChess || g.board.teams) && !slot && !isGameAdmin(u, g)) {
+    !p.reserveTakenOver && (!(g.board.duckChess || g.board.teams) || canVoteForDraw(g, p.id)));
+  if (!slot && !isGameAdmin(u, g)) {
     return res.status(403).json({ error: "você está fora do jogo" });
   }
   const by = slot?.id ?? null;
@@ -1870,7 +2012,7 @@ app.post("/api/games/:id/finish", (req: Request, res: Response) => {
 });
 
 function canVoteForDraw(g: GameRecord, player: number): boolean {
-  return !g.time.flagged[player] && (!(g.board.duckChess || g.board.teams) || !g.eliminated.includes(player));
+  return !g.time.flagged[player] && !g.players[player]?.reserveTakenOver && (!(g.board.duckChess || g.board.teams) || !g.eliminated.includes(player));
 }
 
 // Empate: propor (só quem tem slot). Uma proposta por vez; quem joga um lance
@@ -1988,7 +2130,7 @@ app.post("/api/games/:id/move", (req: Request, res: Response) => {
     });
   }
   const slot = g.players[g.board.currentPlayer];
-  if (slot?.userId !== u.id) {
+  if (slot?.userId !== u.id || slot.reserveTakenOver) {
     return res.status(403).json({ error: "não é o seu turno" });
   }
   try {
@@ -2011,54 +2153,138 @@ app.post("/api/games/:id/move", (req: Request, res: Response) => {
     // Checa o tempo ANTES da jogada: se esgotou, o jogador perde.
     if (t.control.kind !== "none" && hasFlagged(t, cur, now)) {
       applyFlag(g, cur, now);
-      return res.status(409).json({ error: "tempo esgotado: jogador da vez perdeu" });
+      return res.status(409).json({ error: slot.reserveTakenOver
+        ? "Tempo esgotado. O bot reserva assumiu a vaga."
+        : "Tempo esgotado. O jogador da vez perdeu." });
     }
-    const from = parsePosition(body.from);
-    const to = parsePosition(body.to);
-    const fromPiece = board.get(from); // ANTES do move (p/ promoção)
-    const checkBefore = new Set(playersInCheck(board));
-    const moveResult = board.move(
-      from,
-      to,
-      body.promotionKind === undefined
-        ? undefined
-        : parseKind(body.promotionKind),
-      body.duckTo === undefined ? undefined : parsePosition(body.duckTo)
-    );
-    settleTime(t, cur, now, board.duckChess || board.teams ? g.eliminated : undefined);
-    applyMoveTime(t, cur, now);
-    // Avança para o próximo jogador ATIVO (pula flagados/eliminados).
-    board.setCurrentPlayer(nextActiveAfter(g, cur));
-    // Jogar invalida qualquer proposta de empate pendente (querem seguir).
-    g.drawProposal = null;
-    // Pontos, captura de rei, vez do próximo, condições de fim e histórico.
-    const moved = board.get(to);
-    applyMoveOutcome(
-      g,
-      cur,
-      moveResult.captured,
-      checkBefore,
-      {
-        from,
-        to,
-        piece: moved?.kind ?? "pawn",
-        promoted:
-          fromPiece?.kind === "pawn" && moved !== null && moved.kind !== "pawn"
-            ? moved.kind
-            : null,
-        castling: moveResult.castling,
-        capturedAt: moveResult.enPassant?.capturedAt,
-        duck: moveResult.duck,
-      }
-    );
-    touch(g);
+    playMove(g, {
+      from: parsePosition(body.from),
+      to: parsePosition(body.to),
+      promotionKind: body.promotionKind === undefined ? undefined : parseKind(body.promotionKind),
+      duckTo: body.duckTo === undefined ? undefined : parsePosition(body.duckTo),
+    }, now);
     res.json({ ...summary(g), board: board.snapshot() });
   } catch (err) {
-    res.status(400).json({
-      error: err instanceof Error ? err.message : "erro",
-    });
+    res.status(400).json({ error: err instanceof Error ? err.message : "erro" });
   }
 });
+
+function playMove(g: GameRecord, move: BotMove, now: number): void {
+  const { board, time } = g;
+  const cur = board.currentPlayer;
+  const { from, to } = move;
+  const fromPiece = board.get(from);
+  const checkBefore = new Set(playersInCheck(board));
+  const outcome = board.move(from, to, move.promotionKind, move.duckTo);
+  settleTime(time, cur, now, board.duckChess || board.teams ? g.eliminated : undefined);
+  applyMoveTime(time, cur, now);
+  board.setCurrentPlayer(nextActiveAfter(g, cur));
+  g.drawProposal = null;
+  const moved = board.get(to);
+  applyMoveOutcome(g, cur, outcome.captured, checkBefore, {
+    from, to,
+    piece: moved?.kind ?? "pawn",
+    promoted: fromPiece?.kind === "pawn" && moved && moved.kind !== "pawn" ? moved.kind : null,
+    castling: outcome.castling,
+    capturedAt: outcome.enPassant?.capturedAt,
+    duck: outcome.duck,
+  });
+  touch(g);
+}
+
+app.post("/api/games/:id/reserve-bot", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "Partida não encontrada." });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "Entre na sua conta." });
+  const slot = bodySlot(req);
+  const player = slot === null ? undefined : g.players[slot];
+  if (!player) return res.status(400).json({ error: "Vaga inválida." });
+  if (!isGameAdmin(u, g)) return res.status(403).json({ error: "Apenas o criador escolhe os bots reserva." });
+  if (g.status !== "pre") return res.status(409).json({ error: "A partida já iniciou." });
+  const raw = req.body?.level;
+  const level = parseBotLevel(raw);
+  if (raw !== null && !level) return res.status(400).json({ error: "Nível de bot inválido." });
+  player.reserveBotLevel = level;
+  touch(g);
+  res.json({ ...summary(g), board: g.board.snapshot() });
+});
+
+interface ReserveTask {
+  type: "xadrez-reserve";
+  position: BotPosition;
+  level: BotLevel;
+}
+
+function computeReserveMove({ position, level }: ReserveTask): BotMove | null {
+  return chooseBotMove(position, level, { maxMs: BOT_LEVELS[level].ms, timed: hasDeepSearch(level) }).move;
+}
+
+if (parentPort && workerData?.type === "xadrez-reserve") {
+  parentPort.postMessage(computeReserveMove(workerData as ReserveTask));
+}
+
+let reserveWorking = false;
+const reserveRetryAt = new WeakMap<GameRecord, number>();
+
+function runReserveBot(): void {
+  if (reserveWorking) return;
+  const now = Date.now();
+  let game: GameRecord | undefined;
+  for (const candidate of games.values()) {
+    if (candidate.status !== "active" || !candidate.players[candidate.board.currentPlayer]?.reserveTakenOver ||
+        (reserveRetryAt.get(candidate) ?? 0) > now) continue;
+    if (!game || candidate.time.updatedAt < game.time.updatedAt) game = candidate;
+  }
+  if (!game) return;
+  const g = game;
+  const cur = g.board.currentPlayer;
+  const historyLength = g.history.length;
+  const position: BotPosition = {
+    board: g.board.snapshot(),
+    rules: g.rules,
+    scores: g.scores,
+    eliminated: g.eliminated,
+    lastMover: g.lastMover,
+    time: g.time,
+    result: g.result,
+    history: g.history.slice(-botHistoryLength(g.board.numPlayers)),
+  };
+  const task: ReserveTask = { type: "xadrez-reserve", position, level: g.players[cur].reserveBotLevel! };
+  // O mesmo módulo empacotado também é a entrada do worker na Waifly.
+  let worker: Worker;
+  try {
+    worker = new Worker(new URL(import.meta.url), {
+      workerData: task,
+      resourceLimits: { maxOldGenerationSizeMb: 96 },
+    });
+  } catch (err) {
+    reserveRetryAt.set(g, Date.now() + 5_000);
+    console.error("Falha ao iniciar worker de bot reserva:", err);
+    return;
+  }
+  reserveWorking = true;
+  const deadline = setTimeout(() => void worker.terminate(), 12_000);
+  worker.once("message", (move: BotMove | null) => {
+    if (g.status !== "active" || g.board.currentPlayer !== cur || g.history.length !== historyLength) return;
+    if (!move) {
+      reserveRetryAt.set(g, Date.now() + 5_000);
+      return;
+    }
+    try {
+      playMove(g, move, Date.now());
+    } catch (err) {
+      reserveRetryAt.set(g, Date.now() + 5_000);
+      console.error("Falha ao jogar com bot reserva:", err);
+    }
+  });
+  worker.once("error", err => console.error("Falha no worker de bot reserva:", err));
+  worker.once("exit", code => {
+    clearTimeout(deadline);
+    if (code !== 0) reserveRetryAt.set(g, Date.now() + 5_000);
+    reserveWorking = false;
+  });
+}
 
 // Configuração do tabuleiro: apenas o criador, antes do início.
 app.post("/api/games/:id/place", (req: Request, res: Response) => {
@@ -2116,6 +2342,9 @@ app.delete("/api/games/:id", (req: Request, res: Response) => {
     return res.status(409).json({
       error: "só é possível excluir jogos que não iniciaram ou que já terminaram",
     });
+  }
+  if (g.championshipId && g.status === "finished") {
+    return res.status(409).json({ error: "O resultado desta partida faz parte da classificação do campeonato." });
   }
   removeGames(new Set([g.id]));
   res.status(204).json({ ok: true });
@@ -2498,6 +2727,7 @@ function mountWebDist(): void {
 
 // Carrega o estado do disco antes de aceitar requisições (persistência).
 async function main(): Promise<void> {
+  if (parentPort && workerData?.type === "xadrez-reserve") return;
   await initStorage();
   const { users: usersLoaded, games: gamesLoaded, templates: templatesLoaded, transfers: transfersLoaded } =
     await loadState(ensureAdmin);

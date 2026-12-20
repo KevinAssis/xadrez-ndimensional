@@ -83,6 +83,19 @@ describe("hourglass (ampulheta)", () => {
     expect(t.remainingMs[2]).toBe(7500);
     expect(displayMs(t, 2, 0, 6000)).toBe(0);
   });
+
+  it("mantém o relógio do bot reserva zerado sem consumir tempo dos outros jogadores", () => {
+    const t = newTimeState({ kind: "hourglass", baseMs: 6000 }, 3, 0);
+    settleTime(t, 0, 6000);
+    t.reservePaused = [true, false, false];
+    doMove(t, 0, 7000);
+    expect(t.movesMade[0]).toBe(1);
+    expect(t.remainingMs).toEqual([0, 9000, 9000]);
+    expect(hasFlagged(t, 0, 7000)).toBe(false);
+    expect(displayMs(t, 2, 1, 8000)).toBe(10000);
+    doMove(t, 1, 8000);
+    expect(t.remainingMs).toEqual([0, 8000, 10000]);
+  });
 });
 
 describe("perMove (por jogada)", () => {

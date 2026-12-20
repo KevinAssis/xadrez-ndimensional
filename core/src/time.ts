@@ -40,7 +40,7 @@ export function newTimeState(
 
 /** Quantos jogadores ainda estão no jogo (sem flag). */
 export function activeCount(t: TimeState, eliminated: readonly number[] = []): number {
-  return t.flagged.filter((flagged, player) => !flagged && !eliminated.includes(player)).length;
+  return t.flagged.filter((flagged, player) => !flagged && !t.reservePaused?.[player] && !eliminated.includes(player)).length;
 }
 
 /**
@@ -57,7 +57,7 @@ export function displayMs(
   now: number,
   eliminated: readonly number[] = [],
 ): number {
-  if (t.flagged[player] || eliminated.includes(player)) return 0;
+  if (t.flagged[player] || t.reservePaused?.[player] || eliminated.includes(player)) return 0;
   const c = t.control;
   if (c.kind === "none") return t.remainingMs[player] ?? 0;
   const e = Math.max(0, now - t.updatedAt);
@@ -66,7 +66,7 @@ export function displayMs(
     // perMove / total: janela de atraso grátis
     return Math.max(0, t.remainingMs[player] - Math.max(0, e - c.delayMs));
   }
-  if (c.kind === "hourglass") {
+  if (c.kind === "hourglass" && !t.reservePaused?.[current]) {
     const k = activeCount(t, eliminated);
     if (k < 2) return t.remainingMs[player];
     // Transferência limitada ao que o atual realmente tem (depois que ele
@@ -80,7 +80,7 @@ export function displayMs(
 /** O relógio do jogador da vez zerou em `now`? (não faz nada — só checa.) */
 export function hasFlagged(t: TimeState, current: number, now: number): boolean {
   if (t.control.kind === "none") return false;
-  if (t.flagged[current]) return false;
+  if (t.flagged[current] || t.reservePaused?.[current]) return false;
   return displayMs(t, current, current, now) <= 0;
 }
 
@@ -93,7 +93,7 @@ export function settleTime(
   t: TimeState, current: number, now: number, eliminated: readonly number[] = [],
 ): void {
   const c = t.control;
-  if (c.kind === "none") {
+  if (c.kind === "none" || t.reservePaused?.[current]) {
     t.updatedAt = now;
     return;
   }
@@ -107,7 +107,7 @@ export function settleTime(
     if (k > 1) {
       const share = spent / (k - 1);
       for (let i = 0; i < t.remainingMs.length; i++) {
-        if (i !== current && !t.flagged[i] && !eliminated.includes(i)) t.remainingMs[i] += share;
+        if (i !== current && !t.flagged[i] && !t.reservePaused?.[i] && !eliminated.includes(i)) t.remainingMs[i] += share;
       }
     }
   } else {
@@ -129,6 +129,10 @@ export function settleTime(
 export function applyMoveTime(t: TimeState, current: number, now: number): void {
   t.movesMade[current] = (t.movesMade[current] ?? 0) + 1;
   const c = t.control;
+  if (t.reservePaused?.[current]) {
+    t.updatedAt = now;
+    return;
+  }
   if (c.kind === "perMove") {
     t.remainingMs[current] = c.baseMs + t.movesMade[current] * c.incrementMs;
   } else if (c.kind === "total") {
