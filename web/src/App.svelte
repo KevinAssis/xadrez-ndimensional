@@ -168,6 +168,7 @@
     creatorId: string;
     scoring: ChampionshipScoring;
     cancelledAt?: string;
+    status: Status;
     model: { id: string; name: string; seats: number; blocker: string | null } | null;
     matches: Array<{
       id: string;
@@ -285,6 +286,7 @@
   let transferRequest = 0;
   let games: GameSummary[] = [];
   let championships: Championship[] = [];
+  let championshipsPage = new URLSearchParams(window.location.search).has("campeonatos");
   let championshipRequest = 0;
   let championshipName = "";
   let championshipScore: ChampionshipScoring = "gamePoints";
@@ -2801,6 +2803,24 @@
     }
   }
 
+  async function deleteChampionship(championship: Championship): Promise<void> {
+    if (!confirm(`Excluir "${championship.name}" e todas as suas partidas e convites?`)) return;
+    loading = true;
+    error = "";
+    try {
+      await del(`/championships/${championship.id}`);
+      if (fixturesChampionshipId === championship.id) fixturesChampionshipId = "";
+      if (championshipDraftId === championship.id) championshipDraftId = "";
+      setChampionshipOpen(championship.id, false);
+      message = "Campeonato excluído.";
+      await refreshGames();
+    } catch (err) {
+      error = err instanceof Error ? err.message : "Não foi possível excluir o campeonato.";
+    } finally {
+      loading = false;
+    }
+  }
+
   async function cancelChampionship(championship: Championship): Promise<void> {
     if (!confirm(`Cancelar "${championship.name}" e cancelar os convites das partidas?`)) return;
     loading = true;
@@ -3626,10 +3646,28 @@
     if (nextTurnGame) void selectGame(nextTurnGame.id);
   }
 
+  function showChampionships(open: boolean): void {
+    championshipsPage = open;
+    const url = new URL(window.location.href);
+    if (open) url.searchParams.set("campeonatos", "1");
+    else {
+      url.searchParams.delete("campeonatos");
+      championshipDraftId = "";
+    }
+    window.history.replaceState(window.history.state, "", url);
+    window.scrollTo(0, 0);
+  }
+
+  function onBack(): void {
+    if (game) backToHome();
+    else showChampionships(false);
+  }
+
   function returnToChampionship(): void {
     const id = game?.championshipId;
     backToHome();
     if (id) {
+      showChampionships(true);
       setChampionshipOpen(id, true);
       void tick().then(() => document.getElementById("championship-" + id)?.scrollIntoView({ block: "start" }));
     }
@@ -7061,6 +7099,11 @@
           <button class="tiny secondary" on:click={enableInvitationNotifications}>Ativar notificações de convites</button>
         </div>
       {/if}
+      <nav class="btns" aria-label="Área de jogo">
+        <button class="secondary" aria-current={!championshipsPage ? "page" : undefined} on:click={() => showChampionships(false)}>Partidas avulsas</button>
+        <button class="secondary" aria-current={championshipsPage ? "page" : undefined} on:click={() => showChampionships(true)}>Campeonatos</button>
+      </nav>
+      {#if championshipsPage}
       <section class="setup championship-panel">
         <h2>Campeonatos</h2>
         <form class="btns" on:submit|preventDefault={addChampionship}>
@@ -7077,10 +7120,14 @@
         </form>
         {#each championships as championship (championship.id)}
           {@const manages = championship.creatorId === user.id || isAdmin(user)}
-          {@const canCancel = championship.matches.every(match => match.status === "pre")}
+          {@const canCancel = championship.status === "pre"}
+          {@const canDelete = isAdmin(user) || (manages && championship.status !== "active")}
           <details id={"championship-" + championship.id} open={openChampionships.has(championship.id)}
             on:toggle={event => setChampionshipOpen(championship.id, event.currentTarget.open)}>
-            <summary>{championship.name} · {championship.cancelledAt ? "Cancelado" : championship.matches.length + (championship.matches.length === 1 ? " partida" : " partidas")}</summary>
+            <summary>{championship.name} · {championship.cancelledAt ? "Cancelado" : statusLabel(championship.status)} · {championship.matches.length} {championship.matches.length === 1 ? "partida" : "partidas"}</summary>
+            {#if canDelete}
+              <button class="tiny danger" disabled={loading} on:click={() => deleteChampionship(championship)}>Excluir campeonato</button>
+            {/if}
             {#if championship.cancelledAt}
               <p>Cancelado em {scheduleLabel(championship.cancelledAt)}.</p>
             {:else}
@@ -7180,12 +7227,14 @@
           </details>
         {/each}
       </section>
-      <div class="home-sections">
+      {/if}
+      <div class:home-sections={!championshipsPage}>
+      {#if !championshipsPage || championshipDraftId}
       <div class="setup create-panel" bind:this={createPanel}>
         {#if championshipDraftId}
           <div class="match-schedule">
             <strong>Partida modelo de {championships.find(c => c.id === championshipDraftId)?.name}</strong>
-            <button class="tiny secondary" on:click={() => { championshipDraftId = ""; }}>Voltar à criação de partidas avulsas</button>
+            <button class="tiny secondary" on:click={() => { championshipDraftId = ""; }}>Fechar configuração do modelo</button>
           </div>
         {/if}
         <div class="setup-mode-row">
@@ -7319,14 +7368,16 @@
         </div>
         {/if}
       </div>
+      {/if}
 
       {#if message}
-        <div class="message">{message}</div>
+        <div class="message" role="status">{message}</div>
       {/if}
       {#if error}
         <div class="message error">{error}</div>
       {/if}
 
+      {#if !championshipsPage}
       <div class="setup games-panel">
         <div class="list-sort-row">
           <h2>Partidas avulsas</h2>
@@ -7437,6 +7488,7 @@
           </div>
         {/if}
       </div>
+      {/if}
       </div>
     {:else}
       {#snippet boardCell(col: number, row: number, s2: number | null, s3: number | null, inExpanded: boolean)}
@@ -8895,8 +8947,8 @@
     onOpenPasswordReset={isAdmin(user) ? () => (accountDialog = "password") : null}
     onOpenAdmin={isAdmin(user) ? () => (adminDialogOpen = true) : null}
     incomingTransfers={accountTransfers.filter((offer) => offer.toId === user?.id).length}
-    showBack={game !== null}
-    onBack={backToHome}
+    showBack={game !== null || championshipsPage}
+    {onBack}
     onHelp={() => pieceHelp.open(game?.d)}
     yBarSide={yBarSide}
     onYBarSideChange={setYBarSide}

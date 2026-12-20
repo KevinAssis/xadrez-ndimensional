@@ -1009,6 +1009,23 @@ function parseSchedule(raw: unknown): string {
   return new Date(raw).toISOString();
 }
 
+function championshipStatus(matches: GameRecord[]): GameStatus {
+  if (matches.every(g => g.status === "pre")) return "pre";
+  if (matches.some(g => g.status !== "finished")) return "active";
+  const latest = latestBracketMatches(matches);
+  return [...latest.values()].every(g => advancingPlayer(g)) ? "finished" : "active";
+}
+
+function latestBracketMatches(matches: GameRecord[]): Map<string, GameRecord> {
+  const latest = new Map<string, GameRecord>();
+  for (const g of matches) {
+    if (!g.fixture?.round) continue;
+    const root = g.fixture.replayOf ?? g.id;
+    if (!latest.has(root) || g.fixture.replayOf) latest.set(root, g);
+  }
+  return latest;
+}
+
 app.get("/api/championships", (_req: Request, res: Response) => {
   const matchesByChampionship = new Map<string, GameRecord[]>();
   for (const match of games.values()) {
@@ -1021,10 +1038,12 @@ app.get("/api/championships", (_req: Request, res: Response) => {
     const entries = matchesByChampionship.get(championship.id) ?? [];
     const model = entries.find(match => match.championshipModel);
     const matches = entries.filter(match => !match.championshipModel);
+    const status = championshipStatus(matches);
     matches.sort((a, b) => (a.fixture?.round ?? 0) - (b.fixture?.round ?? 0) ||
       (a.scheduledAt ?? "").localeCompare(b.scheduledAt ?? ""));
     return {
       ...championship,
+      status,
       model: model ? { id: model.id, name: model.name, seats: model.board.numPlayers, blocker: modelBlocker(model) } : null,
       matches: matches.map(match => ({
         id: match.id,
@@ -1096,6 +1115,32 @@ app.patch("/api/championships/:id", (req: Request, res: Response) => {
   }
   notify({ type: "games" });
   res.json(updated);
+});
+
+app.delete("/api/championships/:id", (req: Request, res: Response) => {
+  const championship = championships.get(req.params.id);
+  if (!championship) return res.status(404).json({ error: "Campeonato não encontrado." });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "Entre na sua conta." });
+  if (!canManageChampionship(u, championship.id)) {
+    return res.status(403).json({ error: "Apenas a organização ou a administração pode excluir." });
+  }
+  const matches = [...games.values()].filter(g => g.championshipId === championship.id);
+  if (!isAdmin(u) && championshipStatus(matches.filter(g => !g.championshipModel)) === "active") {
+    return res.status(409).json({ error: "Apenas a administração pode excluir um campeonato em andamento." });
+  }
+  saveState([...users.values()],
+    [...games.values()].filter(g => g.championshipId !== championship.id),
+    [...templates.values()], [...transfers.values()], undefined,
+    [...championships.values()].filter(c => c.id !== championship.id));
+  championships.delete(championship.id);
+  for (const match of matches) {
+    games.delete(match.id);
+    notify({ type: "game", id: match.id });
+  }
+  notify({ type: "games" });
+  notify({ type: "invitations" });
+  res.sendStatus(204);
 });
 
 app.post("/api/championships/:id/cancel", (req: Request, res: Response) => {
@@ -1177,11 +1222,7 @@ function updateElimination(now: number): void {
   const bracket = [...games.values()].filter(g => g.fixture?.round && g.championshipId &&
     !championships.get(g.championshipId)?.cancelledAt);
   if (!bracket.length) return;
-  const latest = new Map<string, GameRecord>();
-  for (const g of bracket) {
-    const root = g.fixture!.replayOf ?? g.id;
-    if (!latest.has(root) || g.fixture!.replayOf) latest.set(root, g);
-  }
+  const latest = latestBracketMatches(bracket);
   const added: GameRecord[] = [];
   const changed: GameRecord[] = [];
   for (const [root, match] of latest) {
@@ -2535,7 +2576,7 @@ function runReserveBot(): void {
   reserveWorking = true;
   const deadline = setTimeout(() => void worker.terminate(), 12_000);
   worker.once("message", (move: BotMove | null) => {
-    if (g.status !== "active" || g.board.currentPlayer !== cur || g.history.length !== historyLength) return;
+    if (games.get(g.id) !== g || g.status !== "active" || g.board.currentPlayer !== cur || g.history.length !== historyLength) return;
     if (!move) {
       reserveRetryAt.set(g, Date.now() + 5_000);
       return;
