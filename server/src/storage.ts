@@ -142,6 +142,7 @@ export async function loadState(
         players: r.players.map((p) => ({
           id: p.id,
           reserveTakenOver: p.reserveTakenOver === true,
+          reserveCalled: (p.reserveTakenOver === true && p.reserveCalled === true) || undefined,
           mergedAccount: p.mergedAccount === true || undefined,
           userId: p.userId ?? null,
           guestName: p.botLevel === "estrategista" && p.guestName === "Bot Estrategista"
@@ -407,7 +408,7 @@ function normalizeHistory(raw: unknown, dimensions: number): HistoryEntry[] {
       if (o.type === "reserve") {
         if (typeof o.player === "number" && Number.isInteger(o.player) && o.player >= 0 &&
             typeof o.n === "number" && Number.isInteger(o.n) && o.n > 0) {
-          out.push({ type: "reserve", player: o.player, n: o.n, at: o.at });
+          out.push({ type: "reserve", player: o.player, n: o.n, at: o.at, ...(o.reason === "vacancy" ? { reason: "vacancy" } : {}) });
         }
       } else if (o.type === "flag") {
         const removedPieces = normalizeRemoved(o.removedPieces);

@@ -38,7 +38,7 @@ import {
 } from "./championship";
 import { BotDispatcher } from "./bot-dispatch";
 import { transferChampionship, transferGame } from "./account-transfer";
-import { parseReserveBot } from "./reserve-bot";
+import { callReserveForVacancy, canCallReserve, effectiveReserveBot, installVacancyReserve, parseReserveBot } from "./reserve-bot";
 import { attachWs, notify } from "./ws";
 import {
   applyMoveOutcome,
@@ -331,6 +331,7 @@ function parsePromotionLoose(raw: unknown): PromotionPlane | null {
 }
 
 function summary(g: GameRecord) {
+  const reserve = effectiveReserveBot(g);
   return {
     id: g.id,
     name: g.name,
@@ -338,7 +339,7 @@ function summary(g: GameRecord) {
     sizes: [...g.board.sizes],
     status: g.status,
     championshipId: g.championshipId,
-    reserveBot: g.reserveBot ?? null,
+    reserveBot: reserve,
     championshipModel: g.championshipModel,
     generatedMatch: !!g.fixture,
     cancelledChampionship: !!(g.championshipId && championships.get(g.championshipId)?.cancelledAt),
@@ -363,7 +364,9 @@ function summary(g: GameRecord) {
       guestName: p.guestName,
       botLevel: p.botLevel ?? null,
       reserved: g.invitations.some(inv => inv.slot === p.id),
-      reserveBotLevel: g.reserveBot?.level ?? null,
+      reserveBotLevel: reserve?.level ?? null,
+      reserveCalled: p.reserveCalled === true,
+      canCallReserve: canCallReserve(g, p.id),
       reserveTakenOver: p.reserveTakenOver === true,
       botStyle: p.botStyle ?? null,
       botThinkMs: p.botThinkMs ?? null,
@@ -1072,7 +1075,9 @@ app.get("/api/championships", (_req: Request, res: Response) => {
         scoring: match.rules.victory === "score",
         round: match.fixture?.round,
         replay: !!match.fixture?.replayOf,
+        reserveVacancies: match.players.filter(p => canCallReserve(match, p.id)).map(p => p.id),
         players: match.players.map(p => {
+          if (p.reserveCalled) return p.userId ? `${playerNameOrEmpty(p)} (bot reserva)` : "Bot reserva";
           if (slotOccupied(p)) return playerNameOrEmpty(p);
           const invitation = match.invitations.find(inv => inv.slot === p.id);
           if (invitation) return playerName(invitation.userId);
@@ -1251,10 +1256,11 @@ function createFixture(
   };
 }
 
-function inviteFixture(g: GameRecord, lineup: string[]): void {
+function inviteFixture(g: GameRecord, lineup: (string | null)[]): void {
   const invitedAt = new Date().toISOString();
   const invited = new Set<string>();
   for (const [slot, userId] of lineup.entries()) {
+    if (!userId) continue;
     const guestName = invited.has(userId) ? playerName(userId) : undefined;
     invited.add(userId);
     if (userId === g.creatorId) {
@@ -1266,11 +1272,17 @@ function inviteFixture(g: GameRecord, lineup: string[]): void {
 }
 
 function advancingPlayer(g: GameRecord): { id: string; name: string } | null {
-  if (!g.result || !("winner" in g.result) || g.result.winner === null) return null;
-  const winner = g.result.winner;
-  const eligible = (p: GamePlayer) => p.userId && !p.reserveTakenOver && !g.time.flagged[p.id];
-  const player = g.players.find(p => p.id === winner && eligible(p)) ??
-    g.players.find(p => eligible(p) && g.board.allied(p.id, winner));
+  if (!g.result) return null;
+  const winner = "winner" in g.result ? g.result.winner : null;
+  const eligible = g.players.filter(p => p.userId && !p.reserveTakenOver && !g.time.flagged[p.id]);
+  const matchWinner = winner === null ? null :
+    eligible.find(p => p.id === winner) ?? eligible.find(p => g.board.allied(p.id, winner));
+  // Com uma única conta presente, o reserva da vaga vazia joga a partida sem tomar a vaga na próxima rodada.
+  const soleOpponent = eligible.length === 1 && g.players.some(p => p.reserveCalled) ? eligible[0] : null;
+  const botOnlyWinner = eligible.length === 0 && winner !== null
+    ? g.players.find(p => p.id === winner && p.reserveCalled && p.userId)
+    : null;
+  const player = matchWinner ?? soleOpponent ?? botOnlyWinner;
   return player?.userId ? { id: player.userId, name: playerNameOrEmpty(player) } : null;
 }
 
@@ -1379,22 +1391,28 @@ function updateElimination(now: number): void {
     const fixture = match.fixture!;
     if (match.status === "finished") {
       if (!advancingPlayer(match)) {
-        const lineup = match.players.flatMap(p => p.userId ? [p.userId] : []);
-        if (lineup.length !== match.board.numPlayers) continue;
+        const lineup = match.players.map(p => p.reserveCalled ? null : p.userId);
+        if (!match.players.some(p => p.userId) ||
+            match.players.some((p, slot) => !p.reserveCalled && !lineup[slot])) continue;
+        const accounts = lineup.filter((id): id is string => id !== null);
         const championship = championships.get(match.championshipId!);
         if (!championship) continue;
         const delay = fixture.replayDelayMs ?? 60_000;
         let at = now;
         if (fixture.onAvailability) {
           const busy = reservedAccounts(championship.id, added);
-          if (lineup.some(id => busy.has(id))) continue;
+          if (accounts.some(id => busy.has(id))) continue;
         } else {
           const slots = tournamentSlots(championship.id, undefined, added);
-          at = reserveMatchTime(slots, lineup, now + delay, delay)!;
+          at = reserveMatchTime(slots, accounts, now + delay, delay)!;
         }
         const first = games.get(root)!;
         const replay = createFixture(championship, fixtureSetup(match), { ...fixture, replayOf: root },
           crypto.randomUUID(), first.name + " · desempate", new Date(at).toISOString());
+        for (const p of match.players.filter(p => p.reserveCalled)) {
+          replay.players[p.id] = { ...p };
+          installVacancyReserve(replay, p.id, now);
+        }
         inviteFixture(replay, lineup);
         added.push(replay);
       }
@@ -1876,6 +1894,7 @@ app.post("/api/games/:id/unregister", (req: Request, res: Response) => {
     if (!ps) {
       return res.status(400).json({ error: `slot fora do intervalo (0 a ${g.board.numPlayers - 1})` });
     }
+    if (ps.reserveCalled) return res.status(409).json({ error: "O bot reserva já ocupa esta vaga." });
     if (ps.userId !== u.id && !(g.championshipId && isGameAdmin(u, g))) {
       return res
         .status(403)
@@ -1891,7 +1910,7 @@ app.post("/api/games/:id/unregister", (req: Request, res: Response) => {
     touch(g);
     return res.json({ ...summary(g), board: g.board.snapshot() });
   }
-  const p = g.players.find((x) => x.userId === u.id && x.guestName === null);
+  const p = g.players.find((x) => x.userId === u.id && x.guestName === null && !x.reserveCalled);
   if (!p) {
     return res.status(404).json({ error: "você não tem slot neste jogo" });
   }
@@ -2472,6 +2491,10 @@ function modelBlocker(g: GameRecord): string | null {
 }
 
 function startGame(g: GameRecord, now: number): void {
+  if (g.players.some(p => p.reserveCalled)) {
+    g.time.reservePaused = g.players.map(p => p.reserveTakenOver === true);
+    for (const p of g.players) if (p.reserveCalled) g.time.remainingMs[p.id] = 0;
+  }
   g.board.setCurrentPlayer(g.board.turnOrder[0]);
   g.time.updatedAt = now;
   g.status = "active";
@@ -2707,6 +2730,38 @@ app.post("/api/games/:id/reserve-bot", (req: Request, res: Response) => {
     return res.status(400).json({ error: err instanceof Error ? err.message : "Configuração inválida." });
   }
   touch(g);
+  res.json({ ...summary(g), board: g.board.snapshot() });
+});
+
+app.post("/api/games/:id/call-reserve", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  const championship = g?.championshipId ? championships.get(g.championshipId) : undefined;
+  if (!g || !championship || g.championshipModel) {
+    return res.status(404).json({ error: "Partida de campeonato não encontrada." });
+  }
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "Entre na sua conta." });
+  if (!canManageChampionship(u, championship.id)) {
+    return res.status(403).json({ error: "Apenas a organização ou um administrador pode chamar o bot reserva." });
+  }
+  const slot = bodySlot(req);
+  if (slot === null || !g.players[slot]) return res.status(400).json({ error: "Vaga inválida." });
+  if (championship.cancelledAt || !canCallReserve(g, slot)) {
+    return res.status(409).json({ error: "Esta vaga já foi preenchida ou ainda depende da rodada anterior." });
+  }
+  const previous = { player: { ...g.players[slot] }, time: structuredClone(g.time), invitations: g.invitations,
+    historyLength: g.history.length, updatedAt: g.lastUpdatedAt };
+  callReserveForVacancy(g, slot, Date.now());
+  try {
+    touch(g, previous.invitations.length !== g.invitations.length);
+  } catch (error) {
+    g.players[slot] = previous.player;
+    g.time = previous.time;
+    g.invitations = previous.invitations;
+    g.history.length = previous.historyLength;
+    g.lastUpdatedAt = previous.updatedAt;
+    throw error;
+  }
   res.json({ ...summary(g), board: g.board.snapshot() });
 });
 

@@ -17,7 +17,7 @@ export function championshipStandings(
 ): Standing[] {
   const standings = new Map<string, Standing>();
   for (const match of matches) {
-    const points = new Map<string, { hundredths: number; timedOut: boolean }>();
+    const points = new Map<string, { hundredths: number; timedOut: boolean; absent: boolean }>();
     const result = match.status === "finished" ? match.result : null;
     for (const slot of match.players) {
       if (!slot.userId) continue;
@@ -29,8 +29,9 @@ export function championshipStandings(
         standings.set(id, { id, name: guestName ?? playerName(slot.userId), played: 0, timeouts: 0, points: 0 });
       }
       if (!result) continue;
-      const entry = points.get(id) ?? { hundredths: 0, timedOut: false };
-      entry.timedOut ||= match.time.flagged[slot.id] || slot.reserveTakenOver === true;
+      const entry = points.get(id) ?? { hundredths: 0, timedOut: false, absent: false };
+      entry.timedOut ||= match.time.flagged[slot.id] || (slot.reserveTakenOver === true && !slot.reserveCalled);
+      entry.absent ||= slot.reserveCalled === true;
       if (match.rules.victory === "score" && scoring === "gamePoints") {
         entry.hundredths += Math.round((match.scores[slot.id] ?? 0) * 100);
       } else if (result.type === "draw" || (result.type === "score" && result.winner === null)) {
@@ -44,7 +45,7 @@ export function championshipStandings(
       const standing = standings.get(id)!;
       standing.played++;
       if (entry.timedOut) standing.timeouts++;
-      else standing.points += entry.hundredths;
+      else if (!entry.absent) standing.points += entry.hundredths;
     }
   }
   return [...standings.values()]
@@ -92,8 +93,10 @@ type ScheduledMatch = Pick<GameRecord, "status" | "scheduledAt" | "players" | "i
 
 export function scheduledPlayers(match: ScheduledMatch): Set<string> {
   const players = new Set(match.invitations.map(invitation => invitation.userId));
-  for (const { userId } of match.players) if (userId) players.add(userId);
-  for (const source of match.fixture?.sources ?? []) if (typeof source === "string") players.add(source);
+  for (const { userId, reserveCalled } of match.players) if (userId && !reserveCalled) players.add(userId);
+  for (const [slot, source] of (match.fixture?.sources ?? []).entries()) {
+    if (typeof source === "string" && !match.players[slot]?.reserveCalled) players.add(source);
+  }
   return players;
 }
 

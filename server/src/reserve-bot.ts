@@ -29,6 +29,40 @@ export function readReserveBot(value: unknown): ReserveBotConfig | null {
   }
 }
 
+const vacancyReserve: ReserveBotConfig = { level: "tatico" };
+
+export function effectiveReserveBot(game: Pick<GameRecord, "reserveBot" | "players">): ReserveBotConfig | null {
+  return game.reserveBot ?? (game.players.some(slot => slot.reserveCalled) ? vacancyReserve : null);
+}
+
+export function canCallReserve(game: GameRecord, slot: number): boolean {
+  if (game.status !== "pre" || !game.championshipId || game.championshipModel) return false;
+  const player = game.players[slot];
+  if (!player || player.userId !== null || player.guestName !== null || player.reserveTakenOver) return false;
+  const source = game.fixture?.sources[slot];
+  return typeof source !== "object" || game.invitations.some(inv => inv.slot === slot);
+}
+
+export function callReserveForVacancy(game: GameRecord, slot: number, now: number): void {
+  const invitation = game.invitations.find(inv => inv.slot === slot);
+  const player = game.players[slot];
+  player.userId = invitation?.userId ?? null;
+  player.guestName = invitation ? invitation.guestName ?? null : "Bot reserva";
+  player.mergedAccount = invitation?.guestName ? true : undefined;
+  installVacancyReserve(game, slot, now);
+  game.invitations = game.invitations.filter(inv => inv.slot !== slot);
+}
+
+export function installVacancyReserve(game: GameRecord, slot: number, now: number): void {
+  const player = game.players[slot];
+  player.reserveCalled = true;
+  player.reserveTakenOver = true;
+  game.time.reservePaused ??= game.players.map(() => false);
+  game.time.reservePaused[slot] = true;
+  game.time.remainingMs[slot] = 0;
+  game.history.push({ type: "reserve", player: slot, n: 1, reason: "vacancy", at: new Date(now).toISOString() });
+}
+
 /** A conexão de uma conta que perdeu por tempo fica fora da fila inteira da partida. */
 export function canRunReserve(
   game: Pick<GameRecord, "players" | "time" | "eliminated">,

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
 import { botTimeBudget, defaultBotMs, reserveBotThinkMs, type BotTask } from "../../core/src/bots";
 import type { GameRecord, UserRecord } from "./types";
-import { canRunReserve } from "./reserve-bot";
+import { canRunReserve, effectiveReserveBot } from "./reserve-bot";
 
 const JOB_MS = 12_000;
 const RETRY_MS = 5_000;
@@ -114,7 +114,7 @@ export class BotDispatcher {
         game.time.updatedAt !== lease.clockUpdatedAt || !slot ||
         game.time.flagged[player] || game.eliminated.includes(player)) return false;
     if (lease.task.reserve) {
-      const reserve = game.reserveBot;
+      const reserve = effectiveReserveBot(game);
       return !!reserve && slot.reserveTakenOver === true && reserve.level === level &&
         reserve.style === lease.task.style && reserveBotThinkMs(reserve) === lease.task.thinkMs &&
         reserve.maxNodes === lease.task.maxNodes && this.reserveEligible(game, lease.browser);
@@ -192,7 +192,7 @@ export class BotDispatcher {
       const slot = game.players[player];
       if (!slot || game.time.flagged[player] || game.eliminated.includes(player)) continue;
       if (slot.reserveTakenOver) {
-        const settings = game.reserveBot;
+        const settings = effectiveReserveBot(game);
         if (!settings) continue;
         const hosts = enabled.filter(([, browser]) => this.reserveEligible(game, browser));
         const pcs = hosts.filter(([, browser]) => browser.device === "pc");

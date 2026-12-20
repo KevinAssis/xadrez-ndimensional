@@ -169,6 +169,7 @@ interface ChampionshipSchedule {
 
 export interface GamePlayer {
   reserveTakenOver?: boolean;
+  reserveCalled?: boolean;
   mergedAccount?: boolean;
   botStyle?: import("../../core/src/bots").BotStyle;
   botLevel?: import("../../core/src/bots").BotLevel;

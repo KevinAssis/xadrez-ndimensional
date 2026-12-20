@@ -97,6 +97,8 @@
     botLevel?: BotLevel | null;
     reserved?: boolean;
     reserveTakenOver?: boolean;
+    reserveCalled?: boolean;
+    canCallReserve?: boolean;
     botStyle?: BotStyle | null;
     botThinkMs?: number | null;
     botNodeLimit?: StrategistNodeLimit | null;
@@ -183,6 +185,7 @@
       round?: number;
       replay?: boolean;
       players: (string | null)[];
+      reserveVacancies?: number[];
       winner?: string;
     }>;
     standings: Array<{ id: string; name: string; played: number; timeouts: number; points: number }>;
@@ -2860,6 +2863,25 @@
     }
   }
 
+  async function callReserve(gameId: string, slot: number, reserved: boolean): Promise<void> {
+    const note = reserved ? " O convite dessa vaga será retirado." : "";
+    if (!confirm(`Chamar o bot reserva para a vaga ${slot + 1}?${note}`)) return;
+    loading = true;
+    error = "";
+    message = "";
+    try {
+      const updated = await post<GameDetail>(`/games/${gameId}/call-reserve`, { slot });
+      if (game?.id === updated.id) game = updated;
+      message = `Bot reserva ocupa a vaga ${slot + 1}.`;
+      await refreshGames();
+    } catch (err) {
+      error = err instanceof Error ? err.message : "Não foi possível chamar o bot reserva.";
+      await Promise.all([refreshChampionships(), refreshGame()]);
+    } finally {
+      loading = false;
+    }
+  }
+
   async function saveReserveBot(reserveBot: ReserveBotConfig | null, championshipId?: string): Promise<void> {
     const id = game?.id;
     if (!championshipId && !id) return;
@@ -3450,7 +3472,9 @@
       case "timeout":
         return `⏰ Tempo esgotado: ${playerNameFor(g, e.by)} perdeu — venceu ${winnerName(g, e.winner)}`;
       case "reserve":
-        return `🤖 Jogada #${e.n} · o bot reserva assumiu a vaga de ${playerNameFor(g, e.player)} após o tempo esgotar.`;
+        return e.reason === "vacancy"
+          ? `🤖 O bot reserva preencheu a vaga ${e.player + 1} antes do início.`
+          : `🤖 Jogada #${e.n} · o bot reserva assumiu a vaga de ${playerNameFor(g, e.player)} após o tempo esgotar.`;
       case "flag":
         return `⏰ Tempo esgotado: ${playerNameFor(g, e.by)} · peças retiradas: ${e.removedPieces.length}`;
       case "draw":
@@ -7226,6 +7250,15 @@
                   <div>{championship.matches.some(other => (other.round ?? 0) > match.round!) ? "Avançou" : "Campeão"} {match.winner}</div>
                 {/if}
                 {#if match.scheduleBlocker}<div class="hint">{match.scheduleBlocker}</div>{/if}
+                {#if manages && match.reserveVacancies?.length}
+                  <div class="btns">
+                    {#each match.reserveVacancies as slot (slot)}
+                      <button class="tiny secondary" disabled={loading} on:click={() => callReserve(match.id, slot, !!match.players[slot])}>
+                        Chamar reserva para a vaga {slot + 1}
+                      </button>
+                    {/each}
+                  </div>
+                {/if}
               </div>
             {/each}
             {#if championship.standings.length}
@@ -8305,6 +8338,8 @@
                             ✕
                           </button>
                         </span>
+                      {:else if game.players[pid]?.reserveCalled}
+                        <span class="slot-occupied">🤖 Bot reserva</span>
                       {:else if game.players.find((p) => p.id === pid && p.guest)}
                         {@const level = game.players[pid]?.botLevel}
                         <span class="slot-occupied">
@@ -8338,6 +8373,12 @@
                         {#if user && isPlayerGame()}
                           <button class="tiny" disabled={loading} on:click={() => openGuestSlot(pid, "estrategista")}>Adicionar bot</button>
                         {/if}
+                      {/if}
+                      {#if canAdministerGame && game.players[pid]?.canCallReserve && !game.cancelledChampionship}
+                        <button class="tiny secondary" disabled={loading}
+                          on:click={() => game && callReserve(game.id, pid, !!game.players[pid]?.reserved)}>
+                          Chamar reserva para a vaga {pid + 1}
+                        </button>
                       {/if}
                     </span>
                     {#if canManageGame && !basicPre}

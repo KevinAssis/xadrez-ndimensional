@@ -81,3 +81,26 @@ test("compartilha o horário entre escalações diferentes e preserva as vagas d
   assert.equal(reserveMatchTime(slots, ["b", "d"], at, interval), at + interval);
   assert.equal(reserveMatchTime(slots, ["c", "d"], at, interval), at + interval * 2);
 });
+
+test("bot chamado para vaga pendente deixa a conta convidada sem pontos e sem falta de tempo", () => {
+  const at = "2026-12-20T22:00:00.000Z";
+  const board = new Board({
+    dimensions: 2, sizes: [8, 8], numPlayers: 2, promotions: [null, null], turnOrder: [0, 1],
+  });
+  const result = { type: "checkmate", winner: 0, mated: 1, at } as const;
+  const round = {
+    status: "finished" as const,
+    players: [
+      { id: 0, userId: "ausente", guestName: null, reserveTakenOver: true, reserveCalled: true },
+      { id: 1, userId: "presente", guestName: null },
+    ],
+    result,
+    board,
+    time: newTimeState({ kind: "none" }, 2),
+    rules: defaultRules(),
+    scores: [0, 0],
+  };
+  const standings = championshipStandings([round], "result", id => id);
+  assert.deepEqual(standings.find(p => p.id === "ausente"),
+    { id: "ausente", name: "ausente", played: 1, timeouts: 0, points: 0 });
+});
