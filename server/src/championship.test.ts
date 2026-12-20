@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { Board } from "../../core/src/board";
 import { defaultRules } from "../../core/src/rules";
 import { newTimeState } from "../../core/src/time";
-import { championshipStandings } from "./championship";
+import { championshipStandings, eliminationRounds, matchPermutations } from "./championship";
 
 test("soma pontos de todos os jogadores elegíveis, inclusive quem perdeu a partida", () => {
   const board = new Board({
@@ -40,4 +40,22 @@ test("soma pontos de todos os jogadores elegíveis, inclusive quem perdeu a part
   assert.deepEqual(results.map(({ name, points }) => [name, points]), [
     ["Ana", 1], ["Bruno", 1], ["Caio", 0], ["Dora", 0],
   ]);
+});
+
+test("gera cada atribuição distinta e equilibra as posições", () => {
+  const players = ["a", "b", "c", "d"];
+  const matches = matchPermutations(players, 3);
+  assert.equal(matches.length, 24);
+  assert.equal(new Set(matches.map(m => m.join(","))).size, 24);
+  for (const player of players) {
+    for (let seat = 0; seat < 3; seat++) {
+      assert.equal(matches.filter(match => match[seat] === player).length, 6);
+    }
+  }
+});
+
+test("monta chaves completas com passagens diretas quando necessário", () => {
+  assert.deepEqual(eliminationRounds(["a", "b", "c", "d", "e"], 2), [1, 2, 1]);
+  assert.deepEqual(eliminationRounds(["a", "b", "c", "d", "e"], 3), [1, 1]);
+  assert.throws(() => eliminationRounds(["a", "b", "c", "d"], 3), /partidas completas/);
 });

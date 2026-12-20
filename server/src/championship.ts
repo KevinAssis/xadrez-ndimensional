@@ -50,3 +50,39 @@ export function championshipStandings(
     .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name, "pt-BR"))
     .map(standing => ({ ...standing, points: standing.points / 100 }));
 }
+
+export const MAX_PERMUTATION_MATCHES = 512;
+
+export function matchPermutations(players: string[], seats: number): string[][] {
+  let count = 1;
+  for (let i = 0; i < seats; i++) {
+    count *= players.length - i;
+    if (count > MAX_PERMUTATION_MATCHES) {
+      throw new Error(`A seleção gera mais de ${MAX_PERMUTATION_MATCHES} partidas. Reduza os jogadores ou use eliminação.`);
+    }
+  }
+  const result: string[][] = [];
+  function visit(prefix: string[], remaining: string[]): void {
+    if (prefix.length === seats) {
+      result.push(prefix);
+      return;
+    }
+    for (const player of remaining) {
+      visit([...prefix, player], remaining.filter(id => id !== player));
+    }
+  }
+  visit([], players);
+  return result;
+}
+
+export function eliminationRounds(players: string[], seats: number): number[] {
+  if ((players.length - 1) % (seats - 1) !== 0) {
+    throw new Error(`Com ${seats} vagas, use um total de jogadores no formato 1 + múltiplo de ${seats - 1} para a chave ter partidas completas.`);
+  }
+  let power = seats;
+  while (power * seats <= players.length) power *= seats;
+  const preliminary = (players.length - power) / (seats - 1);
+  const rounds = preliminary ? [preliminary] : [];
+  for (let remaining = power; remaining >= seats; remaining /= seats) rounds.push(remaining / seats);
+  return rounds;
+}

@@ -109,6 +109,9 @@
     sizes: number[];
     status: Status;
     championshipId?: string;
+    championshipModel?: boolean;
+    generatedMatch?: boolean;
+    cancelledChampionship?: boolean;
     scheduledAt?: string;
     scheduleBlocker?: string | null;
     duckChess?: boolean;
@@ -157,12 +160,15 @@
     result: "Contar apenas vitória ou empate",
   };
   type ChampionshipScoring = keyof typeof championshipScoring;
+  type FixtureMode = "single" | "permutations" | "elimination";
 
   type Championship = {
     id: string;
     name: string;
     creatorId: string;
     scoring: ChampionshipScoring;
+    cancelledAt?: string;
+    model: { id: string; name: string; seats: number; blocker: string | null } | null;
     matches: Array<{
       id: string;
       name: string;
@@ -170,6 +176,10 @@
       scheduledAt: string;
       scheduleBlocker?: string;
       scoring: boolean;
+      round?: number;
+      replay?: boolean;
+      players: (string | null)[];
+      winner?: string;
     }>;
     standings: Array<{ id: string; name: string; played: number; timeouts: number; points: number }>;
   };
@@ -260,8 +270,9 @@
   let advancedMode = localStorage.getItem("xadrez-setup-mode") === "advanced";
   let basicModel = "standard";
   $: basicPre = !advancedMode && game?.status === "pre";
-  $: canManageGame = !!game && !!user && (user.id === game.creator.id || isAdmin(user));
-  $: canStartGame = canManageGame && game?.status === "pre" && !game.scheduledAt &&
+  $: canAdministerGame = !!game && !!user && (user.id === game.creator.id || isAdmin(user));
+  $: canManageGame = canAdministerGame && !game?.generatedMatch && !game?.cancelledChampionship;
+  $: canStartGame = canManageGame && game?.status === "pre" && !game.scheduledAt && !game.championshipModel &&
     game.players.every((p) => p.registered) && game.promotions.every((p) => p !== null);
 
   function setAdvancedMode(advanced: boolean): void {
@@ -279,7 +290,13 @@
   let championshipScore: ChampionshipScoring = "gamePoints";
   let championshipDraftId = "";
   let openChampionships = new Set<string>();
+  let fixturesChampionshipId = "";
+  let fixtureMode: FixtureMode = "single";
+  let roster: string[] = [];
+  let championshipUsers: UserSummary[] = [];
+  let rosterSearch = "";
   let scheduleDraft = "";
+  let intervalMinutes = 60;
   let scheduleEdit = "";
   let createPanel: HTMLDivElement;
   let game: GameDetail | null = null;
@@ -2539,6 +2556,9 @@
     sessionToken = "";
     user = null;
     championshipDraftId = "";
+    fixturesChampionshipId = "";
+    roster = [];
+    championshipUsers = [];
     myInvitations = [];
     invitationsOwner = "";
     notifiedInvitations = new Set();
@@ -2697,7 +2717,7 @@
       const championship = await post<Championship>("/championships", { name: championshipName, scoring: championshipScore });
       championshipName = "";
       await refreshChampionships();
-      addChampionshipMatch(championship.id);
+      setChampionshipOpen(championship.id, true);
     } catch (err) {
       error = err instanceof Error ? err.message : "Erro ao criar campeonato.";
     } finally {
@@ -2726,11 +2746,76 @@
     openChampionships = next;
   }
 
-  function addChampionshipMatch(id: string): void {
+  function createChampionshipModel(id: string): void {
     setChampionshipOpen(id, true);
     championshipDraftId = id;
-    scheduleDraft = "";
     void tick().then(() => createPanel?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  }
+
+  async function openFixtureForm(id: string): Promise<void> {
+    setChampionshipOpen(id, true);
+    if (fixturesChampionshipId !== id) {
+      fixturesChampionshipId = id;
+      roster = [];
+      rosterSearch = "";
+      fixtureMode = "single";
+      scheduleDraft = "";
+    }
+    try {
+      championshipUsers = await get<UserSummary[]>("/users");
+    } catch (err) {
+      error = err instanceof Error ? err.message : "Não foi possível carregar os jogadores.";
+    }
+  }
+
+  function fixtureCount(players: number, seats: number, mode: FixtureMode): number {
+    if (players < seats) return 0;
+    if (mode === "single") return players === seats ? 1 : 0;
+    if (mode === "elimination") return (players - 1) % (seats - 1) === 0 ? (players - 1) / (seats - 1) : 0;
+    let count = 1;
+    for (let i = 0; i < seats && count <= 512; i++) count *= players - i;
+    return count;
+  }
+
+  async function generateFixtures(championship: Championship): Promise<void> {
+    if (!championship.model || !scheduleDraft) return;
+    loading = true;
+    error = "";
+    message = "";
+    try {
+      const result = await post<{ count: number }>(`/championships/${championship.id}/fixtures`, {
+        mode: fixtureMode,
+        playerIds: roster,
+        scheduledAt: new Date(scheduleDraft).toISOString(),
+        intervalMinutes,
+      });
+      fixturesChampionshipId = "";
+      roster = [];
+      scheduleDraft = "";
+      message = result.count === 1 ? "Partida criada e convites enviados." : `${result.count} partidas criadas. Os convites são enviados quando as vagas são definidas.`;
+      await refreshGames();
+    } catch (err) {
+      error = err instanceof Error ? err.message : "Não foi possível montar as partidas.";
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function cancelChampionship(championship: Championship): Promise<void> {
+    if (!confirm(`Cancelar "${championship.name}" e cancelar os convites das partidas?`)) return;
+    loading = true;
+    error = "";
+    try {
+      await post(`/championships/${championship.id}/cancel`);
+      fixturesChampionshipId = "";
+      if (championshipDraftId === championship.id) championshipDraftId = "";
+      message = "Campeonato cancelado.";
+      await refreshGames();
+    } catch (err) {
+      error = err instanceof Error ? err.message : "Não foi possível cancelar o campeonato.";
+    } finally {
+      loading = false;
+    }
   }
 
   async function saveSchedule(): Promise<void> {
@@ -3219,8 +3304,8 @@
     return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toLowerCase();
   }
 
-  $: filteredGames = !advancedMode ? sortGames(games, "mine", user)
-    : !theme.settings.gameFilters ? sortedGames : sortedGames.filter((g) =>
+  $: standaloneGames = (advancedMode ? sortedGames : sortGames(games, "mine", user)).filter(g => !g.championshipId);
+  $: filteredGames = !advancedMode || !theme.settings.gameFilters ? standaloneGames : standaloneGames.filter((g) =>
     (gameStatusFilter === "all" || gameStatusFilter === g.status) &&
     searchText([g.name, g.creator.name, ...g.players.map((p) => p.name)].join(" ")).includes(searchText(gameSearch))
   );
@@ -3539,6 +3624,16 @@
   // atendem; sem outro além do atual o botão fica oculto → nunca chega aqui).
   function goNextTurnGame(): void {
     if (nextTurnGame) void selectGame(nextTurnGame.id);
+  }
+
+  function returnToChampionship(): void {
+    const id = game?.championshipId;
+    backToHome();
+    if (id) {
+      setChampionshipOpen(id, true);
+      void tick().then(() => document.getElementById("championship-" + id)?.scrollIntoView({ block: "start" }));
+    }
+    void refreshGames();
   }
 
   function backToHome(): void {
@@ -3949,13 +4044,11 @@
         }
       }
       if (championshipDraftId) {
-        if (!scheduleDraft) throw new Error("Informe a data e o horário de início da partida.");
         body.championshipId = championshipDraftId;
-        body.scheduledAt = new Date(scheduleDraft).toISOString();
+        body.championshipModel = true;
       }
       const g = await post<GameDetail>("/games", body);
       championshipDraftId = "";
-      scheduleDraft = "";
       game = g;
       setGameLink(g.id);
       selected = null;
@@ -4898,6 +4991,12 @@
     overflow-wrap: anywhere;
   }
   .championship-match { margin-block: 8px; }
+  .championship-fixtures { display: grid; gap: 10px; margin-block: 12px; }
+  .championship-fixtures fieldset { min-inline-size: 0; }
+  .championship-roster { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 6px; max-height: 12rem; overflow: auto; }
+  .championship-roster label { overflow-wrap: anywhere; }
+  .championship-round { margin: 14px 0 4px; }
+  .championship-panel details, .create-panel { scroll-margin-top: 60px; }
   .championship-scoring { display: grid; gap: 4px; max-width: 100%; }
   .championship-scoring select { min-width: 0; max-width: 100%; }
   .match-schedule { display: grid; gap: 8px; margin-block: 10px; }
@@ -6977,13 +7076,27 @@
           <button disabled={loading || !championshipName.trim()}>Criar campeonato</button>
         </form>
         {#each championships as championship (championship.id)}
-          <details open={openChampionships.has(championship.id)}
+          {@const manages = championship.creatorId === user.id || isAdmin(user)}
+          {@const canCancel = championship.matches.every(match => match.status === "pre")}
+          <details id={"championship-" + championship.id} open={openChampionships.has(championship.id)}
             on:toggle={event => setChampionshipOpen(championship.id, event.currentTarget.open)}>
-            <summary>{championship.name} · {championship.matches.length} {championship.matches.length === 1 ? "partida" : "partidas"}</summary>
-            {#if championship.creatorId === user.id || isAdmin(user)}
-              <button class="tiny" on:click={() => addChampionshipMatch(championship.id)}>Adicionar partida</button>
+            <summary>{championship.name} · {championship.cancelledAt ? "Cancelado" : championship.matches.length + (championship.matches.length === 1 ? " partida" : " partidas")}</summary>
+            {#if championship.cancelledAt}
+              <p>Cancelado em {scheduleLabel(championship.cancelledAt)}.</p>
+            {:else}
+            {#if manages}
+              <div class="btns">
+                {#if championship.model}
+                  <button class="tiny secondary" on:click={() => selectGame(championship.model!.id)}>Editar partida modelo</button>
+                  <button class="tiny" on:click={() => openFixtureForm(championship.id)}>Montar partidas</button>
+                {:else}
+                  <button class="tiny" on:click={() => createChampionshipModel(championship.id)}>Configurar partida modelo</button>
+                {/if}
+                {#if canCancel}<button class="tiny danger" on:click={() => cancelChampionship(championship)}>Cancelar campeonato</button>{/if}
+              </div>
+              {#if championship.model?.blocker}<p class="hint">{championship.model.blocker}</p>{/if}
             {/if}
-            {#if (championship.creatorId === user.id || isAdmin(user)) && championship.matches.every(match => match.status === "pre")}
+            {#if manages && canCancel}
               <label class="championship-scoring">
                 Partidas por pontuação em {championship.name}
                 <select value={championship.scoring} disabled={loading}
@@ -6996,10 +7109,58 @@
             {:else}
               <p class="hint">{championshipScoring[championship.scoring]} nas partidas por pontuação.</p>
             {/if}
-            {#each championship.matches as match (match.id)}
+            {#if manages && fixturesChampionshipId === championship.id && championship.model}
+              {@const count = fixtureCount(roster.length, championship.model.seats, fixtureMode)}
+              <form class="championship-fixtures" on:submit|preventDefault={() => generateFixtures(championship)}>
+                <label>Formato
+                  <select bind:value={fixtureMode}>
+                    <option value="single">Uma partida</option>
+                    <option value="permutations">Todas as permutações</option>
+                    <option value="elimination">Chave eliminatória</option>
+                  </select>
+                </label>
+                {#if fixtureMode === "permutations"}
+                  <p class="hint">Cada atribuição de jogadores às vagas vai aparecer uma vez. Cada conta joga o mesmo número de vezes em cada posição.</p>
+                {:else if fixtureMode === "elimination"}
+                  <p class="hint">O sorteio monta a chave. Um vencedor avança por partida. Em caso de empate, o jogo agenda um desempate.</p>
+                {/if}
+                <fieldset>
+                  <legend>Jogadores · {roster.length} selecionados · {championship.model.seats} vagas por partida</legend>
+                  <input type="search" aria-label="Buscar conta para convidar" placeholder="Buscar conta" bind:value={rosterSearch} />
+                  <div class="championship-roster">
+                    {#each championshipUsers.filter(account => roster.includes(account.id) || searchText(account.name).includes(searchText(rosterSearch))) as account (account.id)}
+                      <label><input type="checkbox" bind:group={roster} value={account.id} /> {account.name}</label>
+                    {/each}
+                  </div>
+                </fieldset>
+                <label>Início da primeira partida (horário local) <input type="datetime-local" bind:value={scheduleDraft} required /></label>
+                {#if fixtureMode !== "single"}
+                  <label>Intervalo entre partidas em minutos <input type="number" min="1" max="43200" bind:value={intervalMinutes} required /></label>
+                {/if}
+                {#if count > 512}
+                  <p class="hint">O lote ultrapassa 512 partidas. Reduza o número de jogadores ou escolha a chave eliminatória.</p>
+                {:else if fixtureMode === "elimination" && roster.length >= championship.model.seats && !count}
+                  <p class="hint">Para formar partidas completas, escolha 1 + um múltiplo de {championship.model.seats - 1} jogadores.</p>
+                {/if}
+                <div class="btns">
+                  <button disabled={loading || !!championship.model.blocker || !count || count > 512 || !scheduleDraft}>
+                    {fixtureMode === "single" ? "Criar partida" : count && count <= 512 ? "Criar " + count + " partidas" : "Criar partidas"}
+                  </button>
+                  <button type="button" class="secondary" on:click={() => { fixturesChampionshipId = ""; }}>Fechar</button>
+                </div>
+              </form>
+            {/if}
+            {#each championship.matches as match, index (match.id)}
+              {#if match.round && match.round !== championship.matches[index - 1]?.round}
+                <h4 class="championship-round">Rodada {match.round}</h4>
+              {/if}
               <div class="championship-match">
                 <button class="tiny secondary" on:click={() => selectGame(match.id)}>{match.name}</button>
                 <span>{scheduleLabel(match.scheduledAt)} · {statusLabel(match.status)} · {match.scoring ? "Pontuação" : "Vitória"}</span>
+                {#if match.players.some(Boolean)}<div>{match.players.map(name => name ?? "A definir").join(" × ")}</div>{/if}
+                {#if match.winner && match.round}
+                  <div>{championship.matches.some(other => (other.round ?? 0) > match.round!) ? "Avançou" : "Campeão"} {match.winner}</div>
+                {/if}
                 {#if match.scheduleBlocker}<div class="hint">{match.scheduleBlocker}</div>{/if}
               </div>
             {/each}
@@ -7015,6 +7176,7 @@
               </table>
               <p class="hint">Nas partidas decididas pelo resultado, vitória vale 1 e empate vale ½. Esgotar o tempo zera a partida para aquele jogador.</p>
             {/if}
+            {/if}
           </details>
         {/each}
       </section>
@@ -7022,14 +7184,12 @@
       <div class="setup create-panel" bind:this={createPanel}>
         {#if championshipDraftId}
           <div class="match-schedule">
-            <strong>Partida de {championships.find(c => c.id === championshipDraftId)?.name}</strong>
-            <label for="championship-start">Início agendado (horário local)</label>
-            <input id="championship-start" type="datetime-local" bind:value={scheduleDraft} required />
-            <button class="tiny secondary" on:click={() => { championshipDraftId = ""; scheduleDraft = ""; }}>Cancelar partida de campeonato</button>
+            <strong>Partida modelo de {championships.find(c => c.id === championshipDraftId)?.name}</strong>
+            <button class="tiny secondary" on:click={() => { championshipDraftId = ""; }}>Voltar à criação de partidas avulsas</button>
           </div>
         {/if}
         <div class="setup-mode-row">
-          <h2>Novo jogo</h2>
+          <h2>{championshipDraftId ? "Configurar modelo" : "Nova partida avulsa"}</h2>
           {@render setupModePicker()}
         </div>
 
@@ -7043,7 +7203,7 @@
                 <option value={model.id}>{basicTemplateLabels[model.id]}</option>
               {/each}
             </select>
-            <button type="submit" disabled={loading}>Criar jogo</button>
+            <button type="submit" disabled={loading}>{championshipDraftId ? "Criar partida modelo" : "Criar jogo"}</button>
           </form>
         {:else}
         {#if allTemplates.length > 0}
@@ -7169,7 +7329,7 @@
 
       <div class="setup games-panel">
         <div class="list-sort-row">
-          <h2>Jogos</h2>
+          <h2>Partidas avulsas</h2>
           {#if advancedMode}
           <label class="sort-label" for="sort-mode">Ordenar por</label>
           <select
@@ -7203,7 +7363,7 @@
             </label>
           </div>
         {/if}
-        {#if sortedGames.length === 0}
+        {#if standaloneGames.length === 0}
           <p>Nenhum jogo por enquanto. Crie um!</p>
         {:else}
           <div class="list">
@@ -7848,6 +8008,9 @@
                 {/if}
               {/if}
             </div>
+            {#if game.championshipId}
+              <button class="tiny secondary" on:click={returnToChampionship}>Voltar ao campeonato</button>
+            {/if}
             {#if game.status === "pre"}{@render setupModePicker()}{/if}
           </header>
           <div class="stage pre-stage">
@@ -7861,7 +8024,7 @@
               {#if game.scheduleBlocker}
                 <p class="hint">{game.scheduleBlocker} Após o horário, a partida começa assim que a configuração estiver pronta.</p>
               {/if}
-              {#if canManageGame && game.status === "pre"}
+              {#if canAdministerGame && !game.cancelledChampionship && game.status === "pre"}
                 <form class="match-schedule" on:submit|preventDefault={saveSchedule}>
                   <label for="reschedule">Reagendar (horário local)</label>
                   <input id="reschedule" type="datetime-local" bind:value={scheduleEdit} required />
@@ -7874,14 +8037,14 @@
             <div class="setup basic-ready">
               <div>
                 {#if game.players.some((p) => !p.registered)}
-                  Preencha as vagas para começar.
+                  {game.championshipModel ? "Configure as regras e o tabuleiro. As vagas serão preenchidas nas partidas geradas." : game.generatedMatch ? "Aguardando os jogadores da tabela." : "Preencha as vagas para começar."}
                 {:else if game.promotions.some((p) => p === null)}
                   Defina onde os peões promovem para começar.
                 {:else}
                   {game.scheduledAt ? "Tudo pronto para o horário agendado." : "Tudo pronto para começar."}
                 {/if}
               </div>
-              {#if canManageGame && !game.scheduledAt}
+              {#if canManageGame && !game.scheduledAt && !game.championshipModel}
                 <button on:click={startGame} disabled={loading || !canStartGame}>Iniciar jogo</button>
               {/if}
               {#if message}<div class="message" role="status">{message}</div>{/if}
@@ -7897,7 +8060,11 @@
                   : ''
               }"
             >
-              {#if userRole(game) === "expectador"}
+              {#if game.championshipModel}
+                As partidas geradas usarão estas regras e este tabuleiro.
+              {:else if game.generatedMatch}
+                As vagas são definidas pela tabela do campeonato.
+              {:else if userRole(game) === "expectador"}
                 Inscreva-se num slot abaixo para poder jogar; depois o criador inicia.
               {:else}
                 {#if game.players.some((p) => !p.registered)}
@@ -8077,6 +8244,8 @@
                         {#if game.championshipId && canManageGame && game.players[pid]?.userId !== user?.id}
                           <button class="tiny danger" disabled={loading} on:click={() => removeGuest(pid)}>Liberar vaga</button>
                         {/if}
+                      {:else if game.championshipModel}
+                        <span class="slot-occupied">Posição do modelo</span>
                       {:else if game.players[pid]?.reserved}
                         <span class="slot-occupied">Convite pendente</span>
                       {:else if game.championshipId && !canManageGame}
@@ -8289,7 +8458,7 @@
             </div>
           {/if}
 
-          {#if canManageGame}
+          {#if canManageGame && !game.championshipModel}
             <div class="setup invites-panel">
               <h3>{basicPre ? "Convidar alguém" : "📨 Convites"}</h3>
               {#if !basicPre}
@@ -8745,7 +8914,7 @@
             title: "Simular as próximas jogadas (qualquer jogador; local por navegador; não altera o jogo real)",
           }]
         : []),
-      ...(advancedMode && canManageGame && game?.status === "pre" && !game.scheduledAt
+      ...(advancedMode && canManageGame && game?.status === "pre" && !game.scheduledAt && !game.championshipModel
         ? [{
             label: "Iniciar jogo",
             on: startGame,

@@ -225,6 +225,8 @@ function toSerialized(g: GameRecord): SerializedGameRecord {
     board: g.board.snapshot(),
     championshipId: g.championshipId,
     scheduledAt: g.scheduledAt,
+    championshipModel: g.championshipModel,
+    fixture: g.fixture,
     time: g.time,
     creatorId: g.creatorId,
     players: g.players,

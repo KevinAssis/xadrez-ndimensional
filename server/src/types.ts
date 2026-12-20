@@ -118,11 +118,25 @@ export interface Championship {
   name: string;
   creatorId: string;
   scoring: ChampionshipScoring;
+  cancelledAt?: string;
+}
+
+export type FixtureSource = string | { winnerOf: string };
+
+export interface ChampionshipFixture {
+  sources: FixtureSource[];
+  round?: number;
+  permutationRevision?: string;
+  replayOf?: string;
+  replayDelayMs?: number;
+  initialBoard?: BoardSnapshot;
 }
 
 interface ChampionshipSchedule {
   championshipId?: string;
   scheduledAt?: string;
+  championshipModel?: boolean;
+  fixture?: ChampionshipFixture;
 }
 
 export interface GamePlayer {
