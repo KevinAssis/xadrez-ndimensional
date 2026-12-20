@@ -1,3 +1,4 @@
+import type { ReserveBotConfig } from "../../core/src/bots";
 import { type Board } from "../../core/src/board";
 import {
   type BoardSnapshot,
@@ -118,6 +119,7 @@ export interface Championship {
   name: string;
   creatorId: string;
   scoring: ChampionshipScoring;
+  reserveBot?: ReserveBotConfig | null;
   cancelledAt?: string;
 }
 
@@ -140,7 +142,6 @@ interface ChampionshipSchedule {
 }
 
 export interface GamePlayer {
-  reserveBotLevel?: import("../../core/src/bots").BotLevel;
   reserveTakenOver?: boolean;
   botStyle?: import("../../core/src/bots").BotStyle;
   botLevel?: import("../../core/src/bots").BotLevel;
@@ -154,6 +155,7 @@ export interface GamePlayer {
 
 /** Jogo em memória (com `Board` ao vivo). */
 export interface GameRecord extends ChampionshipSchedule {
+  reserveBot?: ReserveBotConfig | null;
   id: string;
   name: string;
   status: GameStatus;
@@ -201,13 +203,14 @@ export interface GameRecord extends ChampionshipSchedule {
 
 /** Jogo serializado (persistido em disco; `board` vira snapshot). */
 export interface SerializedGameRecord extends ChampionshipSchedule {
+  reserveBot?: ReserveBotConfig | null;
   id: string;
   name: string;
   status: GameStatus;
   board: BoardSnapshot;
   time: TimeState;
   creatorId: string;
-  players: GamePlayer[];
+  players: (GamePlayer & { reserveBotLevel?: import("../../core/src/bots").BotLevel })[];
   createdAt: string;
   startedAt: string | null;
   finishedAt: string | null;

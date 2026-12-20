@@ -47,3 +47,9 @@ O arquivo inclui o motor TypeScript já compilado. O processo precisa permanecer
 ## Android
 
 Compile com `npm run android:build`. No app **Xadrez — Bots e avisos**, configure servidor e conta. Em **Serviço de bots**, habilite **Jogar pelas vagas de bot da minha conta**. Para antecipar respostas, marque **Pensar durante os outros turnos** e selecione de um a oito processos. Salve e escolha **Iniciar sessão**. O app usa a sessão em segundo plano do monitor e pode continuar recebendo avisos de vagas manuais. Desmarque o serviço e salve para manter apenas os avisos. **Parar sessão** encerra os dois.
+
+## Bots reserva
+
+Escolha uma configuração no pré-jogo de uma partida avulsa ou na tela do campeonato. Ela vale para qualquer vaga que esgote o relógio. Um aparelho habilitado de quem ainda joga calcula a jogada. As conexões da conta que perdeu por tempo saem da seleção, mesmo quando ela também controla um convidado.
+
+Um PC conectado pelo serviço de bots tem prioridade e continua responsável pela partida enquanto estiver disponível. Para oferecer um PC externo às partidas que sua conta organiza ou administra, execute o serviço com `--reservas`. Sem um aparelho elegível, o turno do reserva espera pela conexão de um. No Android, deixe os bots habilitados em **Servidor, bots e avisos**.

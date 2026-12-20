@@ -184,7 +184,7 @@ function startBots(ws: WebSocket) {
     },
   });
   ws.send(JSON.stringify({ type: "bot-ready", token: player.token, device: "android", visible: true,
-    enabled: true, continuous: options.continuous, threads }));
+    enabled: true, reserveTasks: true, continuous: options.continuous, threads }));
 }
 
 function connect() {

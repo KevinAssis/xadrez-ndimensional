@@ -57,11 +57,12 @@
     type WsStatus,
   } from "./ws.js";
   import BotTimeForm from "./BotTimeForm.svelte";
+  import ReserveBotForm from "./ReserveBotForm.svelte";
   import BotSettings from "./BotSettings.svelte";
   import { BotService } from "@core/bot-service";
   import type { AnalysisStats, Fleet } from "@core/continuous";
   import { browserWorker, launchForecast } from "./browser-service";
-  import { hasDeepSearch, type BotStyle, BOT_STYLES, BOT_LEVELS, defaultBotMs, isBotBudget, type BotLevel, type BotTask, type StrategistNodeLimit } from "@core/bots";
+  import { hasDeepSearch, type BotStyle, BOT_STYLES, BOT_LEVELS, defaultBotMs, reserveBotThinkMs, isBotBudget, type ReserveBotConfig, type BotLevel, type BotTask, type StrategistNodeLimit } from "@core/bots";
   import { playPlaceSound, unlockPlaceSound } from "./sound.js";
   import { resolveMode, LEGACY_LAYOUT_KEY, type AutoLayout } from "./layout.js";
 
@@ -95,7 +96,6 @@
     guest: boolean;
     botLevel?: BotLevel | null;
     reserved?: boolean;
-    reserveBotLevel?: BotLevel | null;
     reserveTakenOver?: boolean;
     botStyle?: BotStyle | null;
     botThinkMs?: number | null;
@@ -109,6 +109,7 @@
     sizes: number[];
     status: Status;
     championshipId?: string;
+    reserveBot?: ReserveBotConfig | null;
     championshipModel?: boolean;
     generatedMatch?: boolean;
     cancelledChampionship?: boolean;
@@ -167,6 +168,7 @@
     name: string;
     creatorId: string;
     scoring: ChampionshipScoring;
+    reserveBot?: ReserveBotConfig | null;
     cancelledAt?: string;
     status: Status;
     model: { id: string; name: string; seats: number; blocker: string | null } | null;
@@ -2855,16 +2857,22 @@
     }
   }
 
-  async function saveReserveBot(slot: number, level: string): Promise<void> {
-    if (!game) return;
+  async function saveReserveBot(reserveBot: ReserveBotConfig | null, championshipId?: string): Promise<void> {
+    const id = game?.id;
+    if (!championshipId && !id) return;
     loading = true;
     error = "";
     try {
-      const updated = await post<GameDetail>(`/games/${game.id}/reserve-bot`, { slot, level: level || null });
-      if (game?.id === updated.id) game = updated;
+      if (championshipId) {
+        await post(`/championships/${championshipId}/reserve-bot`, { reserveBot });
+        await refreshChampionships();
+      } else {
+        const updated = await post<GameDetail>(`/games/${id}/reserve-bot`, { reserveBot });
+        if (game?.id === updated.id) game = updated;
+      }
+      message = "Bot reserva salvo.";
     } catch (err) {
       error = err instanceof Error ? err.message : "Erro ao configurar o bot reserva.";
-      void refreshGame();
     } finally {
       loading = false;
     }
@@ -4360,7 +4368,8 @@
 
 
   $: turnSlot = game?.status === "active" ? game.players[game.currentPlayer] : null;
-  $: turnBot = turnSlot?.reserveTakenOver ? turnSlot.reserveBotLevel : turnSlot?.botLevel;
+  $: turnReserve = turnSlot?.reserveTakenOver ? game?.reserveBot : null;
+  $: turnBot = turnReserve?.level ?? turnSlot?.botLevel;
 
   $: stylesEnabled = !!game && !game.duckChess && game.rules.victory === "lastKing";
 
@@ -5038,8 +5047,6 @@
   .championship-scoring { display: grid; gap: 4px; max-width: 100%; }
   .championship-scoring select { min-width: 0; max-width: 100%; }
   .match-schedule { display: grid; gap: 8px; margin-block: 10px; }
-  .reserve-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  .reserve-picker select { max-width: 100%; }
   .invites-hero {
     background: color-mix(in srgb, #e8b13f 10%, var(--ui-card));
     border: 1.5px solid color-mix(in srgb, #e8b13f 60%, transparent);
@@ -7156,6 +7163,12 @@
             {:else}
               <p class="hint">{championshipScoring[championship.scoring]} nas partidas por pontuação.</p>
             {/if}
+            {#if manages && canCancel}
+              <ReserveBotForm config={championship.reserveBot} busy={loading} championship
+                save={config => saveReserveBot(config, championship.id)} />
+            {:else if championship.reserveBot}
+              <p class="hint">Bot reserva do campeonato · {BOT_LEVELS[championship.reserveBot.level].label}</p>
+            {/if}
             {#if manages && fixturesChampionshipId === championship.id && championship.model}
               {@const count = fixtureCount(roster.length, championship.model.seats, fixtureMode)}
               <form class="championship-fixtures" on:submit|preventDefault={() => generateFixtures(championship)}>
@@ -8085,6 +8098,13 @@
               {/if}
             </div>
           {/if}
+          {#if canManageGame && !game.championshipId}
+            <div class="setup">
+              <ReserveBotForm config={game.reserveBot} busy={loading} save={config => saveReserveBot(config)} />
+            </div>
+          {:else if game.reserveBot}
+            <p class="hint">Bot reserva {game.championshipId ? "do campeonato" : "da partida"} · {BOT_LEVELS[game.reserveBot.level].label}</p>
+          {/if}
           {#if basicPre}
             <div class="setup basic-ready">
               <div>
@@ -8328,18 +8348,6 @@
                     {/if}
                   </div>
 
-                  {#if canManageGame}
-                    <label class="reserve-picker">
-                      Bot reserva na vaga {pid + 1}
-                      <select value={game.players[pid]?.reserveBotLevel ?? ""} disabled={loading}
-                        on:change={(event) => saveReserveBot(pid, event.currentTarget.value)}>
-                        <option value="">Sem bot reserva</option>
-                        {#each Object.entries(BOT_LEVELS) as [id, profile]}
-                          <option value={id}>{profile.label}</option>
-                        {/each}
-                      </select>
-                    </label>
-                  {/if}
                   {#if !basicPre && game.players[pid]?.botLevel && game.players[pid]?.userId === user?.id}
                     <BotTimeForm {stylesEnabled} botStyle={game.players[pid].botStyle ?? "equilibrado"} level={game.players[pid].botLevel} name={game.players[pid].name}
                       thinkMs={game.players[pid].botThinkMs ?? defaultBotMs(game.players[pid].botLevel)}
@@ -8789,10 +8797,20 @@
           {/if}
           {#if turnBot && !simMode}
             <div class="strip-banner turn-line" role="status">
-              🤖 {turnSlot?.reserveTakenOver ? "Bot reserva de" : "Vez de"} {playerNameFor(game, game.currentPlayer)} · {BOT_LEVELS[turnBot].label}{#if stylesEnabled && hasDeepSearch(turnBot)} · {BOT_STYLES[game.players[game.currentPlayer].botStyle ?? "equilibrado"].label}{/if}.
-              Até {((game.players[game.currentPlayer]?.botThinkMs ?? defaultBotMs(turnBot)) / 1000).toLocaleString("pt-BR")} s.
-              {#if botTask?.gameId === game.id}Calculando neste navegador.
-              {:else}A jogada depende de um navegador conectado à conta do responsável.{/if}
+              🤖 {turnReserve ? "Bot reserva de" : "Vez de"} {playerNameFor(game, game.currentPlayer)} · {BOT_LEVELS[turnBot].label}.
+              Até {((turnReserve ? reserveBotThinkMs(turnReserve) : turnSlot?.botThinkMs ?? defaultBotMs(turnBot)) / 1000).toLocaleString("pt-BR")} s.
+              {#if turnReserve?.style}
+                Estilo {BOT_STYLES[turnReserve.style].label}.
+              {:else if !turnReserve && stylesEnabled && hasDeepSearch(turnBot)}
+                Estilo {BOT_STYLES[turnSlot?.botStyle ?? "equilibrado"].label}.
+              {/if}
+              {#if botTask?.gameId === game.id}
+                Calculando neste navegador.
+              {:else if turnReserve}
+                A jogada aguarda um PC dedicado ou um aparelho habilitado de quem ainda joga.
+              {:else}
+                A jogada depende de um aparelho conectado à conta do responsável.
+              {/if}
             </div>
           {:else if game.status === "active" && isTheirTurn(game) && !simMode}
             <div class="strip-banner turn-line" role="status">
@@ -8858,7 +8876,7 @@
                     {/each}
                   </div>
                   {#if game.status === "active"}
-                    {#each game.players.filter((slot) => slot.botLevel && slot.userId === user?.id && !game.eliminated.includes(slot.id) && !game.time.flagged[slot.id]) as slot (slot.id)}
+                    {#each game.players.filter((slot) => slot.botLevel && !slot.reserveTakenOver && slot.userId === user?.id && !game.eliminated.includes(slot.id) && !game.time.flagged[slot.id]) as slot (slot.id)}
                       <BotTimeForm {stylesEnabled} botStyle={slot.botStyle ?? "equilibrado"} level={slot.botLevel} name={slot.name} thinkMs={slot.botThinkMs ?? defaultBotMs(slot.botLevel)}
                         maxNodes={slot.botNodeLimit ?? null} save={(ms, nodes, style) => saveBotSettings(slot.id, ms, nodes, style)} />
                     {/each}

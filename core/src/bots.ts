@@ -63,6 +63,17 @@ export function isBotBudget(value: unknown): value is number {
   return typeof value === "number" && value >= 100 && value <= MAX_BOT_MS && value % 50 === 0;
 }
 
+export interface ReserveBotConfig {
+  level: BotLevel;
+  style?: BotStyle;
+  thinkMs?: number;
+  maxNodes?: StrategistNodeLimit;
+}
+
+export function reserveBotThinkMs(config: ReserveBotConfig): number {
+  return config.thinkMs ?? BOT_LEVELS[config.level].ms;
+}
+
 export interface BotMove {
   from: Position;
   to: Position;
@@ -1071,6 +1082,7 @@ export interface BotTask {
   gameId: string;
   player: number;
   historyLength: number;
+  reserve?: true;
   level: BotLevel;
   style?: BotStyle;
   thinkMs?: number;

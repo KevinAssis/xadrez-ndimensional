@@ -1,4 +1,4 @@
-import { botMoveBody, botPaceMs, botTimeBudget, defaultBotMs, hasDeepSearch,
+import { botMoveBody, botPaceMs, botTimeBudget, defaultBotMs, hasDeepSearch, reserveBotThinkMs,
   type BotDecision, type BotTask } from "./bots";
 import { Continuous, publicPosition, type AnalysisStats, type Fleet, type HostedGame } from "./continuous";
 import { Ponder, type Launch } from "./ponder";
@@ -19,7 +19,7 @@ export interface ServiceSettings {
 interface Client {
   api(path: string, body?: object): Promise<HostedGame>;
   fail(id: string): void;
-  worker(): ThinkWorker;
+  worker(reserve?: boolean): ThinkWorker;
   launch: Launch;
   stats(value: AnalysisStats): void;
   current(task?: BotTask): void;
@@ -88,27 +88,37 @@ export class BotService {
       const g = await this.client.api(path);
       if (this.active !== task) return;
       const player = task.player, slot = g.players[player];
+      const reserve = g.reserveBot;
+      const matchingBot = task.reserve
+        ? slot?.reserveTakenOver && reserve && reserve.level === task.level &&
+          reserve.style === task.style && reserveBotThinkMs(reserve) === task.thinkMs &&
+          reserve.maxNodes === task.maxNodes
+        : slot?.userId === this.settings.owner && !slot.reserveTakenOver && slot.botLevel === task.level &&
+          (slot.botStyle ?? undefined) === task.style &&
+          (task.thinkMs === undefined || ((slot.botThinkMs ?? defaultBotMs(task.level)) === task.thinkMs &&
+            (slot.botNodeLimit ?? undefined) === task.maxNodes));
       if (g.id !== task.gameId || g.status !== "active" || g.board.currentPlayer !== player ||
-          g.history.length !== task.historyLength || slot?.userId !== this.settings.owner ||
-          slot.botLevel !== task.level || g.time.flagged[player] || g.eliminated.includes(player) ||
-          (slot.botStyle ?? undefined) !== task.style ||
-          (task.thinkMs !== undefined && ((slot.botThinkMs ?? defaultBotMs(task.level)) !== task.thinkMs ||
-            (slot.botNodeLimit ?? undefined) !== task.maxNodes))) {
+          g.history.length !== task.historyLength || !matchingBot || g.time.flagged[player] || g.eliminated.includes(player)) {
         this.cancel(task.id, true);
         return;
       }
-      const key = this.settings.memory && hasDeepSearch(task.level) && !g.board.duckChess
+      const key = !task.reserve && this.settings.memory && hasDeepSearch(task.level) && !g.board.duckChess
         ? JSON.stringify([this.settings.owner, task.gameId, player]) : undefined;
-      const forecast = key && this.short?.key === key ? this.short.pool.consume(g)?.memory :
-        this.continuous?.take(g, player);
+      const forecast = task.reserve ? undefined :
+        key && this.short?.key === key ? this.short.pool.consume(g)?.memory : this.continuous?.take(g, player);
       this.stopShort();
-      const worker = this.worker ??= this.client.worker();
+      if (task.reserve) {
+        this.worker?.stop();
+        this.worker = undefined;
+      }
+      const worker = this.worker ??= this.client.worker(task.reserve);
+      const budget = task.reserve ? task.thinkMs! : botTimeBudget(g.time, player, task.level, task.thinkMs);
       const spent = Date.now() - start;
       worker.run({
         position: publicPosition(g), memoryKey: key, forecast, level: task.level, style: task.style,
-        maxMs: Math.max(1, botTimeBudget(g.time, player, task.level, task.thinkMs) - spent),
+        maxMs: task.reserve ? budget : Math.max(1, budget - spent),
         maxNodes: task.maxNodes, timed: task.thinkMs !== undefined,
-        paceMs: Math.max(0, botPaceMs(g.time, player) - spent),
+        paceMs: task.reserve ? 0 : Math.max(0, botPaceMs(g.time, player) - spent),
       }, async decision => {
         if (this.active !== task) return;
         if (!decision.move) return this.cancel(task.id, true);

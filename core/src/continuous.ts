@@ -1,4 +1,4 @@
-import { botHistoryLength, hasDeepSearch, type BotLevel, type BotPosition, type BotStyle } from "./bots";
+import { botHistoryLength, hasDeepSearch, type BotLevel, type BotPosition, type BotStyle, type ReserveBotConfig } from "./bots";
 import { forecastKey, type Forecast, type ForecastRequest, type Launch } from "./ponder";
 import type { TimeState } from "./types";
 
@@ -6,7 +6,8 @@ export interface HostedGame extends BotPosition {
   id: string;
   status: string;
   time: TimeState & { serverNow?: number };
-  players: { userId: string | null; botLevel?: BotLevel | null; botStyle?: BotStyle | null;
+  reserveBot?: ReserveBotConfig | null;
+  players: { userId: string | null; reserveTakenOver?: boolean; botLevel?: BotLevel | null; botStyle?: BotStyle | null;
     botThinkMs?: number | null; botNodeLimit?: number | null }[];
 }
 
@@ -110,7 +111,7 @@ export class Continuous {
     const key = forecastKey(position);
     const turn = game.history.length;
     const allowed = (p: number) => game.status === "active" && !game.board.duckChess &&
-      !game.time.flagged[p] && !game.eliminated.includes(p) && game.players[p]?.userId === this.owner &&
+      !game.time.flagged[p] && !game.eliminated.includes(p) && game.players[p]?.userId === this.owner && !game.players[p]?.reserveTakenOver &&
       hasDeepSearch(game.players[p].botLevel);
     // Uma previsão sobrevive se a posição real coincide com o ponto
     // correspondente do seu caminho, inclusive depois de vários lances.

@@ -112,7 +112,7 @@ export function rejectBotTask(id: string): void {
 
 function announceBotBrowser(): void {
   if (socket?.readyState === WebSocket.OPEN) {
-    socket.send(JSON.stringify({ type: "bot-ready", token: botToken, visible: botVisible, ...botOptions }));
+    socket.send(JSON.stringify({ type: "bot-ready", token: botToken, visible: botVisible, reserveTasks: true, ...botOptions }));
   }
 }
 

@@ -1,3 +1,4 @@
+import { readReserveBot } from "./reserve-bot";
 import { hasDeepSearch, isBotStyle, isBotLevel, isBotBudget, isStrategistNodeLimit } from "../../core/src/bots";
 import { COMPACT_4D_ID, makeTemplateCatalog, TEMPLATE_CATALOG_VERSION } from "./template-catalog";
 import fs from "node:fs";
@@ -117,7 +118,11 @@ export async function loadState(
   const { users, games: gamesRaw, templates, transfers } = stored;
   championships.clear();
   for (const entry of stored.championships ?? []) {
-    championships.set(entry.id, { ...entry, scoring: entry.scoring === "result" ? "result" : "gamePoints" });
+    championships.set(entry.id, {
+      ...entry,
+      scoring: entry.scoring === "result" ? "result" : "gamePoints",
+      reserveBot: entry.reserveBot === undefined ? undefined : readReserveBot(entry.reserveBot),
+    });
   }
   const games: GameRecord[] = [];
   for (const r of gamesRaw) {
@@ -126,6 +131,9 @@ export async function loadState(
       const rec: GameRecord = {
         ...r,
         board: Board.fromSnapshot(r.board),
+        reserveBot: r.reserveBot === undefined
+          ? readReserveBot({ level: r.players.find(p => isBotLevel(p.reserveBotLevel))?.reserveBotLevel })
+          : readReserveBot(r.reserveBot),
         playerOutlineColors: Array.from({ length: n }, (_, slot) => {
           const color = r.playerOutlineColors?.[slot];
           return isPlayerOutlineColor(color) ? color : null;
@@ -133,8 +141,7 @@ export async function loadState(
         // Salvas antigas podem não ter guestName/result/drawProposal/time/rules → normaliza.
         players: r.players.map((p) => ({
           id: p.id,
-          reserveBotLevel: isBotLevel(p.reserveBotLevel) ? p.reserveBotLevel : undefined,
-          reserveTakenOver: p.reserveTakenOver === true && isBotLevel(p.reserveBotLevel),
+          reserveTakenOver: p.reserveTakenOver === true,
           userId: p.userId ?? null,
           guestName: p.botLevel === "estrategista" && p.guestName === "Bot Estrategista"
             ? "Bot" : p.guestName ?? null,
@@ -178,6 +185,24 @@ export async function loadState(
         `Avisando: ignorando jogo inválido ${id}:` +
         " (" + (e instanceof Error ? e.message : String(e)) + ")"
       );
+    }
+  }
+  const configured = new Map<string, GameRecord>();
+  for (const game of games) {
+    if (!game.championshipId || !game.reserveBot) continue;
+    const previous = configured.get(game.championshipId);
+    if (!previous || (game.championshipModel && !previous.championshipModel)) {
+      configured.set(game.championshipId, game);
+    }
+  }
+  for (const championship of championships.values()) {
+    if (championship.reserveBot === undefined) {
+      championship.reserveBot = configured.get(championship.id)?.reserveBot ?? null;
+    }
+  }
+  for (const game of games) {
+    if (game.championshipId && championships.has(game.championshipId)) {
+      game.reserveBot = championships.get(game.championshipId)!.reserveBot ?? null;
     }
   }
   return { users, games, templates, transfers };
@@ -227,6 +252,7 @@ function toSerialized(g: GameRecord): SerializedGameRecord {
     scheduledAt: g.scheduledAt,
     championshipModel: g.championshipModel,
     fixture: g.fixture,
+    reserveBot: g.reserveBot ?? null,
     time: g.time,
     creatorId: g.creatorId,
     players: g.players,

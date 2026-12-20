@@ -47,10 +47,11 @@ const launch: Launch = (request, receive) => {
 async function main() {
   const { values } = parseArgs({ options: {
     modelo: { type: "string" }, url: { type: "string" }, threads: { type: "string" }, continuo: { type: "boolean" },
-    termux: { type: "boolean" }, ajuda: { type: "boolean" },
+    termux: { type: "boolean" }, reservas: { type: "boolean" }, ajuda: { type: "boolean" },
   } });
   if (values.ajuda) {
-    console.log("npm run bot:servico -- --url URL [--continuo] [--threads 4] [--termux] [--modelo valor.json]");
+    console.log("npm run bot:servico -- --url URL [--continuo] [--threads 4] [--termux] [--reservas] [--modelo valor.json]");
+    console.log("--reservas oferece o PC também a partidas organizadas pela conta ou administradas por ela.");
     console.log("Use XADREZ_BOT_TOKEN ou XADREZ_BOT_USER e XADREZ_BOT_PASSWORD.");
     return;
   }
@@ -88,9 +89,10 @@ async function main() {
   function configure() {
     service?.close();
     service = undefined;
-    send({ type: "bot-ready", visible: true, device, token, enabled, threads, continuous });
+    send({ type: "bot-ready", visible: true, device, token, enabled, threads, continuous,
+      reserveTasks: true, shareReserves: device === "pc" && !!values.reservas });
     if (enabled) service = new BotService({ owner: user.id, threads, memory: true, mode: continuous ? "continuous" : "off" }, {
-      api: (path, body) => api<HostedGame>(path, body), worker: () => worker(values.modelo), launch,
+      api: (path, body) => api<HostedGame>(path, body), worker: reserve => worker(reserve ? undefined : values.modelo), launch,
       fail: id => send({ type: "bot-failed", id }),
       current: task => { if (task) console.log("Jogando", task.gameId, "vaga", task.player); },
       stats: s => { stats = `${s.running} em cálculo · ${s.completed} análises · ${s.hits} acertos`; },

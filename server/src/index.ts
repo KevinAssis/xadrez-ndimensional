@@ -1,6 +1,5 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
-import { parentPort, Worker, workerData } from "node:worker_threads";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import cors from "cors";
@@ -30,11 +29,12 @@ import {
 import { normalizeTeams } from "../../core/src/board";
 import { championships, getGameRetention, initStorage, loadState, saveState } from "./storage";
 import {
-  botHistoryLength, chooseBotMove, hasDeepSearch, isBotStyle, BOT_LEVELS, parseBotLevel, isBotBudget,
-  isStrategistNodeLimit, type BotLevel, type BotMove, type BotPosition,
+  hasDeepSearch, isBotStyle, parseBotLevel, isBotBudget,
+  isStrategistNodeLimit, type BotMove,
 } from "../../core/src/bots";
 import { championshipStandings, eliminationRounds, matchPermutations } from "./championship";
 import { BotDispatcher } from "./bot-dispatch";
+import { parseReserveBot } from "./reserve-bot";
 import { attachWs, notify } from "./ws";
 import {
   applyMoveOutcome,
@@ -133,7 +133,7 @@ function publicUser(record: UserRecord) {
 // ---------- Jogos ----------
 
 const games = new Map<string, GameRecord>();
-const botDispatcher = new BotDispatcher(games, users);
+const botDispatcher = new BotDispatcher(games, users, isAdmin);
 
 // Templates globais de tabuleiro (compartilhados entre todos os usuários).
 const templates = new Map<string, TemplateRecord>();
@@ -330,6 +330,7 @@ function summary(g: GameRecord) {
     sizes: [...g.board.sizes],
     status: g.status,
     championshipId: g.championshipId,
+    reserveBot: g.reserveBot ?? null,
     championshipModel: g.championshipModel,
     generatedMatch: !!g.fixture,
     cancelledChampionship: !!(g.championshipId && championships.get(g.championshipId)?.cancelledAt),
@@ -354,7 +355,7 @@ function summary(g: GameRecord) {
       guestName: p.guestName,
       botLevel: p.botLevel ?? null,
       reserved: g.invitations.some(inv => inv.slot === p.id),
-      reserveBotLevel: p.reserveBotLevel ?? null,
+      reserveBotLevel: g.reserveBot?.level ?? null,
       reserveTakenOver: p.reserveTakenOver === true,
       botStyle: p.botStyle ?? null,
       botThinkMs: p.botThinkMs ?? null,
@@ -407,7 +408,7 @@ function applyFlag(g: GameRecord, p: number, now: number): void {
   settleTime(t, p, now, g.board.duckChess || g.board.teams ? g.eliminated : undefined); // consolida até o zero (hourglass: transfere o resto)
   g.drawProposal = null;
   const slot = g.players[p];
-  if (slot.reserveBotLevel) {
+  if (g.reserveBot) {
     slot.reserveTakenOver = true;
     t.reservePaused ??= g.players.map(() => false);
     t.reservePaused[p] = true;
@@ -465,7 +466,6 @@ function startClockTick(): void {
       if (hasFlagged(t, cur, now)) applyFlag(g, cur, now);
     }
     updateElimination(now);
-    runReserveBot();
   }, 1000);
 }
 
@@ -1079,7 +1079,7 @@ app.post("/api/championships", (req: Request, res: Response) => {
   if (!name || name.length > 80) return res.status(400).json({ error: "Informe um nome de até 80 caracteres." });
   const scoring: unknown = req.body?.scoring ?? "gamePoints";
   if (!isChampionshipScoring(scoring)) return res.status(400).json({ error: "Opção de pontuação inválida." });
-  const championship = { id: crypto.randomUUID(), name, creatorId: u.id, scoring };
+  const championship = { id: crypto.randomUUID(), name, creatorId: u.id, scoring, reserveBot: null };
   championships.set(championship.id, championship);
   try {
     persist();
@@ -1181,7 +1181,7 @@ function copyFixture(model: GameRecord, fixture: ChampionshipFixture, name: stri
     championshipModel: undefined,
     fixture,
     scheduledAt,
-    players: model.players.map(p => ({ id: p.id, userId: null, guestName: null, reserveBotLevel: p.reserveBotLevel })),
+    players: model.players.map(p => ({ id: p.id, userId: null, guestName: null })),
     playerColors: [...model.playerColors],
     playerOutlineColors: [...model.playerOutlineColors],
     result: null,
@@ -1490,6 +1490,7 @@ app.post("/api/games", (req: Request, res: Response) => {
       championshipId,
       scheduledAt,
       championshipModel: championshipModel || undefined,
+      reserveBot: championshipId ? championships.get(championshipId)?.reserveBot ?? null : null,
       players,
       playerColors,
       playerOutlineColors: Array<string | null>(numColors).fill(null),
@@ -2426,31 +2427,25 @@ app.post("/api/games/:id/move", (req: Request, res: Response) => {
   if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
   const u = findUserFromReq(req);
   if (!u) return res.status(401).json({ error: "usuario nao autenticado" });
-  if (!isRegisteredPlayer(u, g) && !isGameAdmin(u, g)) {
-    return res
-      .status(403)
-      .json({ error: "apenas jogadores inscritos podem jogar" });
-  }
   if (g.status !== "active") {
-    return res.status(403).json({
-      error:
-        g.status === "finished"
-          ? "jogo finalizado"
-          : "jogo ainda nao iniciou",
-    });
+    return res.status(403).json({ error: g.status === "finished" ? "jogo finalizado" : "jogo ainda nao iniciou" });
   }
   const slot = g.players[g.board.currentPlayer];
-  if (slot?.userId !== u.id || slot.reserveTakenOver) {
-    return res.status(403).json({ error: "não é o seu turno" });
-  }
-  try {
-    const body = req.body ?? {};
+  const body = req.body ?? {};
+  if (slot?.reserveTakenOver) {
+    if (!botDispatcher.permits(g, u.id, body.botJobId, true)) {
+      return res.status(403).json({ error: "A jogada do reserva exige uma atribuição válida." });
+    }
+  } else {
+    if (slot?.userId !== u.id) return res.status(403).json({ error: "não é o seu turno" });
     if (slot.botLevel && !botDispatcher.permits(g, u.id, body.botJobId)) {
       return res.status(409).json({ error: "O turno do bot precisa de uma atribuição válida." });
     }
     if (!slot.botLevel && body.botJobId !== undefined) {
       return res.status(409).json({ error: "Esta vaga não pertence a um bot." });
     }
+  }
+  try {
     const board = g.board;
     const t = g.time;
     const cur = board.currentPlayer;
@@ -2507,94 +2502,49 @@ app.post("/api/games/:id/reserve-bot", (req: Request, res: Response) => {
   if (!g) return res.status(404).json({ error: "Partida não encontrada." });
   const u = findUserFromReq(req);
   if (!u) return res.status(401).json({ error: "Entre na sua conta." });
-  const slot = bodySlot(req);
-  const player = slot === null ? undefined : g.players[slot];
-  if (!player) return res.status(400).json({ error: "Vaga inválida." });
-  if (!isGameAdmin(u, g)) return res.status(403).json({ error: "Apenas o criador escolhe os bots reserva." });
+  if (!isGameAdmin(u, g)) return res.status(403).json({ error: "Apenas o criador configura o bot reserva." });
   if (g.status !== "pre") return res.status(409).json({ error: "A partida já iniciou." });
-  const raw = req.body?.level;
-  const level = parseBotLevel(raw);
-  if (raw !== null && !level) return res.status(400).json({ error: "Nível de bot inválido." });
-  player.reserveBotLevel = level;
+  if (g.championshipId) return res.status(409).json({ error: "Configure o reserva na tela do campeonato." });
+  try {
+    const body = req.body ?? {};
+    g.reserveBot = parseReserveBot(Object.hasOwn(body, "reserveBot") ? body.reserveBot :
+      body.level === null ? null : { level: body.level });
+  } catch (err) {
+    return res.status(400).json({ error: err instanceof Error ? err.message : "Configuração inválida." });
+  }
   touch(g);
   res.json({ ...summary(g), board: g.board.snapshot() });
 });
 
-interface ReserveTask {
-  type: "xadrez-reserve";
-  position: BotPosition;
-  level: BotLevel;
-}
-
-function computeReserveMove({ position, level }: ReserveTask): BotMove | null {
-  return chooseBotMove(position, level, { maxMs: BOT_LEVELS[level].ms, timed: hasDeepSearch(level) }).move;
-}
-
-if (parentPort && workerData?.type === "xadrez-reserve") {
-  parentPort.postMessage(computeReserveMove(workerData as ReserveTask));
-}
-
-let reserveWorking = false;
-const reserveRetryAt = new WeakMap<GameRecord, number>();
-
-function runReserveBot(): void {
-  if (reserveWorking) return;
-  const now = Date.now();
-  let game: GameRecord | undefined;
-  for (const candidate of games.values()) {
-    if (candidate.status !== "active" || !candidate.players[candidate.board.currentPlayer]?.reserveTakenOver ||
-        (reserveRetryAt.get(candidate) ?? 0) > now) continue;
-    if (!game || candidate.time.updatedAt < game.time.updatedAt) game = candidate;
+app.post("/api/championships/:id/reserve-bot", (req: Request, res: Response) => {
+  const championship = championships.get(req.params.id);
+  if (!championship) return res.status(404).json({ error: "Campeonato não encontrado." });
+  const u = findUserFromReq(req);
+  if (!u) return res.status(401).json({ error: "Entre na sua conta." });
+  if (!canManageChampionship(u, championship.id)) return res.status(403).json({ error: "Apenas a organização configura o bot reserva." });
+  const matches = [...games.values()].filter(g => g.championshipId === championship.id);
+  if (championship.cancelledAt || matches.some(g => g.status !== "pre")) {
+    return res.status(409).json({ error: "A configuração fica fixa após o começo ou cancelamento do campeonato." });
   }
-  if (!game) return;
-  const g = game;
-  const cur = g.board.currentPlayer;
-  const historyLength = g.history.length;
-  const position: BotPosition = {
-    board: g.board.snapshot(),
-    rules: g.rules,
-    scores: g.scores,
-    eliminated: g.eliminated,
-    lastMover: g.lastMover,
-    time: g.time,
-    result: g.result,
-    history: g.history.slice(-botHistoryLength(g.board.numPlayers)),
-  };
-  const task: ReserveTask = { type: "xadrez-reserve", position, level: g.players[cur].reserveBotLevel! };
-  // O mesmo módulo empacotado também é a entrada do worker na Waifly.
-  let worker: Worker;
+  let config;
   try {
-    worker = new Worker(new URL(import.meta.url), {
-      workerData: task,
-      resourceLimits: { maxOldGenerationSizeMb: 96 },
-    });
+    config = parseReserveBot(req.body?.reserveBot);
   } catch (err) {
-    reserveRetryAt.set(g, Date.now() + 5_000);
-    console.error("Falha ao iniciar worker de bot reserva:", err);
-    return;
+    return res.status(400).json({ error: err instanceof Error ? err.message : "Configuração inválida." });
   }
-  reserveWorking = true;
-  const deadline = setTimeout(() => void worker.terminate(), 12_000);
-  worker.once("message", (move: BotMove | null) => {
-    if (games.get(g.id) !== g || g.status !== "active" || g.board.currentPlayer !== cur || g.history.length !== historyLength) return;
-    if (!move) {
-      reserveRetryAt.set(g, Date.now() + 5_000);
-      return;
-    }
-    try {
-      playMove(g, move, Date.now());
-    } catch (err) {
-      reserveRetryAt.set(g, Date.now() + 5_000);
-      console.error("Falha ao jogar com bot reserva:", err);
-    }
-  });
-  worker.once("error", err => console.error("Falha no worker de bot reserva:", err));
-  worker.once("exit", code => {
-    clearTimeout(deadline);
-    if (code !== 0) reserveRetryAt.set(g, Date.now() + 5_000);
-    reserveWorking = false;
-  });
-}
+  const previous = championship.reserveBot;
+  championship.reserveBot = config;
+  for (const g of matches) g.reserveBot = config;
+  try {
+    persist();
+  } catch (err) {
+    championship.reserveBot = previous;
+    for (const g of matches) g.reserveBot = previous;
+    throw err;
+  }
+  notify({ type: "games", refreshOpenGame: true });
+  res.json(championship);
+});
 
 // Configuração do tabuleiro: apenas o criador, antes do início.
 app.post("/api/games/:id/place", (req: Request, res: Response) => {
@@ -3037,7 +2987,6 @@ function mountWebDist(): void {
 
 // Carrega o estado do disco antes de aceitar requisições (persistência).
 async function main(): Promise<void> {
-  if (parentPort && workerData?.type === "xadrez-reserve") return;
   await initStorage();
   const { users: usersLoaded, games: gamesLoaded, templates: templatesLoaded, transfers: transfersLoaded } =
     await loadState(ensureAdmin);
