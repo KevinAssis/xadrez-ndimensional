@@ -44,6 +44,19 @@
   function syncFromValue(): void {
     amountStr = String(Math.round(Math.max(0, lastEmitted) / unitMs()));
   }
+  function emit(ms: number): void {
+    if (ms === lastEmitted) return;
+    lastEmitted = ms;
+    dispatch("change", ms);
+  }
+  function updateAmount(input: HTMLInputElement): void {
+    amountStr = input.value;
+    const amount = input.valueAsNumber;
+    const ms = amount * unitMs();
+    if (Number.isInteger(amount) && amount >= (allowZero ? 0 : 1) && ms <= 604_800_000) {
+      emit(ms);
+    }
+  }
   function commit(): void {
     const u = unitMs();
     let n = Math.round(Number(amountStr) || 0);
@@ -51,18 +64,18 @@
     const maxN = Math.floor(604_800_000 / u); // 7 dias
     if (n > maxN) n = maxN;
     amountStr = String(n);
-    lastEmitted = n * u;
-    dispatch("change", lastEmitted);
+    emit(n * u);
   }
   function applyPreset(ms: number): void {
-    lastEmitted = ms;
+    if (ms % unitMs() !== 0) unit = pickUnit(ms);
     amountStr = String(Math.round(ms / unitMs()));
-    dispatch("change", ms);
+    emit(ms);
   }
 
   // Re-sincroniza quando o valor vem de fora (ex.: salvar template, reset).
   $: if (value !== lastEmitted) {
     lastEmitted = value;
+    if (value % unitMs() !== 0) unit = pickUnit(value);
     syncFromValue();
   }
 </script>
@@ -74,7 +87,7 @@
       min="{allowZero ? 0 : 1}"
       step="1"
       value={amountStr}
-      on:input={(e) => (amountStr = (e.target as HTMLInputElement).value)}
+      on:input={(e) => updateAmount(e.currentTarget)}
       on:change={commit}
       on:keydown={(e) => {
         if (e.key === "Enter") {

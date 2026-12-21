@@ -1557,6 +1557,7 @@
   // Controle de tempo em edição (criador, pre): inicializa ao abrir o jogo
   // (mesmo padrão do colorEdits — não re-sincroniza a cada polling de 5s).
   let timeControlEdit: TimeControl = { kind: "none" };
+  $: timeDirty = !!game && JSON.stringify(timeControlEdit) !== JSON.stringify(game.time.control);
   // Regras em edição (criador, pre): mesmo padrão — só re-sincroniza quando
   // muda de jogo, não a cada polling de 5s.
   let rulesEdit: GameRules = defaultRules();
@@ -3308,24 +3309,23 @@
   }
 
   async function saveTimeControl(): Promise<void> {
-    if (!game) return;
+    if (!game || !timeDirty) return;
+    const id = game.id;
     loading = true;
     error = "";
     try {
-      const g = await post<GameDetail>(`/games/${game.id}/timeControl`, {
+      const g = await post<GameDetail>(`/games/${id}/timeControl`, {
         timeControl: timeControlEdit,
       });
-      game = g;
-      message = "Tempo definido.";
+      if (game?.id === id) {
+        game = g;
+        message = "Tempo definido.";
+      }
     } catch (e) {
       error = e instanceof Error ? e.message : "erro";
     } finally {
       loading = false;
     }
-  }
-  function timeDirty(): boolean {
-    if (!game) return false;
-    return JSON.stringify(timeControlEdit) !== JSON.stringify(game.time.control);
   }
 
   // ---------- regras de vitória ----------
@@ -8524,7 +8524,7 @@
                 on:change={(e) => (timeControlEdit = e.detail)}
               />
               <div class="btns">
-                <button on:click={saveTimeControl} disabled={loading || !timeDirty()}>
+                <button on:click={saveTimeControl} disabled={loading || !timeDirty}>
                   Salvar tempo
                 </button>
               </div>
