@@ -650,32 +650,18 @@
   $: viewCurrentPlayer = sim ? sim.board.currentPlayer : (game?.board.currentPlayer ?? 0);
   $: viewResult = sim ? sim.result : (game?.result ?? null);
 
-  // A jogada pendente promove? (peão do jogador da vez aterrissando no próprio
-  // plano) — se sim, mostra o seletor de peça na barra de confirmação.
-  $: pendingPromo = (() => {
-    if (!game || game.status !== "active" || pendingAction === null) return null;
-    if (sim) {
-      const fromPos = pendingAction.from.split("_").map(Number);
-      const piece = sim.board.get(fromPos);
-      if (!piece || piece.kind !== "pawn") return null;
-      const plane = sim.board.promotions[piece.player];
-      if (!plane) return null;
-      const to = pendingAction.to.split("_").map(Number);
-      if (to.length < plane.axis + 1 || to[plane.axis] !== plane.value) return null;
-      const options = (sim.board.promotionOptions?.[piece.player] ?? []) as string[];
-      if (options.length === 0) return null;
-      return { player: piece.player, options };
-    }
-    const piece = game.board.cells[pendingAction.from];
-    if (!piece || piece.kind !== "pawn") return null;
-    const plane = game.promotions[piece.player];
-    if (!plane) return null;
-    const to = pendingAction.to.split("_").map(Number);
-    if (to.length < plane.axis + 1 || to[plane.axis] !== plane.value) return null;
-    const options = (game.promotionOptions?.[piece.player] ?? []) as string[];
-    if (options.length === 0) return null;
-    return { player: piece.player, options };
-  })();
+  function promotionForMove(g: GameDetail, from: string, to: number[], board?: Board) {
+    const piece = board ? board.get(from.split("_").map(Number)) : g.board.cells[from];
+    if (piece?.kind !== "pawn") return null;
+    const plane = (board?.promotions ?? g.promotions)[piece.player];
+    if (!plane || to[plane.axis] !== plane.value) return null;
+    const options = (board?.promotionOptions ?? g.promotionOptions)?.[piece.player];
+    return options?.length ? { player: piece.player, options } : null;
+  }
+  $: pendingPromo = game && pendingAction
+    ? promotionForMove(game, pendingAction.from, pendingAction.to.split("_").map(Number), sim?.board)
+    : null;
+  $: promoteOnChoice = !!pendingPromo && !theme.settings.confirmRequired && !duckPlacement;
 
   // Escolha de peça da promoção; padrão = rainha se permitida, senão a 1ª
   // opção. Reseta só quando a jogada pendente muda (não a cada polling —
@@ -683,9 +669,7 @@
   let promoChoice: string | null = null;
   let promoChoiceKey: string | null = null;
   $: pendingMoveKey = pendingAction ? pendingAction.from + ">" + pendingAction.to : null;
-  // Casa destino da jogada pendente (a casa que receberá a peça após a
-  // confirmação). Só existe quando a confirmação é exigida — no modo padrão a
-  // jogada já saiu na mesma tacada e a casa nunca fica pendente.
+  // Casa que receberá a peça quando a jogada pendente for concluída.
   $: destKey = pendingAction ? pendingAction.to : null;
   // Último movimento realizado (casa de origem e de destino) — somente
   // visual, derivado do histórico do jogo (ao vivo; oculto em replay e
@@ -1435,6 +1419,11 @@
 
   function cancelPendingAction(): void {
     pendingAction = null;
+  }
+
+  function choosePromotion(kind: string): void {
+    promoChoice = kind;
+    if (promoteOnChoice) void confirmPendingAction();
   }
 
   /** Deixa a barra de confirmação (abaixo do tabuleiro) visível quando a
@@ -4219,6 +4208,20 @@
     return (board ?? Board.fromSnapshot(g.board)).requiresDuckPlacement(from.split("_").map(Number), to);
   }
 
+  function playSelectedMove(g: GameDetail, from: string, to: number[]): void {
+    const key = to.join("_");
+    const board = sim?.board;
+    const promotion = promotionForMove(g, from, to, board);
+    if (theme.settings.confirmRequired || (promotion && promotion.options.length > 1) ||
+        duckMoveNeedsPlacement(g, from, to, board)) {
+      pendingAction = { type: "move", from, to: key };
+    } else if (sim) {
+      void doSimMove(from, key);
+    } else {
+      void doMove(from, key);
+    }
+  }
+
   async function onCellClick(pos: number[]): Promise<void> {
     if (suppressClick) {
       suppressClick = false;
@@ -4239,11 +4242,7 @@
       const key = pos.join("_");
       const piece = sim.board.get(pos);
       if (selected && legal.has(key)) {
-        if (theme.settings.confirmRequired || duckMoveNeedsPlacement(game, selected, pos, sim.board)) {
-          pendingAction = { type: "move", from: selected, to: key };
-          return;
-        }
-        if (!loading) void doSimMove(selected, key);
+        playSelectedMove(game, selected, pos);
         return;
       }
       if (!piece) {
@@ -4326,15 +4325,7 @@
       return;
     }
     if (selected && legal.has(key)) {
-      if (theme.settings.confirmRequired || duckMoveNeedsPlacement(game, selected, pos)) {
-        pendingAction = { type: "move", from: selected, to: key };
-        return;
-      }
-      // Confirmação não exigida (padrão): jogada é executada na tacada.
-      // A promoção (se houver) usa o padrão do core (rainha, ou a 1ª opção).
-      // `!loading` evita disparar outra jogada com a anterior em voo.
-      const from = selected;
-      if (!loading) void doMove(from, key);
+      playSelectedMove(game, selected, pos);
       return;
     }
     selected = null;
@@ -7836,7 +7827,7 @@
             />
           {/if}
         </div>
-        {#if game.status === "active" && (theme.settings.confirmRequired || pendingAction || replayStep > 0)}
+        {#if (game.status === "active" || simMode) && (theme.settings.confirmRequired || pendingAction || replayStep > 0)}
           <div class="confirm-bar" bind:this={confirmBarEl}>
             {#if pendingAction}
               <div class="confirm-desc">
@@ -7848,10 +7839,13 @@
                   <div class="promo-pick-btns">
                     {#each pendingPromo.options as k (k)}
                       <button
-                        class="promo-pick-btn {promoChoice === k ? 'on' : ''}"
+                        class="promo-pick-btn"
+                        class:on={!promoteOnChoice && promoChoice === k}
                         title={pieceLabel(k)}
                         aria-label={pieceLabel(k)}
-                        on:click={() => (promoChoice = k)}
+                        aria-pressed={promoteOnChoice ? undefined : promoChoice === k}
+                        disabled={loading}
+                        on:click={() => choosePromotion(k)}
                       >
                         {#if pieceFile(k)}
                           <span
@@ -7874,9 +7868,11 @@
                 </span>
               {/if}
               <div class="confirm-btns">
-                <button class="confirm" on:click={confirmPendingAction} disabled={loading || (duckPlacement !== null && !pendingAction.duckTo)}>
-                  Confirmar
-                </button>
+                {#if !promoteOnChoice}
+                  <button class="confirm" on:click={confirmPendingAction} disabled={loading || (duckPlacement !== null && !pendingAction.duckTo)}>
+                    Confirmar
+                  </button>
+                {/if}
                 <button class="secondary" on:click={cancelPendingAction}>
                   Cancelar
                 </button>

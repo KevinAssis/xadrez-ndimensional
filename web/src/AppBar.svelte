@@ -711,8 +711,9 @@
                 />
               </div>
               <p class="panel-hint">
-                Desligado (padrão): a jogada é executada na tacada, sem barra de
-                confirmação. Ligado: a jogada só acontece após clicar em "Confirmar".
+                Desligado (padrão): as jogadas comuns são executadas ao selecionar
+                o destino. Se houver opções de promoção, escolha a peça.
+                Ligado: clique em "Confirmar" para concluir a jogada.
               </p>
               <div class="color-row">
                 <span class="color-label">Pular para o próximo jogo automaticamente</span>
