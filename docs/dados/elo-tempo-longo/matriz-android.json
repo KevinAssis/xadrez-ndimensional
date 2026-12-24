@@ -1,0 +1,18 @@
+{
+  "profiles": {
+    "n5-60s": { "level": "mestre", "maxMs": 60000, "timed": true },
+    "n5-10s": { "level": "mestre", "maxMs": 10000, "timed": true },
+    "n5-1s": { "level": "mestre", "maxMs": 1000, "timed": true },
+    "n4-60s": { "level": "estrategista", "maxMs": 60000, "timed": true },
+    "n4-10s": { "level": "estrategista", "maxMs": 10000, "timed": true },
+    "n4-1s": { "level": "estrategista", "maxMs": 1000, "timed": true }
+  },
+  "pairs": [
+    ["n5-60s", "sf-elo"],
+    ["n5-10s", "sf-elo"],
+    ["n5-1s", "sf-elo"],
+    ["n4-1s", "sf-elo"],
+    ["n4-60s", "sf-elo"],
+    ["n4-10s", "sf-elo"]
+  ]
+}

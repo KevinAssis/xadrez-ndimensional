@@ -1,0 +1,131 @@
+[Event "Medição Elo local"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "n5-60s"]
+[Black "sf-elo"]
+[Result "*"]
+[Termination "unterminated"]
+
+1. e4 Nf6 2. e5 Nd5 3. d4 d6 4. c4 Nb6 5. Nf3 Bf5 6. Nc3 dxe5 7. dxe5 Qxd1+ 8. Nxd1 Nc6 9. Ne3 Bg6 10. h4 h5 11. a4 e6 12. Bd2 a5 13. Be2 Rd8 14. O-O Nd7 15. Bc3 Nc5 16. Rfd1 Nb3 17. Rxd8+ Kxd8 18. Rd1+ Kc8 19. Ng5 Nc5 20. Bf3 Nxa4 21. Bxc6 bxc6 22. Ra1 f6 23. Rxa4 fxg5 24. hxg5 Be7 25. Rxa5 Rd8 26. Ra8+ Kd7 27. Rxd8+ Kxd8 28. f4 Bd3 29. b4 Bf8 30. g3 Kc8 31. Kh2 Be4 32. g4 hxg4 33. Kg3 Kd8 34. Kxg4 c5 35. b5 g6 36. Kg3 Kc8 37. Nf1 Be7 38. Be1 Kb7 39. Ba5 c6 40. Nd2 Bf5 41. bxc6+ Kxc6 42. Kg2 Bf8 43. Bd8 Bc2 44. Nf1 Be4+ 45. Kg3 Bf5 46. Ne3 Bd3 47. Kf2 Be4 *
+
+[Event "Medição Elo local"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "sf-elo"]
+[Black "n5-60s"]
+[Result "1/2-1/2"]
+[Termination "adjudication"]
+
+1. e4 Nf6 2. e5 Nd5 3. d4 d6 4. c4 Nb6 5. Nf3 Bf5 6. Nc3 dxe5 7. dxe5 Qxd1+ 8. Nxd1 Nc6 9. Ne3 Bg6 10. h4 h5 11. a4 e6 12. Bd2 a5 13. Be2 Rd8 14. O-O Nd7 15. Bc3 Nc5 16. Rfd1 Nb3 17. Rxd8+ Kxd8 18. Rd1+ Kc8 19. Ng5 Nc5 20. Bf3 Nxa4 21. Bxc6 bxc6 22. Ra1 f6 23. Rxa4 fxg5 24. hxg5 Be7 25. Rxa5 Rd8 26. Ra8+ Kd7 27. Rxd8+ Kxd8 28. f4 Bd3 29. b4 Bf8 30. g3 Kc8 31. Kh2 Be4 32. g4 hxg4 33. Kg3 Kd8 34. Kxg4 c5 35. b5 g6 36. Kg3 Kc8 37. Nf1 Be7 38. Be1 Kb7 39. Ba5 c6 40. Nd2 Bf5 41. bxc6+ Kxc6 42. Nf1 Bd3 43. Ne3 Bxc4 44. f5 exf5 45. Nxc4 Kb5 1/2-1/2
+
+[Event "Medição Elo local"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "n5-10s"]
+[Black "sf-elo"]
+[Result "1-0"]
+[Termination "adjudication"]
+
+1. e4 Nf6 2. e5 Nd5 3. d4 d6 4. c4 Nb6 5. Nf3 Bf5 6. Nc3 dxe5 7. dxe5 Qxd1+ 8. Nxd1 Nc6 9. Ne3 Bg6 10. h4 h5 11. a4 e6 12. Bd2 a5 13. Be2 Rd8 14. O-O Nd7 15. Bc3 Nc5 16. Rfd1 Nb3 17. Rxd8+ Kxd8 18. Rd1+ Kc8 19. Ng5 Nc5 20. Bf3 Nxa4 21. Bxc6 bxc6 22. Ra1 f6 23. Rxa4 fxg5 24. hxg5 Be7 25. Rxa5 Rd8 26. Ra8+ Kd7 27. Rxd8+ Kxd8 28. f4 Bd3 29. b4 Bf8 30. g3 Kc8 31. Kh2 Be4 32. g4 hxg4 33. Kg3 Kd8 34. Kxg4 c5 35. b5 g6 36. Kg3 Kc8 37. Nf1 Be7 38. Be1 Kb7 39. Ba5 c6 40. Nd2 Bf5 41. bxc6+ Kxc6 42. Nf3 Bf8 43. Be1 Be4 44. Nd2 Bh1 45. Kh2 Be7 46. Kxh1 Bd8 47. Nf3 1-0
+
+[Event "Medição Elo local"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "sf-elo"]
+[Black "n5-10s"]
+[Result "*"]
+[Termination "unterminated"]
+
+1. e4 Nf6 2. e5 Nd5 3. d4 d6 4. c4 Nb6 5. Nf3 Bf5 6. Nc3 dxe5 7. dxe5 Qxd1+ 8. Nxd1 Nc6 9. Ne3 Bg6 10. h4 h5 11. a4 e6 12. Bd2 a5 13. Be2 Rd8 14. O-O Nd7 15. Bc3 Nc5 16. Rfd1 Nb3 17. Rxd8+ Kxd8 18. Rd1+ Kc8 19. Ng5 Nc5 20. Bf3 Nxa4 21. Bxc6 bxc6 22. Ra1 f6 23. Rxa4 fxg5 24. hxg5 Be7 25. Rxa5 Rd8 26. Ra8+ Kd7 27. Rxd8+ Kxd8 28. f4 Bd3 29. b4 Bf8 30. g3 Kc8 31. Kh2 Be4 32. g4 hxg4 33. Kg3 Kd8 34. Kxg4 c5 35. b5 g6 36. Kg3 Kc8 37. Nf1 Be7 38. Be1 Kb7 39. Ba5 c6 40. Nd2 Bf5 41. bxc6+ Kxc6 42. Nb3 Bf8 43. Kg2 Kb7 44. Kf3 Be7 45. Kf2 Ka6 46. Bc7 Bc2 47. Nc1 Be4 *
+
+[Event "Medição Elo local"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "n5-1s"]
+[Black "sf-elo"]
+[Result "*"]
+[Termination "unterminated"]
+
+1. e4 Nf6 2. e5 Nd5 3. d4 d6 4. c4 Nb6 5. Nf3 Bf5 6. Nc3 dxe5 7. dxe5 Qxd1+ 8. Nxd1 Nc6 9. Ne3 Bg6 10. h4 h5 11. a4 e6 12. Bd2 a5 13. Be2 Rd8 14. O-O Nd7 15. Bc3 Nc5 16. Rfd1 Nb3 17. Rxd8+ Kxd8 18. Rd1+ Kc8 19. Ng5 Nc5 20. Bf3 Nxa4 21. Bxc6 bxc6 22. Ra1 f6 23. Rxa4 fxg5 24. hxg5 Be7 25. Rxa5 Rd8 26. Ra8+ Kd7 27. Rxd8+ Kxd8 28. f4 Bd3 29. b4 Bf8 30. g3 Kc8 31. Kh2 Be4 32. g4 hxg4 33. Kg3 Kd8 34. Kxg4 c5 35. b5 g6 36. Kg3 Kc8 37. Nf1 Be7 38. Be1 Kb7 39. Ba5 c6 40. Nd2 Bf5 41. bxc6+ Kxc6 42. Bc3 Kb7 43. Nf3 Kc7 44. Ba5+ Kd7 45. Be1 Bd8 46. Bf2 Bb6 47. Nd2 Kc6 *
+
+[Event "Medição Elo local"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "sf-elo"]
+[Black "n5-1s"]
+[Result "1-0"]
+[Termination "adjudication"]
+
+1. e4 Nf6 2. e5 Nd5 3. d4 d6 4. c4 Nb6 5. Nf3 Bf5 6. Nc3 dxe5 7. dxe5 Qxd1+ 8. Nxd1 Nc6 9. Ne3 Bg6 10. h4 h5 11. a4 e6 12. Bd2 a5 13. Be2 Rd8 14. O-O Nd7 15. Bc3 Nc5 16. Rfd1 Nb3 17. Rxd8+ Kxd8 18. Rd1+ Kc8 19. Ng5 Nc5 20. Bf3 Nxa4 21. Bxc6 bxc6 22. Ra1 f6 23. Rxa4 fxg5 24. hxg5 Be7 25. Rxa5 Rd8 26. Ra8+ Kd7 27. Rxd8+ Kxd8 28. f4 Bd3 29. b4 Bf8 30. g3 Kc8 31. Kh2 Be4 32. g4 hxg4 33. Kg3 Kd8 34. Kxg4 c5 35. b5 g6 36. Kg3 Kc8 37. Nf1 Be7 38. Be1 Kb7 39. Ba5 c6 40. Nd2 Bf5 41. bxc6+ Kxc6 42. Kf2 Bxg5 43. fxg5 Be4 44. Nxe4 Kd7 1-0
+
+[Event "Medição Elo local"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "n4-1s"]
+[Black "sf-elo"]
+[Result "*"]
+[Termination "unterminated"]
+
+1. e4 Nf6 2. e5 Nd5 3. d4 d6 4. c4 Nb6 5. Nf3 Bf5 6. Nc3 dxe5 7. dxe5 Qxd1+ 8. Nxd1 Nc6 9. Ne3 Bg6 10. h4 h5 11. a4 e6 12. Bd2 a5 13. Be2 Rd8 14. O-O Nd7 15. Bc3 Nc5 16. Rfd1 Nb3 17. Rxd8+ Kxd8 18. Rd1+ Kc8 19. Ng5 Nc5 20. Bf3 Nxa4 21. Bxc6 bxc6 22. Ra1 f6 23. Rxa4 fxg5 24. hxg5 Be7 25. Rxa5 Rd8 26. Ra8+ Kd7 27. Rxd8+ Kxd8 28. f4 Bd3 29. b4 Bf8 30. g3 Kc8 31. Kh2 Be4 32. g4 hxg4 33. Kg3 Kd8 34. Kxg4 c5 35. b5 g6 36. Kg3 Kc8 37. Nf1 Be7 38. Be1 Kb7 39. Ba5 c6 40. Nd2 Bf5 41. bxc6+ Kxc6 42. Bc3 Kc7 43. Kf3 Kb6 44. Ne4 Kc6 45. Bd2 Bd8 46. Nxc5 Kxc5 47. Be3+ Kxc4 *
+
+[Event "Medição Elo local"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "sf-elo"]
+[Black "n4-1s"]
+[Result "*"]
+[Termination "unterminated"]
+
+1. e4 Nf6 2. e5 Nd5 3. d4 d6 4. c4 Nb6 5. Nf3 Bf5 6. Nc3 dxe5 7. dxe5 Qxd1+ 8. Nxd1 Nc6 9. Ne3 Bg6 10. h4 h5 11. a4 e6 12. Bd2 a5 13. Be2 Rd8 14. O-O Nd7 15. Bc3 Nc5 16. Rfd1 Nb3 17. Rxd8+ Kxd8 18. Rd1+ Kc8 19. Ng5 Nc5 20. Bf3 Nxa4 21. Bxc6 bxc6 22. Ra1 f6 23. Rxa4 fxg5 24. hxg5 Be7 25. Rxa5 Rd8 26. Ra8+ Kd7 27. Rxd8+ Kxd8 28. f4 Bd3 29. b4 Bf8 30. g3 Kc8 31. Kh2 Be4 32. g4 hxg4 33. Kg3 Kd8 34. Kxg4 c5 35. b5 g6 36. Kg3 Kc8 37. Nf1 Be7 38. Be1 Kb7 39. Ba5 c6 40. Nd2 Bf5 41. bxc6+ Kxc6 42. Kf2 Bd3 43. Kg3 Kd7 44. Kf2 Bf5 45. Kf3 Kc6 46. Ne4 Bxe4+ 47. Kxe4 Kd7 *
+
+[Event "Medição Elo local"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "n4-60s"]
+[Black "sf-elo"]
+[Result "*"]
+[Termination "unterminated"]
+
+1. e4 Nf6 2. e5 Nd5 3. d4 d6 4. c4 Nb6 5. Nf3 Bf5 6. Nc3 dxe5 7. dxe5 Qxd1+ 8. Nxd1 Nc6 9. Ne3 Bg6 10. h4 h5 11. a4 e6 12. Bd2 a5 13. Be2 Rd8 14. O-O Nd7 15. Bc3 Nc5 16. Rfd1 Nb3 17. Rxd8+ Kxd8 18. Rd1+ Kc8 19. Ng5 Nc5 20. Bf3 Nxa4 21. Bxc6 bxc6 22. Ra1 f6 23. Rxa4 fxg5 24. hxg5 Be7 25. Rxa5 Rd8 26. Ra8+ Kd7 27. Rxd8+ Kxd8 28. f4 Bd3 29. b4 Bf8 30. g3 Kc8 31. Kh2 Be4 32. g4 hxg4 33. Kg3 Kd8 34. Kxg4 c5 35. b5 g6 36. Kg3 Kc8 37. Nf1 Be7 38. Be1 Kb7 39. Ba5 c6 40. Nd2 Bf5 41. bxc6+ Kxc6 42. Kf3 Bc2 43. Ke3 Bf5 44. Bc3 Bf8 45. Kf3 Bc2 46. Ke2 Kb6 47. Kf2 Be7 *
+
+[Event "Medição Elo local"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "sf-elo"]
+[Black "n4-60s"]
+[Result "*"]
+[Termination "unterminated"]
+
+1. e4 Nf6 2. e5 Nd5 3. d4 d6 4. c4 Nb6 5. Nf3 Bf5 6. Nc3 dxe5 7. dxe5 Qxd1+ 8. Nxd1 Nc6 9. Ne3 Bg6 10. h4 h5 11. a4 e6 12. Bd2 a5 13. Be2 Rd8 14. O-O Nd7 15. Bc3 Nc5 16. Rfd1 Nb3 17. Rxd8+ Kxd8 18. Rd1+ Kc8 19. Ng5 Nc5 20. Bf3 Nxa4 21. Bxc6 bxc6 22. Ra1 f6 23. Rxa4 fxg5 24. hxg5 Be7 25. Rxa5 Rd8 26. Ra8+ Kd7 27. Rxd8+ Kxd8 28. f4 Bd3 29. b4 Bf8 30. g3 Kc8 31. Kh2 Be4 32. g4 hxg4 33. Kg3 Kd8 34. Kxg4 c5 35. b5 g6 36. Kg3 Kc8 37. Nf1 Be7 38. Be1 Kb7 39. Ba5 c6 40. Nd2 Bf5 41. bxc6+ Kxc6 42. Kf3 Bd3 43. Ke3 Bc2 44. Ne4 Kb7 45. Nf6 Bf5 46. Ke2 Kc6 47. Kd2 Bh3 *
+
+[Event "Medição Elo local"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "n4-10s"]
+[Black "sf-elo"]
+[Result "*"]
+[Termination "unterminated"]
+
+1. e4 Nf6 2. e5 Nd5 3. d4 d6 4. c4 Nb6 5. Nf3 Bf5 6. Nc3 dxe5 7. dxe5 Qxd1+ 8. Nxd1 Nc6 9. Ne3 Bg6 10. h4 h5 11. a4 e6 12. Bd2 a5 13. Be2 Rd8 14. O-O Nd7 15. Bc3 Nc5 16. Rfd1 Nb3 17. Rxd8+ Kxd8 18. Rd1+ Kc8 19. Ng5 Nc5 20. Bf3 Nxa4 21. Bxc6 bxc6 22. Ra1 f6 23. Rxa4 fxg5 24. hxg5 Be7 25. Rxa5 Rd8 26. Ra8+ Kd7 27. Rxd8+ Kxd8 28. f4 Bd3 29. b4 Bf8 30. g3 Kc8 31. Kh2 Be4 32. g4 hxg4 33. Kg3 Kd8 34. Kxg4 c5 35. b5 g6 36. Kg3 Kc8 37. Nf1 Be7 38. Be1 Kb7 39. Ba5 c6 40. Nd2 Bf5 41. bxc6+ Kxc6 42. Kf3 Bd3 43. Ke3 Bf5 44. Bc3 Bd8 45. Ne4 Bxe4 46. Kxe4 Bb6 47. Bd2 Kc7 *
+
+[Event "Medição Elo local"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "sf-elo"]
+[Black "n4-10s"]
+[Result "*"]
+[Termination "unterminated"]
+
+1. e4 Nf6 2. e5 Nd5 3. d4 d6 4. c4 Nb6 5. Nf3 Bf5 6. Nc3 dxe5 7. dxe5 Qxd1+ 8. Nxd1 Nc6 9. Ne3 Bg6 10. h4 h5 11. a4 e6 12. Bd2 a5 13. Be2 Rd8 14. O-O Nd7 15. Bc3 Nc5 16. Rfd1 Nb3 17. Rxd8+ Kxd8 18. Rd1+ Kc8 19. Ng5 Nc5 20. Bf3 Nxa4 21. Bxc6 bxc6 22. Ra1 f6 23. Rxa4 fxg5 24. hxg5 Be7 25. Rxa5 Rd8 26. Ra8+ Kd7 27. Rxd8+ Kxd8 28. f4 Bd3 29. b4 Bf8 30. g3 Kc8 31. Kh2 Be4 32. g4 hxg4 33. Kg3 Kd8 34. Kxg4 c5 35. b5 g6 36. Kg3 Kc8 37. Nf1 Be7 38. Be1 Kb7 39. Ba5 c6 40. Nd2 Bf5 41. bxc6+ Kxc6 42. Nb3 Be4 43. Kf2 Kd7 44. Ke2 Bf5 45. Nd2 Bg4+ 46. Ke3 Kc6 47. Ne4 Bf5 *

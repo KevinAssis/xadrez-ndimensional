@@ -1,0 +1,478 @@
+{
+  "engine": "Stockfish 18",
+  "openings": 1,
+  "maxPlies": 140,
+  "segment": 12,
+  "adjudicated": true,
+  "profiles": {
+    "n5-60s": {
+      "level": "mestre",
+      "maxMs": 60000,
+      "timed": true
+    },
+    "n5-10s": {
+      "level": "mestre",
+      "maxMs": 10000,
+      "timed": true
+    },
+    "n5-1s": {
+      "level": "mestre",
+      "maxMs": 1000,
+      "timed": true
+    },
+    "n4-60s": {
+      "level": "estrategista",
+      "maxMs": 60000,
+      "timed": true
+    },
+    "n4-10s": {
+      "level": "estrategista",
+      "maxMs": 10000,
+      "timed": true
+    },
+    "n4-1s": {
+      "level": "estrategista",
+      "maxMs": 1000,
+      "timed": true
+    }
+  },
+  "book": [
+    "e2e4 g8f6 e4e5 f6d5 d2d4 d7d6 c2c4 d5b6 g1f3 c8f5 b1c3 d6e5 d4e5 d8d1 c3d1 b8c6 d1e3 f5g6 h2h4 h7h5 a2a4 e7e6 c1d2 a7a5 f1e2 a8d8 e1g1 b6d7 d2c3 d7c5 f1d1 c5b3 d1d8 e8d8 a1d1 d8c8 f3g5 b3c5 e2f3 c5a4 f3c6 b7c6 d1a1 f7f6 a1a4 f6g5 h4g5 f8e7 a4a5 h8d8 a5a8 c8d7 a8d8 d7d8 f2f4 g6d3 b2b4 e7f8 g2g3 d8c8 g1h2 d3e4 g3g4 h5g4 h2g3 c8d8 g3g4 c6c5 b4b5 g7g6 g4g3 d8c8 e3f1 f8e7 c3e1 c8b7 e1a5 c7c6 f1d2 e4f5 b5c6 b7c6"
+  ],
+  "android": true,
+  "completedGames": 3,
+  "games": 12,
+  "drawsAtLimit": 9,
+  "anchorElo": 2000,
+  "ratings": {
+    "n5-60s": {
+      "elo": 2000,
+      "low": 1596,
+      "high": 2404,
+      "games": 1,
+      "points": 0.5
+    },
+    "n5-10s": {
+      "elo": 2191,
+      "low": 1724,
+      "high": 2658,
+      "games": 1,
+      "points": 1
+    },
+    "n5-1s": {
+      "elo": 1809,
+      "low": 1342,
+      "high": 2276,
+      "games": 1,
+      "points": 0
+    }
+  },
+  "ratingsAtLimitAsDraw": {
+    "n5-60s": {
+      "elo": 2000,
+      "low": 1670,
+      "high": 2330,
+      "games": 2,
+      "points": 1
+    },
+    "n5-10s": {
+      "elo": 2120,
+      "low": 1770,
+      "high": 2470,
+      "games": 2,
+      "points": 1.5
+    },
+    "n5-1s": {
+      "elo": 1880,
+      "low": 1530,
+      "high": 2230,
+      "games": 2,
+      "points": 0.5
+    },
+    "n4-1s": {
+      "elo": 2000,
+      "low": 1670,
+      "high": 2330,
+      "games": 2,
+      "points": 1
+    },
+    "n4-60s": {
+      "elo": 2000,
+      "low": 1670,
+      "high": 2330,
+      "games": 2,
+      "points": 1
+    },
+    "n4-10s": {
+      "elo": 2000,
+      "low": 1670,
+      "high": 2330,
+      "games": 2,
+      "points": 1
+    }
+  },
+  "matches": [
+    {
+      "index": 0,
+      "opening": 0,
+      "white": "n5-60s",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 94,
+      "search": {
+        "n5-60s": {
+          "turns": 6,
+          "depth": 46,
+          "nodes": 1968810,
+          "ms": 360012.6
+        }
+      },
+      "evaluations": [
+        9,
+        53,
+        56,
+        42,
+        38,
+        44,
+        29,
+        30,
+        38,
+        41,
+        47,
+        142
+      ]
+    },
+    {
+      "index": 1,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n5-60s",
+      "score": 0.5,
+      "reason": "equilibrio",
+      "moves": 90,
+      "search": {
+        "n5-60s": {
+          "turns": 4,
+          "depth": 33,
+          "nodes": 1354924,
+          "ms": 240002
+        }
+      },
+      "evaluations": [
+        -1,
+        0,
+        0,
+        -1,
+        0,
+        -1,
+        0,
+        0
+      ]
+    },
+    {
+      "index": 2,
+      "opening": 0,
+      "white": "n5-10s",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "vantagem-brancas",
+      "moves": 93,
+      "search": {
+        "n5-10s": {
+          "turns": 6,
+          "depth": 27,
+          "nodes": 37214,
+          "ms": 60207.40000000002
+        }
+      },
+      "evaluations": [
+        7,
+        38,
+        13,
+        19,
+        0,
+        366,
+        419,
+        629,
+        603,
+        747,
+        773
+      ]
+    },
+    {
+      "index": 3,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n5-10s",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 94,
+      "search": {
+        "n5-10s": {
+          "turns": 6,
+          "depth": 24,
+          "nodes": 34276,
+          "ms": 60224.59999999998
+        }
+      },
+      "evaluations": [
+        0,
+        54,
+        20,
+        63,
+        0,
+        29,
+        0,
+        9,
+        18,
+        60,
+        0,
+        121
+      ]
+    },
+    {
+      "index": 4,
+      "opening": 0,
+      "white": "n5-1s",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 94,
+      "search": {
+        "n5-1s": {
+          "turns": 6,
+          "depth": 10,
+          "nodes": 694,
+          "ms": 6433.600000000035
+        }
+      },
+      "evaluations": [
+        10,
+        26,
+        14,
+        38,
+        10,
+        21,
+        0,
+        19,
+        -2,
+        6,
+        0,
+        0
+      ]
+    },
+    {
+      "index": 5,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n5-1s",
+      "score": 1,
+      "reason": "vantagem-brancas",
+      "moves": 88,
+      "search": {
+        "n5-1s": {
+          "turns": 3,
+          "depth": 6,
+          "nodes": 819,
+          "ms": 3323.3000000000175
+        }
+      },
+      "evaluations": [
+        3,
+        421,
+        473,
+        10000,
+        10000,
+        10000
+      ]
+    },
+    {
+      "index": 6,
+      "opening": 0,
+      "white": "n4-1s",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 94,
+      "search": {
+        "n4-1s": {
+          "turns": 6,
+          "depth": 12,
+          "nodes": 1923,
+          "ms": 6894.5999999999985
+        }
+      },
+      "evaluations": [
+        10,
+        18,
+        0,
+        0,
+        5,
+        33,
+        10,
+        9,
+        -386,
+        -463,
+        -476,
+        -463
+      ]
+    },
+    {
+      "index": 7,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n4-1s",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 94,
+      "search": {
+        "n4-1s": {
+          "turns": 6,
+          "depth": 17,
+          "nodes": 3766,
+          "ms": 6262.000000000007
+        }
+      },
+      "evaluations": [
+        3,
+        25,
+        0,
+        28,
+        27,
+        20,
+        18,
+        14,
+        13,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "index": 8,
+      "opening": 0,
+      "white": "n4-60s",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 94,
+      "search": {
+        "n4-60s": {
+          "turns": 6,
+          "depth": 48,
+          "nodes": 2561153,
+          "ms": 360010.80000000005
+        }
+      },
+      "evaluations": [
+        32,
+        59,
+        41,
+        35,
+        7,
+        40,
+        35,
+        34,
+        18,
+        14,
+        7,
+        0
+      ]
+    },
+    {
+      "index": 9,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n4-60s",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 94,
+      "search": {
+        "n4-60s": {
+          "turns": 6,
+          "depth": 48,
+          "nodes": 2397528,
+          "ms": 360006.4
+        }
+      },
+      "evaluations": [
+        32,
+        63,
+        30,
+        30,
+        25,
+        14,
+        7,
+        23,
+        7,
+        5,
+        4,
+        0
+      ]
+    },
+    {
+      "index": 10,
+      "opening": 0,
+      "white": "n4-10s",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 94,
+      "search": {
+        "n4-10s": {
+          "turns": 6,
+          "depth": 32,
+          "nodes": 64994,
+          "ms": 60489.899999999994
+        }
+      },
+      "evaluations": [
+        32,
+        63,
+        30,
+        27,
+        25,
+        19,
+        13,
+        27,
+        4,
+        0,
+        0,
+        219
+      ]
+    },
+    {
+      "index": 11,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n4-10s",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 94,
+      "search": {
+        "n4-10s": {
+          "turns": 6,
+          "depth": 28,
+          "nodes": 49936,
+          "ms": 60461.399999999994
+        }
+      },
+      "evaluations": [
+        0,
+        41,
+        19,
+        24,
+        26,
+        22,
+        17,
+        22,
+        13,
+        15,
+        10,
+        10
+      ]
+    }
+  ],
+  "resumedGames": 6
+}

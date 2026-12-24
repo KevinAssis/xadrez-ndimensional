@@ -39,7 +39,7 @@ import {
 import { BotDispatcher } from "./bot-dispatch";
 import { transferChampionship, transferGame } from "./account-transfer";
 import { callReserveForVacancy, canCallReserve, effectiveReserveBot, installVacancyReserve, parseReserveBot } from "./reserve-bot";
-import { CLASSIC_PROMOTIONS, STOCKFISH_SETUP_ERROR, supportsStockfishStart } from "../../core/src/stockfish";
+import { CLASSIC_PROMOTIONS, isClassicalStart, STOCKFISH_SETUP_ERROR, supportsStockfishStart } from "../../core/src/stockfish";
 import { attachWs, notify } from "./ws";
 import {
   applyMoveOutcome,
@@ -677,7 +677,7 @@ app.use("/api/games/:id", (req, res, next) => {
     return res.status(409).json({ error: "Campeonato cancelado." });
   }
   if (g.fixture && (req.path === "/" ? req.method === "DELETE" :
-      /^\/(register|unregister|guest|invites|place|promotion|promotions|promotionOptions|teams|rules|timeControl|reorder|shuffle|reserve-bot)(?:\/|$)/.test(req.path))) {
+      /^\/(register|unregister|guest|invites|place|promotion|promotions|promotionOptions|classic-promotions|teams|rules|timeControl|reorder|shuffle|reserve-bot)(?:\/|$)/.test(req.path))) {
     return res.status(409).json({ error: "As regras e vagas desta partida foram definidas pelo modelo do campeonato." });
   }
   if (g.championshipModel && /^\/(register|guest|invites|start|schedule)(?:\/|$)/.test(req.path)) {
@@ -1598,9 +1598,6 @@ app.post("/api/games", (req: Request, res: Response) => {
     let players: GamePlayer[];
     if (body.preset === "standard" || isRandom2DPreset(body.preset)) {
       board = body.preset === "standard" ? standard2D(body.duckChess) : random2D(body.preset, body.duckChess);
-      if (body.preset === "standard" && !body.duckChess) {
-        board.setPromotionOptions([CLASSIC_PROMOTIONS, CLASSIC_PROMOTIONS]);
-      }
       players = Array.from({ length: 2 }, (_, i) => ({ id: i, userId: null, guestName: null }));
     } else {
       const dimensions = body.dimensions;
@@ -1679,6 +1676,10 @@ app.post("/api/games", (req: Request, res: Response) => {
     const playerColors = parsePlayerColors(body.playerColors, numColors);
     const timeControl = parseTimeControl(body.timeControl);
     const rules = parseRules(body.rules, board.numPlayers, board.d, board.duckChess);
+    if ((body.preset === "standard" || body.promotionOptions == null) &&
+        board.d === 2 && board.numPlayers === 2 && isClassicalStart(board.snapshot(), rules)) {
+      board.setPromotionOptions([CLASSIC_PROMOTIONS, CLASSIC_PROMOTIONS]);
+    }
 
     const now = new Date().toISOString();
     const game: GameRecord = {
@@ -2230,6 +2231,28 @@ app.post("/api/games/:id/promotionOptions", (req: Request, res: Response) => {
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : "erro" });
   }
+});
+
+app.post("/api/games/:id/classic-promotions", (req: Request, res: Response) => {
+  const g = games.get(req.params.id);
+  if (!g) return res.status(404).json({ error: "Partida não encontrada." });
+  const user = findUserFromReq(req);
+  if (!user) return res.status(401).json({ error: "Entre na sua conta." });
+  if (!isGameAdmin(user, g)) return res.status(403).json({ error: "Apenas o criador define as promoções." });
+  if (g.status !== "pre" || !isClassicalStart(g.board.snapshot(), g.rules)) {
+    return res.status(409).json({ error: "Use as promoções clássicas numa formação clássica antes de iniciar." });
+  }
+  const previous = g.board.promotionOptions;
+  const updatedAt = g.lastUpdatedAt;
+  g.board.setPromotionOptions([CLASSIC_PROMOTIONS, CLASSIC_PROMOTIONS]);
+  try {
+    touch(g);
+  } catch (error) {
+    g.board.setPromotionOptions(previous);
+    g.lastUpdatedAt = updatedAt;
+    throw error;
+  }
+  res.json({ ...summary(g), board: g.board.snapshot() });
 });
 
 // (mantido por compatibilidade) — body: { promotions: (null|{axis,value})[] }

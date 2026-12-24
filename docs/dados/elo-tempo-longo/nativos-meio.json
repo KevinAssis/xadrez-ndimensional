@@ -1,0 +1,853 @@
+{
+  "engine": "Stockfish 18",
+  "openings": 2,
+  "maxPlies": 140,
+  "segment": 12,
+  "adjudicated": true,
+  "profiles": {
+    "n5-60s": {
+      "level": "mestre",
+      "maxMs": 60000,
+      "timed": true
+    },
+    "n5-10s": {
+      "level": "mestre",
+      "maxMs": 10000,
+      "timed": true
+    },
+    "n5-1s": {
+      "level": "mestre",
+      "maxMs": 1000,
+      "timed": true
+    },
+    "n4-60s": {
+      "level": "estrategista",
+      "maxMs": 60000,
+      "timed": true
+    },
+    "n4-10s": {
+      "level": "estrategista",
+      "maxMs": 10000,
+      "timed": true
+    },
+    "n4-1s": {
+      "level": "estrategista",
+      "maxMs": 1000,
+      "timed": true
+    }
+  },
+  "book": [
+    "e2e4 c7c5 g1f3 b8c6 d2d4 c5d4 c2c3 d4c3 b2b4 c3c2 d1c2 c6b4 c2d2 d8a5 b1c3 b4c6 a1b1 a7a6 c3d5 a5d8 d2f4 d7d6 c1e3 e7e5 f4h4 f8e7 h4g3 e7f6 e3b6 d8d7 d5c7 e8e7 c7a8 h7h5 f3h4 d7g4 f2f3 g4h4 f1c4 h4g3 h2g3 c8e6 c4b3 h5h4 a2a4 g8h6 a8c7 h4g3 c7d5 e6d5",
+    "e2e4 g8f6 e4e5 f6d5 d2d4 d7d6 c2c4 d5b6 g1f3 c8f5 b1c3 d6e5 d4e5 d8d1 c3d1 b8c6 d1e3 f5g6 h2h4 h7h5 a2a4 e7e6 c1d2 a7a5 f1e2 a8d8 e1g1 b6d7 d2c3 d7c5 f1d1 c5b3 d1d8 e8d8 a1d1 d8c8 f3g5 b3c5 e2f3 c5a4 f3c6 b7c6 d1a1 f7f6 a1a4 f6g5 h4g5 f8e7 a4a5 h8d8 a5a8 c8d7 a8d8 d7d8 f2f4 g6d3"
+  ],
+  "android": false,
+  "completedGames": 3,
+  "games": 24,
+  "drawsAtLimit": 21,
+  "anchorElo": 2000,
+  "ratings": {
+    "n4-1s": {
+      "elo": 2191,
+      "low": 1724,
+      "high": 2658,
+      "games": 1,
+      "points": 1
+    },
+    "n4-60s": {
+      "elo": 2000,
+      "low": 1596,
+      "high": 2404,
+      "games": 1,
+      "points": 0.5
+    },
+    "n4-10s": {
+      "elo": 2000,
+      "low": 1596,
+      "high": 2404,
+      "games": 1,
+      "points": 0.5
+    }
+  },
+  "ratingsAtLimitAsDraw": {
+    "n5-60s": {
+      "elo": 2000,
+      "low": 1744,
+      "high": 2256,
+      "games": 4,
+      "points": 2
+    },
+    "n4-60s": {
+      "elo": 2000,
+      "low": 1744,
+      "high": 2256,
+      "games": 4,
+      "points": 2
+    },
+    "n5-10s": {
+      "elo": 2000,
+      "low": 1744,
+      "high": 2256,
+      "games": 4,
+      "points": 2
+    },
+    "n4-10s": {
+      "elo": 2000,
+      "low": 1744,
+      "high": 2256,
+      "games": 4,
+      "points": 2
+    },
+    "n5-1s": {
+      "elo": 2000,
+      "low": 1744,
+      "high": 2256,
+      "games": 4,
+      "points": 2
+    },
+    "n4-1s": {
+      "elo": 2070,
+      "low": 1810,
+      "high": 2331,
+      "games": 4,
+      "points": 2.5
+    }
+  },
+  "matches": [
+    {
+      "index": 0,
+      "opening": 0,
+      "white": "n5-60s",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 62,
+      "search": {
+        "n5-60s": {
+          "turns": 6,
+          "depth": 34,
+          "nodes": 630943,
+          "ms": 360036.21224599995
+        }
+      },
+      "evaluations": [
+        103,
+        163,
+        29,
+        30,
+        -297,
+        -319,
+        -319,
+        -88,
+        -49,
+        -33,
+        -38,
+        -27
+      ]
+    },
+    {
+      "index": 1,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n5-60s",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 62,
+      "search": {
+        "n5-60s": {
+          "turns": 6,
+          "depth": 30,
+          "nodes": 562608,
+          "ms": 360662.4855150001
+        }
+      },
+      "evaluations": [
+        103,
+        348,
+        314,
+        376,
+        269,
+        399,
+        275,
+        331,
+        124,
+        138,
+        117,
+        254
+      ]
+    },
+    {
+      "index": 2,
+      "opening": 0,
+      "white": "n4-60s",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 62,
+      "search": {
+        "n4-60s": {
+          "turns": 6,
+          "depth": 29,
+          "nodes": 869920,
+          "ms": 361009.83851900004
+        }
+      },
+      "evaluations": [
+        103,
+        112,
+        40,
+        235,
+        166,
+        316,
+        230,
+        440,
+        442,
+        450,
+        462,
+        455
+      ]
+    },
+    {
+      "index": 3,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n4-60s",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 62,
+      "search": {
+        "n4-60s": {
+          "turns": 6,
+          "depth": 30,
+          "nodes": 826231,
+          "ms": 360072.708655
+        }
+      },
+      "evaluations": [
+        103,
+        112,
+        40,
+        134,
+        173,
+        177,
+        183,
+        173,
+        128,
+        173,
+        183,
+        186
+      ]
+    },
+    {
+      "index": 4,
+      "opening": 0,
+      "white": "n5-10s",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 62,
+      "search": {
+        "n5-10s": {
+          "turns": 6,
+          "depth": 21,
+          "nodes": 59049,
+          "ms": 60056.40652200001
+        }
+      },
+      "evaluations": [
+        10,
+        207,
+        -226,
+        -267,
+        -252,
+        -261,
+        -310,
+        -328,
+        -345,
+        -320,
+        -365,
+        -401
+      ]
+    },
+    {
+      "index": 5,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n5-10s",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 62,
+      "search": {
+        "n5-10s": {
+          "turns": 6,
+          "depth": 24,
+          "nodes": 82610,
+          "ms": 60059.75565300001
+        }
+      },
+      "evaluations": [
+        103,
+        363,
+        284,
+        297,
+        173,
+        179,
+        144,
+        284,
+        286,
+        301,
+        303,
+        368
+      ]
+    },
+    {
+      "index": 6,
+      "opening": 0,
+      "white": "n4-10s",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 62,
+      "search": {
+        "n4-10s": {
+          "turns": 6,
+          "depth": 24,
+          "nodes": 111576,
+          "ms": 60064.730494999996
+        }
+      },
+      "evaluations": [
+        103,
+        112,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        155,
+        64,
+        75
+      ]
+    },
+    {
+      "index": 7,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n4-10s",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 62,
+      "search": {
+        "n4-10s": {
+          "turns": 6,
+          "depth": 25,
+          "nodes": 99806,
+          "ms": 60090.75543300002
+        }
+      },
+      "evaluations": [
+        103,
+        112,
+        66,
+        96,
+        67,
+        197,
+        195,
+        213,
+        206,
+        414,
+        436,
+        430
+      ]
+    },
+    {
+      "index": 8,
+      "opening": 0,
+      "white": "n5-1s",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 62,
+      "search": {
+        "n5-1s": {
+          "turns": 6,
+          "depth": 16,
+          "nodes": 8888,
+          "ms": 7584.471389000013
+        }
+      },
+      "evaluations": [
+        10,
+        207,
+        -226,
+        -231,
+        -399,
+        -102,
+        -414,
+        -446,
+        -464,
+        -464,
+        -418,
+        -419
+      ]
+    },
+    {
+      "index": 9,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n5-1s",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 62,
+      "search": {
+        "n5-1s": {
+          "turns": 6,
+          "depth": 18,
+          "nodes": 16826,
+          "ms": 6051.091321999964
+        }
+      },
+      "evaluations": [
+        103,
+        363,
+        278,
+        302,
+        218,
+        235,
+        60,
+        70,
+        51,
+        96,
+        108,
+        159
+      ]
+    },
+    {
+      "index": 10,
+      "opening": 0,
+      "white": "n4-1s",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 62,
+      "search": {
+        "n4-1s": {
+          "turns": 6,
+          "depth": 17,
+          "nodes": 21182,
+          "ms": 6049.504484999983
+        }
+      },
+      "evaluations": [
+        103,
+        112,
+        0,
+        0,
+        0,
+        0,
+        0,
+        118,
+        -153,
+        82,
+        72,
+        86
+      ]
+    },
+    {
+      "index": 11,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n4-1s",
+      "score": 0,
+      "reason": "vantagem-pretas",
+      "moves": 62,
+      "search": {
+        "n4-1s": {
+          "turns": 6,
+          "depth": 17,
+          "nodes": 15805,
+          "ms": 6050.5897089999635
+        }
+      },
+      "evaluations": [
+        10,
+        0,
+        -67,
+        -6,
+        -13,
+        232,
+        -87,
+        0,
+        -471,
+        -486,
+        -507,
+        -493
+      ]
+    },
+    {
+      "index": 12,
+      "opening": 1,
+      "white": "n5-60s",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 68,
+      "search": {
+        "n5-60s": {
+          "turns": 6,
+          "depth": 38,
+          "nodes": 810712,
+          "ms": 361138.831517
+        }
+      },
+      "evaluations": [
+        53,
+        82,
+        56,
+        86,
+        55,
+        55,
+        53,
+        100,
+        65,
+        79,
+        87,
+        329
+      ]
+    },
+    {
+      "index": 13,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "n5-60s",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 68,
+      "search": {
+        "n5-60s": {
+          "turns": 6,
+          "depth": 43,
+          "nodes": 1027795,
+          "ms": 360574.315259
+        }
+      },
+      "evaluations": [
+        0,
+        0,
+        -6,
+        34,
+        0,
+        35,
+        19,
+        23,
+        0,
+        0,
+        -12,
+        0
+      ]
+    },
+    {
+      "index": 14,
+      "opening": 1,
+      "white": "n4-60s",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 68,
+      "search": {
+        "n4-60s": {
+          "turns": 6,
+          "depth": 41,
+          "nodes": 1096029,
+          "ms": 360126.76364200003
+        }
+      },
+      "evaluations": [
+        53,
+        92,
+        59,
+        59,
+        67,
+        76,
+        69,
+        76,
+        81,
+        73,
+        63,
+        52
+      ]
+    },
+    {
+      "index": 15,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "n4-60s",
+      "score": 0.5,
+      "reason": "equilibrio",
+      "moves": 64,
+      "search": {
+        "n4-60s": {
+          "turns": 4,
+          "depth": 29,
+          "nodes": 713459,
+          "ms": 240009.34183800005
+        }
+      },
+      "evaluations": [
+        -7,
+        -10,
+        -10,
+        -6,
+        -1,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "index": 16,
+      "opening": 1,
+      "white": "n5-10s",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 68,
+      "search": {
+        "n5-10s": {
+          "turns": 6,
+          "depth": 31,
+          "nodes": 227199,
+          "ms": 60509.55099200009
+        }
+      },
+      "evaluations": [
+        53,
+        82,
+        56,
+        117,
+        124,
+        112,
+        69,
+        48,
+        72,
+        56,
+        49,
+        57
+      ]
+    },
+    {
+      "index": 17,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "n5-10s",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 68,
+      "search": {
+        "n5-10s": {
+          "turns": 6,
+          "depth": 33,
+          "nodes": 219696,
+          "ms": 60073.757055999886
+        }
+      },
+      "evaluations": [
+        53,
+        63,
+        -80,
+        -79,
+        -85,
+        0,
+        20,
+        9,
+        0,
+        6,
+        0,
+        0
+      ]
+    },
+    {
+      "index": 18,
+      "opening": 1,
+      "white": "n4-10s",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 68,
+      "search": {
+        "n4-10s": {
+          "turns": 6,
+          "depth": 33,
+          "nodes": 304593,
+          "ms": 61136.81499299989
+        }
+      },
+      "evaluations": [
+        53,
+        92,
+        59,
+        61,
+        59,
+        63,
+        55,
+        61,
+        46,
+        43,
+        52,
+        92
+      ]
+    },
+    {
+      "index": 19,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "n4-10s",
+      "score": 0.5,
+      "reason": "equilibrio",
+      "moves": 64,
+      "search": {
+        "n4-10s": {
+          "turns": 4,
+          "depth": 21,
+          "nodes": 182916,
+          "ms": 40424.54712
+        }
+      },
+      "evaluations": [
+        0,
+        0,
+        -7,
+        12,
+        11,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "index": 20,
+      "opening": 1,
+      "white": "n5-1s",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 68,
+      "search": {
+        "n5-1s": {
+          "turns": 6,
+          "depth": 22,
+          "nodes": 22049,
+          "ms": 6028.550046999939
+        }
+      },
+      "evaluations": [
+        53,
+        92,
+        64,
+        66,
+        59,
+        64,
+        77,
+        92,
+        86,
+        100,
+        71,
+        71
+      ]
+    },
+    {
+      "index": 21,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "n5-1s",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 68,
+      "search": {
+        "n5-1s": {
+          "turns": 6,
+          "depth": 24,
+          "nodes": 26912,
+          "ms": 6026.905237999919
+        }
+      },
+      "evaluations": [
+        0,
+        0,
+        -6,
+        34,
+        0,
+        35,
+        13,
+        78,
+        20,
+        221,
+        0,
+        0
+      ]
+    },
+    {
+      "index": 22,
+      "opening": 1,
+      "white": "n4-1s",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 68,
+      "search": {
+        "n4-1s": {
+          "turns": 6,
+          "depth": 23,
+          "nodes": 30406,
+          "ms": 6009.135167
+        }
+      },
+      "evaluations": [
+        53,
+        86,
+        82,
+        95,
+        65,
+        58,
+        52,
+        55,
+        52,
+        50,
+        47,
+        52
+      ]
+    },
+    {
+      "index": 23,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "n4-1s",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 68,
+      "search": {
+        "n4-1s": {
+          "turns": 6,
+          "depth": 23,
+          "nodes": 24932,
+          "ms": 6047.616985999979
+        }
+      },
+      "evaluations": [
+        53,
+        63,
+        69,
+        106,
+        101,
+        98,
+        99,
+        89,
+        18,
+        13,
+        1,
+        7
+      ]
+    }
+  ]
+}

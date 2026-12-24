@@ -60,7 +60,7 @@
   import ReserveBotForm from "./ReserveBotForm.svelte";
   import BotSettings from "./BotSettings.svelte";
   import BotRatings from "./BotRatings.svelte";
-  import { supportsStockfishStart } from "@core/stockfish";
+  import { isClassicalStart, supportsStockfishStart } from "@core/stockfish";
   import { BotService } from "@core/bot-service";
   import type { AnalysisStats, Fleet } from "@core/continuous";
   import { browserWorker, launchForecast } from "./browser-service";
@@ -4393,7 +4393,29 @@
   $: turnBot = turnReserve?.level ?? turnSlot?.botLevel;
 
   $: stylesEnabled = !!game && !game.duckChess && game.rules.victory === "lastKing";
+  $: classicSetup = !!game && game.status === "pre" && isClassicalStart(game.board, game.rules);
   $: stockfishAvailable = stockfishRuntime && !!game && game.status === "pre" && supportsStockfishStart(game.board, game.rules);
+
+  async function enableClassicPromotions(): Promise<void> {
+    if (!game || loading) return;
+    const id = game.id;
+    loading = true;
+    error = "";
+    try {
+      const updated = await post<GameDetail>(`/games/${id}/classic-promotions`, {});
+      if (game?.id !== id) return;
+      game = updated;
+      guestBotLevel = "stockfish";
+      guestBotSeconds = defaultBotMs("stockfish") / 1000;
+      guestBotNodes = null;
+      guestBotStyle = "equilibrado";
+      message = "Promoções clássicas salvas para os dois jogadores.";
+    } catch (e) {
+      error = e instanceof Error ? e.message : "erro";
+    } finally {
+      loading = false;
+    }
+  }
 
   async function saveBotSettings(slot: number, botThinkMs: number, botNodeLimit: StrategistNodeLimit | null, style: BotStyle): Promise<void> {
     if (!game) return;
@@ -8344,6 +8366,17 @@
                           <button class="tiny" title="Cancelar" on:click={() => { guestSlot = null; guestName = ""; }}>
                             ✕
                           </button>
+                          {#if guestBotLevel && classicSetup && !stockfishAvailable}
+                            {#if !stockfishRuntime}
+                              <small class="hint">Para usar o Stockfish, abra no navegador ou atualize o APK para a versão 1.9.0 ou mais recente.</small>
+                            {:else if canManageGame && !game.generatedMatch}
+                              <button type="button" class="tiny secondary" disabled={loading} on:click={enableClassicPromotions}>
+                                Usar promoções clássicas para Stockfish
+                              </button>
+                            {:else}
+                              <small class="hint">O Stockfish precisa de promoções clássicas para os dois jogadores.</small>
+                            {/if}
+                          {/if}
                           {#if guestBotLevel && basicPre}<BotRatings level={guestBotLevel} />{/if}
                         </div>
                       {:else if game.players[pid]?.reserveCalled}

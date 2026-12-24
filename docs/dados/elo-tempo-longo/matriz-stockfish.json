@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "lite-60s": { "level": "stockfish", "maxMs": 60000 },
+    "lite-10s": { "level": "stockfish", "maxMs": 10000 },
+    "lite-1s": { "level": "stockfish", "maxMs": 1000 }
+  },
+  "pairs": [
+    ["lite-60s", "sf-elo"],
+    ["lite-10s", "sf-elo"],
+    ["lite-1s", "sf-elo"]
+  ]
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { standard2D } from "../presets";
 import { defaultRules } from "../rules";
-import { CLASSIC_PROMOTIONS, stockfishMove, stockfishPosition, supportsStockfishStart } from "../stockfish";
+import { CLASSIC_PROMOTIONS, isClassicalStart, stockfishMove, stockfishPosition, supportsStockfishStart } from "../stockfish";
 import type { HistoryMoveEntry } from "../types";
 
 const rules = defaultRules();
@@ -9,6 +9,7 @@ const rules = defaultRules();
 describe("compatibilidade com o Stockfish", () => {
   it("exige formação, turnos e promoções clássicas", () => {
     const board = standard2D();
+    expect(isClassicalStart(board.snapshot(), rules)).toBe(true);
     expect(supportsStockfishStart(board.snapshot(), rules)).toBe(false);
     board.setPromotionOptions([CLASSIC_PROMOTIONS, CLASSIC_PROMOTIONS]);
     expect(supportsStockfishStart(board.snapshot(), rules)).toBe(true);
@@ -17,6 +18,7 @@ describe("compatibilidade com o Stockfish", () => {
     expect(supportsStockfishStart(board.snapshot(), rules)).toBe(false);
     board.setTurnOrder([0, 1]);
     board.place([3, 3], { kind: "wall", player: -1 });
+    expect(isClassicalStart(board.snapshot(), rules)).toBe(false);
     expect(supportsStockfishStart(board.snapshot(), rules)).toBe(false);
   });
 

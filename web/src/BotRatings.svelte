@@ -6,6 +6,7 @@
   import { ratings as entryRatings, ratingsAtLimitAsDraw as entryTotals } from "../../docs/dados/elo-classico-2026-12-24/android-entrada-result.json";
   import { matches as stockfishPilot } from "../../docs/dados/elo-meta-2000/lite-2000.json";
   import { combined as level5Retest, independent as level5Validation, anchorElo as level5Anchor } from "../../docs/dados/elo-meta-2000/nivel5-validacao-resumo.json";
+  import { rows as longerResults, stockfishSearch } from "../../docs/dados/elo-tempo-longo/resumo.json";
 
   export let level: BotLevel;
 
@@ -14,6 +15,21 @@
     low: number;
     high: number;
     games: number;
+  }
+
+  interface LongerResult {
+    id: string;
+    device: string;
+    level: string;
+    seconds: number;
+    anchor: number | null;
+    rating: Rating | null;
+    wins: number;
+    draws: number;
+    losses: number;
+    total: number;
+    averageNodes: number | null;
+    anticipation?: { hits: number; turns: number };
   }
 
   type View = "nodes" | "pc" | "mid" | "entry";
@@ -34,6 +50,19 @@
 
   let view: View = "nodes";
   let open = false;
+  let openLonger = false;
+  let longerDevice = "PC";
+  let measured: LongerResult[] = [];
+  $: measured = (longerResults as LongerResult[]).filter(row => row.level === level);
+  $: devices = ["PC", "Android intermediário", "Android de entrada"].filter(device => measured.some(row => row.device === device));
+  $: if (!devices.includes(longerDevice)) longerDevice = "PC";
+  $: longerRows = measured.filter(row => row.device === longerDevice);
+  $: longerSearch = longerRows.filter(row => !row.anticipation && row.averageNodes !== null);
+  $: longerAnchor = longerRows.find(row => row.anchor !== null)?.anchor;
+  $: hasAnticipation = longerRows.some(row => row.anticipation);
+  const number = (value: number) => value.toLocaleString("pt-BR");
+  const decimal = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+  const delta = (value: number) => value > 0 ? "+" + number(value) : number(value);
   $: activeView = hasDeepSearch(level) ? view : "nodes";
   $: byNodes = activeView === "nodes";
   $: rows = (byNodes ? nodes : times).filter(profile => profile.level === level);
@@ -106,11 +135,90 @@
       {/if}
     </div>
     {/if}
+    {#if measured.length}
+      <details class="longer" bind:open={openLonger}>
+        <summary>1 s a 60 s · estudo piloto</summary>
+        {#if openLonger}
+          <div class="ratings">
+            {#if devices.length > 1}
+              <label>
+                Aparelho
+                <select bind:value={longerDevice}>
+                  {#each devices as device (device)}
+                    <option value={device}>{device}{device === "PC" ? "" : " (simulado)"}</option>
+                  {/each}
+                </select>
+              </label>
+            {/if}
+            <div class="table-scroll">
+              <table aria-label="Estimativas piloto de Elo por prazo">
+                <thead>
+                  <tr>
+                    <th scope="col">Prazo</th>
+                    <th scope="col">{hasAnticipation ? "Elo / diferença" : "Elo"}</th>
+                    <th scope="col">Faixa de 90%</th>
+                    <th scope="col">V–E–D</th>
+                    <th scope="col">Desfechos</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each longerRows as row (row.id)}
+                    {@const format = row.anticipation ? delta : number}
+                    <tr>
+                      <th scope="row">{row.seconds} s{row.anticipation ? " · antecipação" : ""}</th>
+                      <td>{row.rating ? format(row.rating.elo) : "—"}</td>
+                      <td>{row.rating ? format(row.rating.low) + " a " + format(row.rating.high) : "—"}</td>
+                      <td>{row.wins}–{row.draws}–{row.losses}</td>
+                      <td>{row.wins + row.draws + row.losses}/{row.total}</td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+            <small>
+              Cores trocadas e até 12 meios-lances a partir de cada posição clássica.
+              V–E–D indica vitórias, empates e derrotas. Desfechos incluem adjudicação pelo Stockfish 18.
+              A estimativa exige desfechos com as duas cores.
+              {#if longerAnchor != null}
+                Elo na escala da bancada, com referência UCI {number(longerAnchor)}.
+              {/if}
+            </small>
+            {#if longerSearch.length}
+              <small>
+                Média de nós no turno do bot.
+                {#each longerSearch as row (row.id)}
+                  {row.seconds} s · {number(row.averageNodes ?? 0)}.
+                {/each}
+              </small>
+            {/if}
+            {#if level === "stockfish" && stockfishSearch.length}
+              <small>
+                Profundidade média nas mesmas {stockfishSearch[0].positions} posições de teste.
+                {#each stockfishSearch as result (result.seconds)}
+                  {result.seconds} s · {decimal(result.depth)} meios-lances.
+                {/each}
+              </small>
+            {/if}
+            {#if hasAnticipation}
+              <small>
+                Antecipação mede a diferença de Elo contra o mesmo bot sem antecipar, com prazo igual para os dois.
+                {#each longerRows as row (row.id)}
+                  {#if row.anticipation}
+                    {row.seconds} s · {row.anticipation.hits}/{row.anticipation.turns} previsões reaproveitadas.
+                  {/if}
+                {/each}
+              </small>
+            {/if}
+          </div>
+        {/if}
+      </details>
+    {/if}
   {/if}
 </details>
 
 <style>
   details { flex-basis: 100%; min-inline-size: 0; align-self: start; font-size: 0.875rem; }
+  .longer { margin-block: 8px 0; }
   summary { cursor: pointer; color: var(--ui-muted); width: fit-content; }
   .ratings { display: grid; gap: 8px; margin-block: 6px; }
   label { display: grid; gap: 3px; justify-items: start; }

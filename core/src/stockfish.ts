@@ -11,17 +11,20 @@ export const STOCKFISH_SETUP_ERROR =
 
 const initialCells = Object.entries(standard2D().snapshot().cells);
 
-export function supportsStockfishStart(board: BoardSnapshot, rules: GameRules): boolean {
+export function isClassicalStart(board: BoardSnapshot, rules: GameRules): boolean {
   return board.d === 2 && board.numPlayers === 2 && board.sizes.every(size => size === 8) &&
     !board.duckChess && !board.teams && rules.victory === "lastKing" &&
     board.turnOrder[0] === 0 && board.turnOrder[1] === 1 &&
     board.promotions[0]?.axis === 0 && board.promotions[0].value === 7 &&
     board.promotions[1]?.axis === 0 && board.promotions[1].value === 0 &&
-    board.promotionOptions.length === 2 &&
-    board.promotionOptions.every(options => options.length === CLASSIC_PROMOTIONS.length &&
-      CLASSIC_PROMOTIONS.every(kind => options.includes(kind))) &&
     Object.keys(board.cells).length === initialCells.length &&
     initialCells.every(([key, piece]) => board.cells[key]?.kind === piece.kind && board.cells[key].player === piece.player);
+}
+
+export function supportsStockfishStart(board: BoardSnapshot, rules: GameRules): boolean {
+  return isClassicalStart(board, rules) && board.promotionOptions.length === 2 &&
+    board.promotionOptions.every(options => options.length === CLASSIC_PROMOTIONS.length &&
+      CLASSIC_PROMOTIONS.every(kind => options.includes(kind)));
 }
 
 function square(pos: Position): string {

@@ -1,0 +1,355 @@
+{
+  "rows": [
+    {
+      "id": "entrada/n5-1s",
+      "device": "Android de entrada",
+      "level": "mestre",
+      "seconds": 1,
+      "anchor": 2000,
+      "rating": {
+        "elo": 1720,
+        "low": 1278,
+        "high": 2163,
+        "games": 2,
+        "points": 0
+      },
+      "wins": 0,
+      "draws": 0,
+      "losses": 2,
+      "total": 2,
+      "averageNodes": 12
+    },
+    {
+      "id": "entrada/n4-1s",
+      "device": "Android de entrada",
+      "level": "estrategista",
+      "seconds": 1,
+      "anchor": 2000,
+      "rating": null,
+      "wins": 0,
+      "draws": 0,
+      "losses": 0,
+      "total": 2,
+      "averageNodes": 963
+    },
+    {
+      "id": "entrada/n5-10s",
+      "device": "Android de entrada",
+      "level": "mestre",
+      "seconds": 10,
+      "anchor": 2000,
+      "rating": null,
+      "wins": 0,
+      "draws": 1,
+      "losses": 0,
+      "total": 2,
+      "averageNodes": 1353
+    },
+    {
+      "id": "entrada/n4-10s",
+      "device": "Android de entrada",
+      "level": "estrategista",
+      "seconds": 10,
+      "anchor": 2000,
+      "rating": null,
+      "wins": 0,
+      "draws": 1,
+      "losses": 0,
+      "total": 2,
+      "averageNodes": 3211
+    },
+    {
+      "id": "entrada/n5-60s",
+      "device": "Android de entrada",
+      "level": "mestre",
+      "seconds": 60,
+      "anchor": 2000,
+      "rating": null,
+      "wins": 0,
+      "draws": 0,
+      "losses": 0,
+      "total": 2,
+      "averageNodes": 37277
+    },
+    {
+      "id": "entrada/n4-60s",
+      "device": "Android de entrada",
+      "level": "estrategista",
+      "seconds": 60,
+      "anchor": 2000,
+      "rating": null,
+      "wins": 0,
+      "draws": 0,
+      "losses": 0,
+      "total": 2,
+      "averageNodes": 73751
+    },
+    {
+      "id": "intermediario/n5-1s",
+      "device": "Android intermediário",
+      "level": "mestre",
+      "seconds": 1,
+      "anchor": 2000,
+      "rating": null,
+      "wins": 0,
+      "draws": 0,
+      "losses": 1,
+      "total": 2,
+      "averageNodes": 168
+    },
+    {
+      "id": "intermediario/n4-1s",
+      "device": "Android intermediário",
+      "level": "estrategista",
+      "seconds": 1,
+      "anchor": 2000,
+      "rating": null,
+      "wins": 0,
+      "draws": 0,
+      "losses": 0,
+      "total": 2,
+      "averageNodes": 474
+    },
+    {
+      "id": "intermediario/n5-10s",
+      "device": "Android intermediário",
+      "level": "mestre",
+      "seconds": 10,
+      "anchor": 2000,
+      "rating": null,
+      "wins": 1,
+      "draws": 0,
+      "losses": 0,
+      "total": 2,
+      "averageNodes": 5958
+    },
+    {
+      "id": "intermediario/n4-10s",
+      "device": "Android intermediário",
+      "level": "estrategista",
+      "seconds": 10,
+      "anchor": 2000,
+      "rating": null,
+      "wins": 0,
+      "draws": 0,
+      "losses": 0,
+      "total": 2,
+      "averageNodes": 9578
+    },
+    {
+      "id": "intermediario/n5-60s",
+      "device": "Android intermediário",
+      "level": "mestre",
+      "seconds": 60,
+      "anchor": 2000,
+      "rating": null,
+      "wins": 0,
+      "draws": 1,
+      "losses": 0,
+      "total": 2,
+      "averageNodes": 332373
+    },
+    {
+      "id": "intermediario/n4-60s",
+      "device": "Android intermediário",
+      "level": "estrategista",
+      "seconds": 60,
+      "anchor": 2000,
+      "rating": null,
+      "wins": 0,
+      "draws": 0,
+      "losses": 0,
+      "total": 2,
+      "averageNodes": 413223
+    },
+    {
+      "id": "nativos/n5-1s",
+      "device": "PC",
+      "level": "mestre",
+      "seconds": 1,
+      "anchor": 2000,
+      "rating": null,
+      "wins": 0,
+      "draws": 0,
+      "losses": 0,
+      "total": 8,
+      "averageNodes": 4213
+    },
+    {
+      "id": "nativos/n4-1s",
+      "device": "PC",
+      "level": "estrategista",
+      "seconds": 1,
+      "anchor": 2000,
+      "rating": {
+        "elo": 2120,
+        "low": 1770,
+        "high": 2470,
+        "games": 2,
+        "points": 1.5
+      },
+      "wins": 1,
+      "draws": 1,
+      "losses": 0,
+      "total": 8,
+      "averageNodes": 9646
+    },
+    {
+      "id": "stockfish/lite-1s",
+      "device": "PC",
+      "level": "stockfish",
+      "seconds": 1,
+      "anchor": 2400,
+      "rating": null,
+      "wins": 0,
+      "draws": 0,
+      "losses": 0,
+      "total": 4,
+      "averageNodes": null
+    },
+    {
+      "id": "nativos/n5-10s",
+      "device": "PC",
+      "level": "mestre",
+      "seconds": 10,
+      "anchor": 2000,
+      "rating": null,
+      "wins": 0,
+      "draws": 1,
+      "losses": 0,
+      "total": 8,
+      "averageNodes": 46640
+    },
+    {
+      "id": "nativos/n5-10s-antecipacao",
+      "device": "PC",
+      "level": "mestre",
+      "seconds": 10,
+      "anchor": null,
+      "rating": {
+        "elo": 0,
+        "low": -330,
+        "high": 330,
+        "games": 2,
+        "points": 1
+      },
+      "wins": 0,
+      "draws": 2,
+      "losses": 0,
+      "total": 4,
+      "averageNodes": 67224,
+      "anticipation": {
+        "turns": 20,
+        "hits": 7
+      }
+    },
+    {
+      "id": "nativos/n4-10s",
+      "device": "PC",
+      "level": "estrategista",
+      "seconds": 10,
+      "anchor": 2000,
+      "rating": {
+        "elo": 2000,
+        "low": 1670,
+        "high": 2330,
+        "games": 2,
+        "points": 1
+      },
+      "wins": 0,
+      "draws": 2,
+      "losses": 0,
+      "total": 8,
+      "averageNodes": 48465
+    },
+    {
+      "id": "stockfish/lite-10s",
+      "device": "PC",
+      "level": "stockfish",
+      "seconds": 10,
+      "anchor": 2400,
+      "rating": null,
+      "wins": 0,
+      "draws": 0,
+      "losses": 0,
+      "total": 4,
+      "averageNodes": null
+    },
+    {
+      "id": "nativos/n5-60s",
+      "device": "PC",
+      "level": "mestre",
+      "seconds": 60,
+      "anchor": 2000,
+      "rating": null,
+      "wins": 0,
+      "draws": 0,
+      "losses": 0,
+      "total": 8,
+      "averageNodes": 248432
+    },
+    {
+      "id": "nativos/n5-60s-antecipacao",
+      "device": "PC",
+      "level": "mestre",
+      "seconds": 60,
+      "anchor": null,
+      "rating": null,
+      "wins": 0,
+      "draws": 0,
+      "losses": 0,
+      "total": 4,
+      "averageNodes": 343560,
+      "anticipation": {
+        "turns": 24,
+        "hits": 10
+      }
+    },
+    {
+      "id": "nativos/n4-60s",
+      "device": "PC",
+      "level": "estrategista",
+      "seconds": 60,
+      "anchor": 2000,
+      "rating": null,
+      "wins": 0,
+      "draws": 2,
+      "losses": 0,
+      "total": 8,
+      "averageNodes": 400671
+    },
+    {
+      "id": "stockfish/lite-60s",
+      "device": "PC",
+      "level": "stockfish",
+      "seconds": 60,
+      "anchor": 2400,
+      "rating": null,
+      "wins": 0,
+      "draws": 1,
+      "losses": 0,
+      "total": 4,
+      "averageNodes": null
+    }
+  ],
+  "stockfishSearch": [
+    {
+      "seconds": 1,
+      "positions": 4,
+      "depth": 18.75,
+      "nodes": 427868
+    },
+    {
+      "seconds": 10,
+      "positions": 4,
+      "depth": 28.5,
+      "nodes": 4607421
+    },
+    {
+      "seconds": 60,
+      "positions": 4,
+      "depth": 43.25,
+      "nodes": 27139926
+    }
+  ]
+}
