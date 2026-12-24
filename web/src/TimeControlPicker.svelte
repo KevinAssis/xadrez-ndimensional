@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher } from "svelte";
   import TimeInput from "./TimeInput.svelte";
-  import type { TimeControl } from "@core";
+  import type { DailyClockPause, TimeControl } from "@core";
   // Seletor de controles de tempo: modo + campos por modo.
   // Props: value (TimeControl). Emite `change` com o novo TimeControl.
   export let value: TimeControl = { kind: "none" };
@@ -19,21 +19,40 @@
   }
   function onMode(id: string): void {
     const base = value.kind !== "none" ? value.baseMs : 60_000;
-    const delay =
-      value.kind === "perMove" || value.kind === "total" ? value.delayMs : 0;
-    const inc =
-      value.kind === "perMove" || value.kind === "total" ? value.incrementMs : 0;
+    const dailyPause = value.kind !== "none" ? value.dailyPause : undefined;
     if (id === "none") emit({ kind: "none" });
-    else if (id === "hourglass") emit({ kind: "hourglass", baseMs: base });
-    else if (id === "perMove")
-      emit({ kind: "perMove", baseMs: base, delayMs: delay, incrementMs: inc });
-    else emit({ kind: "total", baseMs: base, delayMs: delay, incrementMs: inc });
+    else if (id === "hourglass") emit({ kind: "hourglass", baseMs: base, dailyPause });
+    else if (id === "perMove" || id === "total") {
+      emit({ kind: id, baseMs: base, delayMs: delay, incrementMs: inc, dailyPause });
+    }
+  }
+  function updateDuration(field: "baseMs" | "delayMs" | "incrementMs", ms: number): void {
+    if (value.kind === "none" || !(field in value)) return;
+    emit({ ...value, [field]: ms });
+  }
+  function togglePause(enabled: boolean): void {
+    if (value.kind === "none") return;
+    const dailyPause = enabled ? { startMinute: 23 * 60, endMinute: 8 * 60 } : undefined;
+    emit({ ...value, dailyPause });
+  }
+  function formatMinute(minute: number): string {
+    const hours = String(Math.floor(minute / 60)).padStart(2, "0");
+    return hours + ":" + String(minute % 60).padStart(2, "0");
+  }
+  function updatePause(field: keyof DailyClockPause, input: HTMLInputElement): void {
+    if (value.kind === "none" || !value.dailyPause) return;
+    if (input.value === "") {
+      input.value = formatMinute(value.dailyPause[field]);
+      return;
+    }
+    emit({ ...value, dailyPause: { ...value.dailyPause, [field]: input.valueAsNumber / 60_000 } });
   }
 
   $: kind = value.kind;
   $: base = kind !== "none" ? value.baseMs : 0;
   $: delay = kind === "perMove" || kind === "total" ? value.delayMs : 0;
   $: inc = kind === "perMove" || kind === "total" ? value.incrementMs : 0;
+  $: pause = value.kind === "none" ? undefined : value.dailyPause;
 </script>
 
 <div class="tck">
@@ -56,7 +75,7 @@
       <TimeInput
         value={base}
         ariaLabel="tempo por jogador"
-        on:change={(e) => emit({ kind: "hourglass", baseMs: e.detail })}
+        on:change={(e) => updateDuration("baseMs", e.detail)}
       />
     </div>
     <p class="tck-hint">
@@ -68,15 +87,15 @@
   {#if kind === "perMove"}
     <div class="tck-row">
       <span>Tempo por jogada</span>
-      <TimeInput value={base} ariaLabel="tempo por jogada" on:change={(e) => emit({ kind: "perMove", baseMs: e.detail, delayMs: delay, incrementMs: inc })} />
+      <TimeInput value={base} ariaLabel="tempo por jogada" on:change={(e) => updateDuration("baseMs", e.detail)} />
     </div>
     <div class="tck-row">
       <span>Atraso (livre, a cada jogada)</span>
-      <TimeInput value={delay} allowZero ariaLabel="atraso" on:change={(e) => emit({ kind: "perMove", baseMs: base, delayMs: e.detail, incrementMs: inc })} />
+      <TimeInput value={delay} allowZero ariaLabel="atraso" on:change={(e) => updateDuration("delayMs", e.detail)} />
     </div>
     <div class="tck-row">
       <span>Incremento (acumula a cada jogada)</span>
-      <TimeInput value={inc} allowZero ariaLabel="incremento" on:change={(e) => emit({ kind: "perMove", baseMs: base, delayMs: delay, incrementMs: e.detail })} />
+      <TimeInput value={inc} allowZero ariaLabel="incremento" on:change={(e) => updateDuration("incrementMs", e.detail)} />
     </div>
     <p class="tck-hint">
       A n-ésima jogada sai com tempo por jogada + (n−1)×incremento.
@@ -86,16 +105,42 @@
   {#if kind === "total"}
     <div class="tck-row">
       <span>Tempo inicial por jogador (total da partida)</span>
-      <TimeInput value={base} ariaLabel="tempo inicial por jogador" on:change={(e) => emit({ kind: "total", baseMs: e.detail, delayMs: delay, incrementMs: inc })} />
+      <TimeInput value={base} ariaLabel="tempo inicial por jogador" on:change={(e) => updateDuration("baseMs", e.detail)} />
     </div>
     <div class="tck-row">
       <span>Atraso (livre, a cada turno)</span>
-      <TimeInput value={delay} allowZero ariaLabel="atraso" on:change={(e) => emit({ kind: "total", baseMs: base, delayMs: e.detail, incrementMs: inc })} />
+      <TimeInput value={delay} allowZero ariaLabel="atraso" on:change={(e) => updateDuration("delayMs", e.detail)} />
     </div>
     <div class="tck-row">
       <span>Incremento (ao concluir cada jogada)</span>
-      <TimeInput value={inc} allowZero ariaLabel="incremento" on:change={(e) => emit({ kind: "total", baseMs: base, delayMs: delay, incrementMs: e.detail })} />
+      <TimeInput value={inc} allowZero ariaLabel="incremento" on:change={(e) => updateDuration("incrementMs", e.detail)} />
     </div>
+  {/if}
+
+  {#if kind !== "none"}
+    <fieldset class="daily-pause">
+      <legend>Pausa diária do relógio</legend>
+      <label>
+        <input type="checkbox" checked={!!pause} on:change={(e) => togglePause(e.currentTarget.checked)} />
+        Ativar pausa diária
+      </label>
+      {#if pause}
+        <div class="pause-hours">
+          <label>
+            Pausar às
+            <input type="time" value={formatMinute(pause.startMinute)} on:change={(e) => updatePause("startMinute", e.currentTarget)} />
+          </label>
+          <label>
+            Retomar às
+            <input type="time" value={formatMinute(pause.endMinute)} on:change={(e) => updatePause("endMinute", e.currentTarget)} />
+          </label>
+        </div>
+        <p class="tck-hint">Horário de Brasília (UTC−3). É possível jogar durante a pausa.</p>
+        {#if pause.startMinute === pause.endMinute}
+          <p class="tck-hint" role="alert">Escolha horários diferentes.</p>
+        {/if}
+      {/if}
+    </fieldset>
   {/if}
 </div>
 
@@ -138,5 +183,18 @@
     margin: 0;
     font-size: 12px;
     color: var(--ui-muted);
+  }
+  .daily-pause {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    min-width: 0;
+    border: 1px solid var(--ui-subtle);
+    border-radius: 6px;
+  }
+  .pause-hours {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
   }
 </style>

@@ -14,6 +14,7 @@ import {
 import { PIECE_KINDS } from "../../core/src/types";
 import { normalizeRules } from "../../core/src/rules";
 import { computeInertPlayers } from "../../core/src/engine";
+import { isDailyClockPause } from "../../core/src/time";
 import {
   CHAT_MAX_MESSAGES,
   isPlayerOutlineColor,
@@ -553,10 +554,11 @@ function normalizeTimeState(raw: unknown, numPlayers: number): TimeState {
         ? ((c as { incrementMs: number }).incrementMs)
         : 0
       : 0;
+  const pause = "dailyPause" in c && isDailyClockPause(c.dailyPause) ? { dailyPause: c.dailyPause } : {};
   const control: TimeControl =
     kind === "hourglass"
-      ? { kind, baseMs: (c as { baseMs: number }).baseMs }
-      : { kind, baseMs: (c as { baseMs: number }).baseMs, delayMs, incrementMs };
+      ? { kind, baseMs: (c as { baseMs: number }).baseMs, ...pause }
+      : { kind, baseMs: (c as { baseMs: number }).baseMs, delayMs, incrementMs, ...pause };
   return {
     control,
     updatedAt: typeof t.updatedAt === "number" ? t.updatedAt : 0,

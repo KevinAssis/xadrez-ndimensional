@@ -184,6 +184,12 @@ export interface BoardSnapshot {
 
 // ---------- Tempo / relógio ----------
 
+/** Janela diária sem contagem, em minutos desde a meia-noite de Brasília (UTC−3). */
+export interface DailyClockPause {
+  startMinute: number;
+  endMinute: number;
+}
+
 /**
  * Controles de tempo (o criador escolhe na criação / em pre):
  * - `none`: sem relógio (comportamento antigo).
@@ -200,9 +206,11 @@ export interface BoardSnapshot {
  */
 export type TimeControl =
   | { kind: "none" }
-  | { kind: "hourglass"; baseMs: number }
-  | { kind: "perMove"; baseMs: number; delayMs: number; incrementMs: number }
-  | { kind: "total"; baseMs: number; delayMs: number; incrementMs: number };
+  | ({ dailyPause?: DailyClockPause } & (
+      | { kind: "hourglass"; baseMs: number }
+      | { kind: "perMove"; baseMs: number; delayMs: number; incrementMs: number }
+      | { kind: "total"; baseMs: number; delayMs: number; incrementMs: number }
+    ));
 
 /**
  * Estado de tempo por jogo. `remainingMs` está consolidado no instante

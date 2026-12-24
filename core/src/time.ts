@@ -12,7 +12,48 @@
  * - Tempo zerado ⇒ o jogador é "flagged" (fora do jogo); com 1 ativo
  *   restante, ele vence (a decisão de terminar o jogo é do servidor).
  */
-import type { TimeControl, TimeState } from "./types";
+import type { DailyClockPause, TimeControl, TimeState } from "./types";
+
+const MINUTE_MS = 60_000;
+const DAY_MINUTES = 24 * 60;
+const DAY_MS = DAY_MINUTES * MINUTE_MS;
+const BRASILIA_OFFSET_MS = -180 * MINUTE_MS;
+
+export function isDailyClockPause(value: unknown): value is DailyClockPause {
+  if (!value || typeof value !== "object") return false;
+  const { startMinute, endMinute } = value as Partial<DailyClockPause>;
+  const validMinute = (minute: unknown): boolean =>
+    typeof minute === "number" && Number.isInteger(minute) && minute >= 0 && minute < DAY_MINUTES;
+  return validMinute(startMinute) && validMinute(endMinute) && startMinute !== endMinute;
+}
+
+function pauseDurationMs(pause: DailyClockPause): number {
+  return ((pause.endMinute - pause.startMinute + DAY_MINUTES) % DAY_MINUTES) * MINUTE_MS;
+}
+
+function timeSincePauseOrigin(now: number, pause: DailyClockPause): number {
+  return now + BRASILIA_OFFSET_MS - pause.startMinute * MINUTE_MS;
+}
+
+export function isClockPaused(control: TimeControl, now: number): boolean {
+  if (control.kind === "none" || !control.dailyPause) return false;
+  const elapsed = timeSincePauseOrigin(now, control.dailyPause);
+  const withinDay = elapsed - Math.floor(elapsed / DAY_MS) * DAY_MS;
+  return withinDay < pauseDurationMs(control.dailyPause);
+}
+
+function activeElapsedMs(from: number, to: number, pause?: DailyClockPause): number {
+  if (to <= from) return 0;
+  if (!pause) return to - from;
+  const duration = pauseDurationMs(pause);
+  // Cada dia a partir do início da pausa tem um trecho parado seguido do trecho ativo.
+  const activeThrough = (now: number): number => {
+    const elapsed = timeSincePauseOrigin(now, pause);
+    const days = Math.floor(elapsed / DAY_MS);
+    return days * (DAY_MS - duration) + Math.max(0, elapsed - days * DAY_MS - duration);
+  };
+  return activeThrough(to) - activeThrough(from);
+}
 
 /** Menor valor aceito para baseMs (1 segundo). */
 export const MIN_BASE_MS = 1000;
@@ -60,7 +101,7 @@ export function displayMs(
   if (t.flagged[player] || t.reservePaused?.[player] || eliminated.includes(player)) return 0;
   const c = t.control;
   if (c.kind === "none") return t.remainingMs[player] ?? 0;
-  const e = Math.max(0, now - t.updatedAt);
+  const e = activeElapsedMs(t.updatedAt, now, c.dailyPause);
   if (player === current) {
     if (c.kind === "hourglass") return Math.max(0, t.remainingMs[player] - e);
     // perMove / total: janela de atraso grátis
@@ -97,7 +138,7 @@ export function settleTime(
     t.updatedAt = now;
     return;
   }
-  const e = Math.max(0, now - t.updatedAt);
+  const e = activeElapsedMs(t.updatedAt, now, c.dailyPause);
   if (c.kind === "hourglass") {
     // Gasto limitado ao que o atual tem: a soma dos tempos dos ativos
     // permanece constante mesmo quando o settle acontece depois do zero.

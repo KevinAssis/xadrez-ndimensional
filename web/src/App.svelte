@@ -22,6 +22,8 @@
     type HistoryEntry,
     type HistoryMoveEntry,
     displayMs,
+    isClockPaused,
+    isDailyClockPause,
     defaultRules,
     PROMOTION_KINDS,
     RANDOM_2D_PRESETS,
@@ -1868,6 +1870,7 @@
   let appliedClockIntervalMs = 0;
   $: clockIntervalMs = (() => {
     if (!appForeground || game === null || game.status !== "active" || game.time.control.kind === "none") return 0;
+    if (game.time.control.dailyPause) return 1000;
     let min = Infinity;
     for (const pid of game.turnOrder) {
       if (game.time.flagged[pid] || ((game.duckChess || game.teams) && game.eliminated.includes(pid))) continue;
@@ -1903,10 +1906,11 @@
   }
   // "Agora" no relógio do servidor, atualizado a cada tick do cliente.
   $: serverNowTick = nowTick + serverClockOffset;
+  $: dailyClockPaused = game?.status === "active" && isClockPaused(game.time.control, serverNowTick);
   // Relógios com < 30s restantes (destaque na faixa de relógios).
   $: clockLowSet = (() => {
     const out = new Set<number>();
-    if (game !== null && game.status === "active" && game.time.control.kind !== "none") {
+    if (!dailyClockPaused && game !== null && game.status === "active" && game.time.control.kind !== "none") {
       for (const pid of game.turnOrder) {
         if (!game.time.flagged[pid] && (!(game.duckChess || game.teams) || !game.eliminated.includes(pid)) && displayMs(game.time, pid, game.board.currentPlayer, serverNowTick, game.duckChess || game.teams ? game.eliminated : undefined) < CLOCK_LOW_MS) out.add(pid);
       }
@@ -3290,6 +3294,10 @@
     return `⏱ ${fmtCompact(c.baseMs)}${extras}`;
   }
 
+  function validTimeControl(c: TimeControl): boolean {
+    return c.kind === "none" || !c.dailyPause || isDailyClockPause(c.dailyPause);
+  }
+
   // Relógio mm:ss (h:mm:ss acima de 1h).
   function formatClock(ms: number): string {
     const s = Math.max(0, Math.ceil(ms / 1000));
@@ -4101,13 +4109,13 @@
           body.playerColors = template.playerColors;
         }
         if (!basicTemplate) {
-          if (setupTime.kind !== "none") body.timeControl = setupTime;
           if (setupDuck) {
             body.duckChess = true;
             if (numPlayers >= 3) body.rules = { pieceFate: setupRules.pieceFate };
           } else if (numPlayers >= 3) body.rules = setupRules;
         }
       }
+      if (advancedMode && setupTime.kind !== "none") body.timeControl = setupTime;
       if (championshipDraftId) {
         body.championshipId = championshipDraftId;
         body.championshipModel = true;
@@ -7423,15 +7431,15 @@
         {/if}
 
         <div class="btns">
-          <button on:click={() => createGame()} disabled={loading}>
+          <button on:click={() => createGame()} disabled={loading || !validTimeControl(setupTime)}>
             Criar jogo
           </button>
-          <button class="secondary" on:click={() => createGame("standard")} disabled={loading}>
+          <button class="secondary" on:click={() => createGame("standard")} disabled={loading || !validTimeControl(setupTime)}>
             Padrão 8x8
           </button>
-          <button class="secondary" on:click={() => createGame("duck")} disabled={loading}>Pato 8×8</button>
+          <button class="secondary" on:click={() => createGame("duck")} disabled={loading || !validTimeControl(setupTime)}>Pato 8×8</button>
           {#each Object.entries(RANDOM_2D_PRESETS) as [preset, { name }] (preset)}
-            <button class="secondary" on:click={() => createGame(preset as Random2DPreset)} disabled={loading}>{name}</button>
+            <button class="secondary" on:click={() => createGame(preset as Random2DPreset)} disabled={loading || !validTimeControl(setupTime)}>{name}</button>
           {/each}
         </div>
         {/if}
@@ -8565,7 +8573,7 @@
                 on:change={(e) => (timeControlEdit = e.detail)}
               />
               <div class="btns">
-                <button on:click={saveTimeControl} disabled={loading || !timeDirty}>
+                <button on:click={saveTimeControl} disabled={loading || !timeDirty || !validTimeControl(timeControlEdit)}>
                   Salvar tempo
                 </button>
               </div>
@@ -8843,6 +8851,7 @@
             </div>
             {#if game.status === "active" && game.time.control.kind !== "none" && !simMode}
               <div class="strip-clocks" role="timer">
+                {#if dailyClockPaused}<span class="strip-role">Relógio pausado</span>{/if}
                 {#each game.turnOrder as pid (pid)}
                   <span class="clock {game.board.currentPlayer === pid ? 'current' : ''} {displayMs(game.time, pid, game.board.currentPlayer, serverNowTick, game.duckChess || game.teams ? game.eliminated : undefined) === 0 ? 'flagged' : ''} {clockLowSet.has(pid) ? 'low' : ''}" title={playerNameFor(game, pid)}>
                     <span class="slot-swatch" style="background:{playerColor(game.id, pid, game.playerColors)}"></span>

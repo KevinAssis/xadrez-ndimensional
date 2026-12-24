@@ -12,6 +12,7 @@ import {
   random2D,
   applyMoveTime,
   hasFlagged,
+  isDailyClockPause,
   MAX_TIME_MS,
   MIN_BASE_MS,
   newTimeState,
@@ -517,11 +518,15 @@ function parseTimeControl(raw: unknown): TimeControl {
     );
   }
   const baseMs = parseMsField(b.baseMs, "baseMs", MIN_BASE_MS, MAX_TIME_MS);
-  if (kind === "hourglass") return { kind, baseMs };
+  const dailyPause = b.dailyPause ?? undefined;
+  if (dailyPause !== undefined && !isDailyClockPause(dailyPause)) {
+    throw new Error("A pausa diária exige horários diferentes, em minutos inteiros de 0 a 1439.");
+  }
+  const pause = dailyPause ? { dailyPause: { startMinute: dailyPause.startMinute, endMinute: dailyPause.endMinute } } : {};
+  if (kind === "hourglass") return { kind, baseMs, ...pause };
   const delayMs = parseMsField(b.delayMs ?? 0, "delayMs", 0, MAX_TIME_MS);
   const incrementMs = parseMsField(b.incrementMs ?? 0, "incrementMs", 0, MAX_TIME_MS);
-  if (kind === "perMove") return { kind: "perMove", baseMs, delayMs, incrementMs };
-  return { kind: "total", baseMs, delayMs, incrementMs };
+  return { kind, baseMs, delayMs, incrementMs, ...pause };
 }
 
 // ---------- Helpers de parse ----------
@@ -2419,7 +2424,7 @@ function shuffleArray<T>(arr: readonly T[]): T[] {
 }
 
 // Controles de tempo: apenas o criador, antes do início (recria o estado do
-// relógio do zero). Body = TimeControl: {kind, baseMs?, delayMs?, incrementMs?}.
+// relógio do zero). Body = { timeControl: TimeControl }.
 app.post("/api/games/:id/timeControl", (req: Request, res: Response) => {
   const g = games.get(req.params.id);
   if (!g) return res.status(404).json({ error: "jogo nao encontrado" });
