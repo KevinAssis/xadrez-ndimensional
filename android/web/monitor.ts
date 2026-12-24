@@ -1,7 +1,7 @@
 import { BotService } from "../../core/src/bot-service";
 import { browserStockfishWorker } from "../../web/src/stockfish-worker";
 import type { HostedGame } from "../../core/src/continuous";
-import { displayMs } from "../../core/src/time";
+import { displayMs, isClockPaused } from "../../core/src/time";
 import type { TimeState } from "../../core/src/types";
 import { api, settings } from "./common";
 
@@ -101,8 +101,17 @@ function alertTurns() {
       seen.lastAlert = now;
       changed = true;
     }
-    if (!seen.low && config.alerts.low > 0 && game.time.control.kind !== "none") {
+    if (config.alerts.low > 0 && game.time.control.kind !== "none") {
       const serverNow = game.serverNow + performance.now() - game.received;
+      if (isClockPaused(game.time.control, serverNow)) {
+        if (seen.low) {
+          Android.cancelAlert("clock:" + game.id);
+          seen.low = false;
+          changed = true;
+        }
+        continue;
+      }
+      if (seen.low) continue;
       const remaining = displayMs(game.time, game.player, game.player, serverNow);
       if (remaining > 0 && remaining <= config.alerts.low * 60000) {
         const seconds = Math.ceil(remaining / 1000);
