@@ -1,0 +1,132 @@
+{
+  "test": "Stockfish.js 18 Lite de uma thread, Android de entrada",
+  "moveTimeMs": 100,
+  "reference": "Stockfish 18",
+  "referenceUciElo": 2000,
+  "referenceNodes": 12000,
+  "workers": 3,
+  "openings": [
+    "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6",
+    "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6",
+    "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4",
+    "d2d4 g8f6 c2c4 g7g6 b1c3 f8g7",
+    "e2e4 e7e6 d2d4 d7d5 b1c3 g8f6",
+    "c2c4 e7e5 b1c3 g8f6 g2g3 d7d5",
+    "d2d4 g8f6 c2c4 e7e6 b1c3 f8b4",
+    "e2e4 c7c6 d2d4 d7d5 b1c3 d5e4"
+  ],
+  "matches": [
+    {
+      "index": 0,
+      "liteWhite": true,
+      "score": 1,
+      "reason": "mate",
+      "plies": 83
+    },
+    {
+      "index": 0,
+      "liteWhite": false,
+      "score": 1,
+      "reason": "mate",
+      "plies": 94
+    },
+    {
+      "index": 1,
+      "liteWhite": true,
+      "score": 1,
+      "reason": "mate",
+      "plies": 75
+    },
+    {
+      "index": 1,
+      "liteWhite": false,
+      "score": 1,
+      "reason": "mate",
+      "plies": 64
+    },
+    {
+      "index": 2,
+      "liteWhite": true,
+      "score": 1,
+      "reason": "mate",
+      "plies": 61
+    },
+    {
+      "index": 2,
+      "liteWhite": false,
+      "score": 1,
+      "reason": "mate",
+      "plies": 104
+    },
+    {
+      "index": 3,
+      "liteWhite": true,
+      "score": 1,
+      "reason": "mate",
+      "plies": 39
+    },
+    {
+      "index": 3,
+      "liteWhite": false,
+      "score": 1,
+      "reason": "mate",
+      "plies": 72
+    },
+    {
+      "index": 4,
+      "liteWhite": true,
+      "score": 1,
+      "reason": "mate",
+      "plies": 47
+    },
+    {
+      "index": 4,
+      "liteWhite": false,
+      "score": 1,
+      "reason": "mate",
+      "plies": 138
+    },
+    {
+      "index": 5,
+      "liteWhite": true,
+      "score": 1,
+      "reason": "mate",
+      "plies": 51
+    },
+    {
+      "index": 5,
+      "liteWhite": false,
+      "score": 1,
+      "reason": "mate",
+      "plies": 110
+    },
+    {
+      "index": 6,
+      "liteWhite": true,
+      "score": 1,
+      "reason": "mate",
+      "plies": 87
+    },
+    {
+      "index": 6,
+      "liteWhite": false,
+      "score": 1,
+      "reason": "mate",
+      "plies": 68
+    },
+    {
+      "index": 7,
+      "liteWhite": true,
+      "score": 1,
+      "reason": "mate",
+      "plies": 69
+    },
+    {
+      "index": 7,
+      "liteWhite": false,
+      "score": 1,
+      "reason": "mate",
+      "plies": 56
+    }
+  ]
+}

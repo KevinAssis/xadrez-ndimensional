@@ -39,6 +39,7 @@ import {
 import { BotDispatcher } from "./bot-dispatch";
 import { transferChampionship, transferGame } from "./account-transfer";
 import { callReserveForVacancy, canCallReserve, effectiveReserveBot, installVacancyReserve, parseReserveBot } from "./reserve-bot";
+import { CLASSIC_PROMOTIONS, STOCKFISH_SETUP_ERROR, supportsStockfishStart } from "../../core/src/stockfish";
 import { attachWs, notify } from "./ws";
 import {
   applyMoveOutcome,
@@ -226,6 +227,17 @@ function ensureAdmin(records: UserRecord[]): { admin: UserRecord; changed: boole
 /** Tem a permissão de criador do jogo: o criador em si ou o admin. */
 function isGameAdmin(u: UserRecord, g: GameRecord): boolean {
   return u.id === g.creatorId || isAdmin(u);
+}
+
+function gameSupportsStockfish(g: GameRecord): boolean {
+  return g.board.d === 2 && g.board.numPlayers === 2 && g.board.sizes.every(size => size === 8) &&
+    supportsStockfishStart(g.board.snapshot(), g.rules);
+}
+
+function championshipSupportsStockfish(championship: Championship, games: GameRecord[]): boolean {
+  return games.some(game => game.championshipModel) && games.every(gameSupportsStockfish) &&
+    (championship.fixtureBatches ?? []).every(batch => !batch.pending.length ||
+      supportsStockfishStart(batch.setup.board, batch.setup.rules));
 }
 
 function touch(g: GameRecord, invitationsChanged = false): void {
@@ -1065,6 +1077,7 @@ app.get("/api/championships", (_req: Request, res: Response) => {
       ...publicChampionship,
       status,
       queuedMatches,
+      stockfishAvailable: status === "pre" && championshipSupportsStockfish(championship, entries),
       model: model ? { id: model.id, name: model.name, seats: model.board.numPlayers, blocker: modelBlocker(model) } : null,
       matches: matches.map(match => ({
         id: match.id,
@@ -1585,6 +1598,9 @@ app.post("/api/games", (req: Request, res: Response) => {
     let players: GamePlayer[];
     if (body.preset === "standard" || isRandom2DPreset(body.preset)) {
       board = body.preset === "standard" ? standard2D(body.duckChess) : random2D(body.preset, body.duckChess);
+      if (body.preset === "standard" && !body.duckChess) {
+        board.setPromotionOptions([CLASSIC_PROMOTIONS, CLASSIC_PROMOTIONS]);
+      }
       players = Array.from({ length: 2 }, (_, i) => ({ id: i, userId: null, guestName: null }));
     } else {
       const dimensions = body.dimensions;
@@ -1793,6 +1809,9 @@ app.post("/api/games/:id/guest", (req: Request, res: Response) => {
   const level = parseBotLevel(body.botLevel);
   if (body.botLevel !== undefined && !level) {
     return res.status(400).json({ error: "Nível de bot inválido." });
+  }
+  if (level === "stockfish" && !gameSupportsStockfish(g)) {
+    return res.status(400).json({ error: STOCKFISH_SETUP_ERROR });
   }
   const style: unknown = body.botStyle;
   if (style !== undefined && (!hasDeepSearch(level) || !isBotStyle(style))) {
@@ -2474,6 +2493,8 @@ function startBlocker(g: GameRecord, now = Date.now()): string | null {
 }
 
 function modelBlocker(g: GameRecord): string | null {
+  if ((g.reserveBot?.level === "stockfish" || g.players.some(p => p.botLevel === "stockfish")) &&
+      !gameSupportsStockfish(g)) return STOCKFISH_SETUP_ERROR;
   if (!g.board.allPromotionsDefined()) return "Defina o plano de promoção de todos os jogadores.";
   if (g.board.hasPawnOnOwnPlane()) return "Um peão está sobre o próprio plano de promoção.";
   const kingOwners = g.board.turnOrder.filter(p => g.board.hasKing(p));
@@ -2724,8 +2745,12 @@ app.post("/api/games/:id/reserve-bot", (req: Request, res: Response) => {
   if (g.championshipId) return res.status(409).json({ error: "Configure o reserva na tela do campeonato." });
   try {
     const body = req.body ?? {};
-    g.reserveBot = parseReserveBot(Object.hasOwn(body, "reserveBot") ? body.reserveBot :
+    const config = parseReserveBot(Object.hasOwn(body, "reserveBot") ? body.reserveBot :
       body.level === null ? null : { level: body.level });
+    if (config?.level === "stockfish" && !gameSupportsStockfish(g)) {
+      return res.status(400).json({ error: STOCKFISH_SETUP_ERROR });
+    }
+    g.reserveBot = config;
   } catch (err) {
     return res.status(400).json({ error: err instanceof Error ? err.message : "Configuração inválida." });
   }
@@ -2780,6 +2805,9 @@ app.post("/api/championships/:id/reserve-bot", (req: Request, res: Response) => 
     config = parseReserveBot(req.body?.reserveBot);
   } catch (err) {
     return res.status(400).json({ error: err instanceof Error ? err.message : "Configuração inválida." });
+  }
+  if (config?.level === "stockfish" && !championshipSupportsStockfish(championship, matches)) {
+    return res.status(400).json({ error: "Stockfish exige um modelo clássico e partidas compatíveis em todo o campeonato." });
   }
   const previous = championship.reserveBot;
   championship.reserveBot = config;

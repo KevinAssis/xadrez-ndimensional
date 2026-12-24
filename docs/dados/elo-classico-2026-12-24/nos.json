@@ -1,0 +1,173 @@
+{
+  "profiles": {
+    "n1": {
+      "level": "aleatorio"
+    },
+    "n2": {
+      "level": "capturador",
+      "maxNodes": 180
+    },
+    "n3": {
+      "level": "tatico",
+      "maxNodes": 1200
+    },
+    "n4-120": {
+      "level": "estrategista",
+      "maxNodes": 120,
+      "timed": true
+    },
+    "n4-950": {
+      "level": "estrategista",
+      "maxNodes": 950,
+      "timed": true
+    },
+    "n4-7000": {
+      "level": "estrategista",
+      "maxNodes": 7000,
+      "timed": true
+    },
+    "n4-20000": {
+      "level": "estrategista",
+      "maxNodes": 20000,
+      "timed": true
+    },
+    "n5-120": {
+      "level": "mestre",
+      "maxNodes": 120,
+      "timed": true
+    },
+    "n5-950": {
+      "level": "mestre",
+      "maxNodes": 950,
+      "timed": true
+    },
+    "n5-7000": {
+      "level": "mestre",
+      "maxNodes": 7000,
+      "timed": true
+    },
+    "n5-20000": {
+      "level": "mestre",
+      "maxNodes": 20000,
+      "timed": true
+    }
+  },
+  "pairs": [
+    [
+      "n1",
+      "n2"
+    ],
+    [
+      "n1",
+      "sf-prof1"
+    ],
+    [
+      "n2",
+      "n3"
+    ],
+    [
+      "n2",
+      "sf-prof1"
+    ],
+    [
+      "n3",
+      "sf-prof1"
+    ],
+    [
+      "n3",
+      "sf-elo"
+    ],
+    [
+      "sf-prof1",
+      "sf-elo"
+    ],
+    [
+      "n4-120",
+      "sf-elo"
+    ],
+    [
+      "n4-120",
+      "n3"
+    ],
+    [
+      "n4-950",
+      "sf-elo"
+    ],
+    [
+      "n4-950",
+      "n3"
+    ],
+    [
+      "n4-7000",
+      "sf-elo"
+    ],
+    [
+      "n4-20000",
+      "sf-elo"
+    ],
+    [
+      "n4-120",
+      "n4-950"
+    ],
+    [
+      "n4-950",
+      "n4-7000"
+    ],
+    [
+      "n4-7000",
+      "n4-20000"
+    ],
+    [
+      "n5-120",
+      "sf-elo"
+    ],
+    [
+      "n5-120",
+      "n3"
+    ],
+    [
+      "n5-950",
+      "sf-elo"
+    ],
+    [
+      "n5-950",
+      "n3"
+    ],
+    [
+      "n5-7000",
+      "sf-elo"
+    ],
+    [
+      "n5-20000",
+      "sf-elo"
+    ],
+    [
+      "n5-120",
+      "n5-950"
+    ],
+    [
+      "n5-950",
+      "n5-7000"
+    ],
+    [
+      "n5-7000",
+      "n5-20000"
+    ],
+    [
+      "n4-120",
+      "n5-120"
+    ],
+    [
+      "n4-950",
+      "n5-950"
+    ],
+    [
+      "n4-7000",
+      "n5-7000"
+    ],
+    [
+      "n4-20000",
+      "n5-20000"
+    ]
+  ]
+}

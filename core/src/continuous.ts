@@ -19,10 +19,10 @@ export interface Fleet {
   devices: { id: string; device: string; threads: number; continuous: boolean; enabled: boolean; game?: string }[];
 }
 
-export function publicPosition(g: HostedGame): BotPosition {
+export function publicPosition(g: HostedGame, fullHistory = false): BotPosition {
   return { board: g.board, rules: g.rules, scores: g.scores, eliminated: g.eliminated,
     lastMover: g.lastMover, result: g.result, time: { flagged: g.time.flagged },
-    history: g.history.slice(-botHistoryLength(g.players.length)) };
+    history: fullHistory ? g.history : g.history.slice(-botHistoryLength(g.players.length)) };
 }
 
 interface Slot {

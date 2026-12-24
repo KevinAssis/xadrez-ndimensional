@@ -26,14 +26,17 @@ export const BOT_LEVELS = {
   tatico: { number: 3, label: "Nível 3", depth: 2, nodes: 1200, ms: 650 },
   estrategista: { number: 4, label: "Nível 4", depth: 4, nodes: 7000, ms: 1800 },
   mestre: { number: 5, label: "Nível 5", depth: 5, nodes: 7000, ms: 1800 },
+  stockfish: { label: "Stockfish", ms: 1000 },
 } as const;
 
 export type BotLevel = keyof typeof BOT_LEVELS;
+export type NativeBotLevel = Exclude<BotLevel, "stockfish">;
 
 /** IDs antigos continuam válidos em jogos salvos e nos clientes externos. */
 export function parseBotLevel(value: unknown): BotLevel | undefined {
   if (isBotLevel(value)) return value;
-  return (Object.keys(BOT_LEVELS) as BotLevel[]).find(level => BOT_LEVELS[level].number === value);
+  return (Object.keys(BOT_LEVELS) as BotLevel[]).find(level =>
+    level !== "stockfish" && BOT_LEVELS[level].number === value);
 }
 
 export function defaultBotMs(level: BotLevel): number {
@@ -280,6 +283,7 @@ export interface BotDecision {
 }
 
 export function chooseBotMove(position: BotPosition, level: BotLevel, options: BotOptions = {}): BotDecision {
+  if (level === "stockfish") throw new Error("Stockfish exige um executor UCI.");
   const profile = BOT_LEVELS[level];
   const deadline = Date.now() + (options.maxMs ?? profile.ms);
   const game = stateFrom(position);
@@ -331,6 +335,7 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
   const orderCutoffs = (timed || master) && duel && !game.board.duckChess;
   const tacticalSearch = orderCutoffs && !scoreGame;
   const table = tacticalSearch ? new Map<string, SearchEntry>() : null;
+  const tacticalLeaves = tacticalSearch ? new Map<string, SearchEntry>() : null;
   const moveKey = (move: BotMove) => posKey(move.from) + ">" + posKey(move.to) + ":" + (move.promotionKind ?? "");
 
   function value(kind: PieceKind | null): number {
@@ -848,8 +853,14 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
     const player = board.currentPlayer;
     const exact = tradeScore(state, ply);
     if (exact) return exact;
+    if (state.result || left === 0) return evaluate(state, ply);
+    const key = tacticalLeaves ? `${ply}/${left}/${positionKey(state)}` : "";
+    const entry = tacticalLeaves?.get(key);
+    if (entry && (entry.bound === "exact" || (entry.bound === "lower" && entry.score[root] >= beta) ||
+        (entry.bound === "upper" && entry.score[root] <= alpha))) return entry.score;
+    const initialAlpha = alpha;
+    const initialBeta = beta;
     const stand = evaluate(state, ply);
-    if (state.result || left === 0) return stand;
     const inCheck = isInCheck(board, player);
     const maximizing = player === root;
     let best = inCheck ? undefined : stand;
@@ -868,7 +879,13 @@ export function chooseBotMove(position: BotPosition, level: BotLevel, options: B
       else beta = Math.min(beta, best[root]);
       if (alpha >= beta) break;
     }
-    return best ?? stand;
+    const score = best ?? stand;
+    if (tacticalLeaves) {
+      if (tacticalLeaves.size >= 24_000 && !entry) tacticalLeaves.delete(tacticalLeaves.keys().next().value!);
+      tacticalLeaves.set(key, { depth: left, score, move: "",
+        bound: score[root] <= initialAlpha ? "upper" : score[root] >= initialBeta ? "lower" : "exact" });
+    }
+    return score;
   }
 
   function search(state: EngineGame, depth: number, ply: number, alpha: number, beta: number): number[] {

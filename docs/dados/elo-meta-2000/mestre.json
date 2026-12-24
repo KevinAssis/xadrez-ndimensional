@@ -1,0 +1,179 @@
+{
+  "engine": "Stockfish 18",
+  "openings": 4,
+  "maxPlies": 180,
+  "profiles": {
+    "mestre-20000": {
+      "level": "mestre",
+      "maxNodes": 20000,
+      "timed": true
+    }
+  },
+  "book": [
+    "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6",
+    "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6",
+    "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4",
+    "d2d4 g8f6 c2c4 g7g6 b1c3 f8g7"
+  ],
+  "android": false,
+  "completedGames": 6,
+  "games": 8,
+  "drawsAtLimit": 2,
+  "anchorElo": 2000,
+  "ratings": {
+    "mestre-20000": {
+      "elo": 1950,
+      "low": 1732,
+      "high": 2168,
+      "games": 6,
+      "points": 2.5
+    }
+  },
+  "ratingsAtLimitAsDraw": {
+    "mestre-20000": {
+      "elo": 1961,
+      "low": 1770,
+      "high": 2153,
+      "games": 8,
+      "points": 3.5
+    }
+  },
+  "matches": [
+    {
+      "index": 0,
+      "opening": 0,
+      "white": "mestre-20000",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 51,
+      "search": {
+        "mestre-20000": {
+          "turns": 23,
+          "depth": 86,
+          "nodes": 423966,
+          "ms": 68383.741723
+        }
+      }
+    },
+    {
+      "index": 1,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "mestre-20000",
+      "score": 1,
+      "reason": "mate",
+      "moves": 119,
+      "search": {
+        "mestre-20000": {
+          "turns": 56,
+          "depth": 237,
+          "nodes": 1120000,
+          "ms": 156095.41410999995
+        }
+      }
+    },
+    {
+      "index": 2,
+      "opening": 1,
+      "white": "mestre-20000",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 70,
+      "search": {
+        "mestre-20000": {
+          "turns": 32,
+          "depth": 141,
+          "nodes": 640000,
+          "ms": 92376.72833500002
+        }
+      }
+    },
+    {
+      "index": 3,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "mestre-20000",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "mestre-20000": {
+          "turns": 87,
+          "depth": 427,
+          "nodes": 1740000,
+          "ms": 161412.73767099998
+        }
+      }
+    },
+    {
+      "index": 4,
+      "opening": 2,
+      "white": "mestre-20000",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "mestre-20000": {
+          "turns": 87,
+          "depth": 473,
+          "nodes": 1740000,
+          "ms": 141752.39694800027
+        }
+      }
+    },
+    {
+      "index": 5,
+      "opening": 2,
+      "white": "sf-elo",
+      "black": "mestre-20000",
+      "score": 1,
+      "reason": "mate",
+      "moves": 63,
+      "search": {
+        "mestre-20000": {
+          "turns": 28,
+          "depth": 111,
+          "nodes": 560000,
+          "ms": 97942.30968800001
+        }
+      }
+    },
+    {
+      "index": 6,
+      "opening": 3,
+      "white": "mestre-20000",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 131,
+      "search": {
+        "mestre-20000": {
+          "turns": 63,
+          "depth": 239,
+          "nodes": 1225931,
+          "ms": 151586.5185580003
+        }
+      }
+    },
+    {
+      "index": 7,
+      "opening": 3,
+      "white": "sf-elo",
+      "black": "mestre-20000",
+      "score": 0.5,
+      "reason": "empate",
+      "moves": 88,
+      "search": {
+        "mestre-20000": {
+          "turns": 41,
+          "depth": 171,
+          "nodes": 820000,
+          "ms": 87924.17941399995
+        }
+      }
+    }
+  ]
+}

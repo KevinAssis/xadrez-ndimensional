@@ -33,6 +33,9 @@ if (!values.url || !values.jogo || !requestedLevel ||
 }
 
 const level = requestedLevel;
+if (level === "stockfish") {
+  throw new Error("Para Stockfish, adicione o bot na partida e use o navegador ou bot:servico --stockfish CAMINHO.");
+}
 if (values.modelo && level !== "mestre") throw Error("A rede de finais 4D exige nível 5.");
 const queenValue = values.modelo ? loadQueenValue(values.modelo) : undefined;
 const style = isBotStyle(values.estilo) ? values.estilo : undefined;

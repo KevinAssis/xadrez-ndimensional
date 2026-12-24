@@ -1,0 +1,954 @@
+{
+  "engine": "Stockfish 18",
+  "openings": 4,
+  "maxPlies": 180,
+  "profiles": {
+    "n4-100ms": {
+      "level": "estrategista",
+      "maxMs": 100,
+      "timed": true
+    },
+    "n4-300ms": {
+      "level": "estrategista",
+      "maxMs": 300,
+      "timed": true
+    },
+    "n4-1000ms": {
+      "level": "estrategista",
+      "maxMs": 1000,
+      "timed": true
+    },
+    "n5-100ms": {
+      "level": "mestre",
+      "maxMs": 100,
+      "timed": true
+    },
+    "n5-300ms": {
+      "level": "mestre",
+      "maxMs": 300,
+      "timed": true
+    },
+    "n5-1000ms": {
+      "level": "mestre",
+      "maxMs": 1000,
+      "timed": true
+    }
+  },
+  "book": [
+    "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6",
+    "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6",
+    "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4",
+    "d2d4 g8f6 c2c4 g7g6 b1c3 f8g7"
+  ],
+  "android": true,
+  "completedGames": 37,
+  "games": 48,
+  "drawsAtLimit": 11,
+  "anchorElo": 1320,
+  "ratings": {
+    "n4-100ms": {
+      "elo": 874,
+      "low": 455,
+      "high": 1294,
+      "games": 6,
+      "points": 0
+    },
+    "n4-300ms": {
+      "elo": 1320,
+      "low": 1104,
+      "high": 1536,
+      "games": 6,
+      "points": 3
+    },
+    "n4-1000ms": {
+      "elo": 1766,
+      "low": 1346,
+      "high": 2185,
+      "games": 6,
+      "points": 6
+    },
+    "n5-100ms": {
+      "elo": 1766,
+      "low": 1346,
+      "high": 2185,
+      "games": 6,
+      "points": 6
+    },
+    "n5-300ms": {
+      "elo": 1378,
+      "low": 1142,
+      "high": 1615,
+      "games": 5,
+      "points": 3
+    },
+    "n5-1000ms": {
+      "elo": 1486,
+      "low": 1273,
+      "high": 1699,
+      "games": 8,
+      "points": 6
+    }
+  },
+  "ratingsAtLimitAsDraw": {
+    "n4-100ms": {
+      "elo": 1040,
+      "low": 785,
+      "high": 1296,
+      "games": 8,
+      "points": 1
+    },
+    "n4-300ms": {
+      "elo": 1320,
+      "low": 1129,
+      "high": 1511,
+      "games": 8,
+      "points": 4
+    },
+    "n4-1000ms": {
+      "elo": 1600,
+      "low": 1344,
+      "high": 1855,
+      "games": 8,
+      "points": 7
+    },
+    "n5-100ms": {
+      "elo": 1600,
+      "low": 1344,
+      "high": 1855,
+      "games": 8,
+      "points": 7
+    },
+    "n5-300ms": {
+      "elo": 1359,
+      "low": 1167,
+      "high": 1550,
+      "games": 8,
+      "points": 4.5
+    },
+    "n5-1000ms": {
+      "elo": 1486,
+      "low": 1273,
+      "high": 1699,
+      "games": 8,
+      "points": 6
+    }
+  },
+  "matches": [
+    {
+      "index": 0,
+      "opening": 0,
+      "white": "n4-100ms",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 40,
+      "search": {
+        "n4-100ms": {
+          "turns": 17,
+          "depth": 18,
+          "nodes": 1518,
+          "ms": 1853.800000000003
+        }
+      }
+    },
+    {
+      "index": 1,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n4-100ms",
+      "score": 1,
+      "reason": "mate",
+      "moves": 51,
+      "search": {
+        "n4-100ms": {
+          "turns": 22,
+          "depth": 25,
+          "nodes": 2239,
+          "ms": 2391.9000000000233
+        }
+      }
+    },
+    {
+      "index": 2,
+      "opening": 0,
+      "white": "n4-300ms",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 141,
+      "search": {
+        "n4-300ms": {
+          "turns": 68,
+          "depth": 139,
+          "nodes": 44298,
+          "ms": 20747.199999999983
+        }
+      }
+    },
+    {
+      "index": 3,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n4-300ms",
+      "score": 1,
+      "reason": "mate",
+      "moves": 93,
+      "search": {
+        "n4-300ms": {
+          "turns": 43,
+          "depth": 85,
+          "nodes": 29882,
+          "ms": 13473.5
+        }
+      }
+    },
+    {
+      "index": 4,
+      "opening": 0,
+      "white": "n4-1000ms",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n4-1000ms": {
+          "turns": 87,
+          "depth": 320,
+          "nodes": 305467,
+          "ms": 87610.69999999995
+        }
+      }
+    },
+    {
+      "index": 5,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n4-1000ms",
+      "score": 0,
+      "reason": "mate",
+      "moves": 68,
+      "search": {
+        "n4-1000ms": {
+          "turns": 31,
+          "depth": 76,
+          "nodes": 74141,
+          "ms": 29476.09999999992
+        }
+      }
+    },
+    {
+      "index": 6,
+      "opening": 0,
+      "white": "n5-100ms",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 99,
+      "search": {
+        "n5-100ms": {
+          "turns": 47,
+          "depth": 81,
+          "nodes": 10354,
+          "ms": 5185.399999999936
+        }
+      }
+    },
+    {
+      "index": 7,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n5-100ms",
+      "score": 0,
+      "reason": "mate",
+      "moves": 98,
+      "search": {
+        "n5-100ms": {
+          "turns": 46,
+          "depth": 84,
+          "nodes": 12327,
+          "ms": 4652.999999999971
+        }
+      }
+    },
+    {
+      "index": 8,
+      "opening": 0,
+      "white": "n5-300ms",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 142,
+      "search": {
+        "n5-300ms": {
+          "turns": 68,
+          "depth": 169,
+          "nodes": 65715,
+          "ms": 20825.100000000093
+        }
+      }
+    },
+    {
+      "index": 9,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n5-300ms",
+      "score": 1,
+      "reason": "mate",
+      "moves": 63,
+      "search": {
+        "n5-300ms": {
+          "turns": 28,
+          "depth": 45,
+          "nodes": 10783,
+          "ms": 8537.600000000006
+        }
+      }
+    },
+    {
+      "index": 10,
+      "opening": 0,
+      "white": "n5-1000ms",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 71,
+      "search": {
+        "n5-1000ms": {
+          "turns": 33,
+          "depth": 70,
+          "nodes": 48303,
+          "ms": 32104.20000000001
+        }
+      }
+    },
+    {
+      "index": 11,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n5-1000ms",
+      "score": 0,
+      "reason": "mate",
+      "moves": 88,
+      "search": {
+        "n5-1000ms": {
+          "turns": 41,
+          "depth": 86,
+          "nodes": 56854,
+          "ms": 40022.30000000005
+        }
+      }
+    },
+    {
+      "index": 12,
+      "opening": 1,
+      "white": "n4-100ms",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 70,
+      "search": {
+        "n4-100ms": {
+          "turns": 32,
+          "depth": 47,
+          "nodes": 7432,
+          "ms": 3433
+        }
+      }
+    },
+    {
+      "index": 13,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "n4-100ms",
+      "score": 1,
+      "reason": "mate",
+      "moves": 85,
+      "search": {
+        "n4-100ms": {
+          "turns": 39,
+          "depth": 62,
+          "nodes": 14254,
+          "ms": 4090.400000000169
+        }
+      }
+    },
+    {
+      "index": 14,
+      "opening": 1,
+      "white": "n4-300ms",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 54,
+      "search": {
+        "n4-300ms": {
+          "turns": 24,
+          "depth": 48,
+          "nodes": 18317,
+          "ms": 7277.399999999936
+        }
+      }
+    },
+    {
+      "index": 15,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "n4-300ms",
+      "score": 0,
+      "reason": "mate",
+      "moves": 134,
+      "search": {
+        "n4-300ms": {
+          "turns": 64,
+          "depth": 142,
+          "nodes": 58355,
+          "ms": 19132.50000000003
+        }
+      }
+    },
+    {
+      "index": 16,
+      "opening": 1,
+      "white": "n4-1000ms",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 71,
+      "search": {
+        "n4-1000ms": {
+          "turns": 33,
+          "depth": 94,
+          "nodes": 96333,
+          "ms": 31164.500000000146
+        }
+      }
+    },
+    {
+      "index": 17,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "n4-1000ms",
+      "score": 0,
+      "reason": "mate",
+      "moves": 102,
+      "search": {
+        "n4-1000ms": {
+          "turns": 48,
+          "depth": 158,
+          "nodes": 170879,
+          "ms": 47120.900000000285
+        }
+      }
+    },
+    {
+      "index": 18,
+      "opening": 1,
+      "white": "n5-100ms",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n5-100ms": {
+          "turns": 87,
+          "depth": 140,
+          "nodes": 20626,
+          "ms": 9183.10000000021
+        }
+      }
+    },
+    {
+      "index": 19,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "n5-100ms",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n5-100ms": {
+          "turns": 87,
+          "depth": 187,
+          "nodes": 31333,
+          "ms": 8962.200000000186
+        }
+      }
+    },
+    {
+      "index": 20,
+      "opening": 1,
+      "white": "n5-300ms",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 157,
+      "search": {
+        "n5-300ms": {
+          "turns": 76,
+          "depth": 171,
+          "nodes": 54512,
+          "ms": 22825.999999999825
+        }
+      }
+    },
+    {
+      "index": 21,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "n5-300ms",
+      "score": 0,
+      "reason": "mate",
+      "moves": 64,
+      "search": {
+        "n5-300ms": {
+          "turns": 29,
+          "depth": 52,
+          "nodes": 12146,
+          "ms": 8661.900000000081
+        }
+      }
+    },
+    {
+      "index": 22,
+      "opening": 1,
+      "white": "n5-1000ms",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 72,
+      "search": {
+        "n5-1000ms": {
+          "turns": 33,
+          "depth": 70,
+          "nodes": 50562,
+          "ms": 33228.499999999825
+        }
+      }
+    },
+    {
+      "index": 23,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "n5-1000ms",
+      "score": 1,
+      "reason": "mate",
+      "moves": 71,
+      "search": {
+        "n5-1000ms": {
+          "turns": 32,
+          "depth": 82,
+          "nodes": 68929,
+          "ms": 32049.19999999978
+        }
+      }
+    },
+    {
+      "index": 24,
+      "opening": 2,
+      "white": "n4-100ms",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n4-100ms": {
+          "turns": 87,
+          "depth": 168,
+          "nodes": 32279,
+          "ms": 9400.199999999953
+        }
+      }
+    },
+    {
+      "index": 25,
+      "opening": 2,
+      "white": "sf-elo",
+      "black": "n4-100ms",
+      "score": 1,
+      "reason": "mate",
+      "moves": 89,
+      "search": {
+        "n4-100ms": {
+          "turns": 41,
+          "depth": 76,
+          "nodes": 18634,
+          "ms": 4189.000000000349
+        }
+      }
+    },
+    {
+      "index": 26,
+      "opening": 2,
+      "white": "n4-300ms",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n4-300ms": {
+          "turns": 87,
+          "depth": 246,
+          "nodes": 165230,
+          "ms": 26410.500000000087
+        }
+      }
+    },
+    {
+      "index": 27,
+      "opening": 2,
+      "white": "sf-elo",
+      "black": "n4-300ms",
+      "score": 1,
+      "reason": "mate",
+      "moves": 63,
+      "search": {
+        "n4-300ms": {
+          "turns": 28,
+          "depth": 53,
+          "nodes": 20661,
+          "ms": 8587.099999999948
+        }
+      }
+    },
+    {
+      "index": 28,
+      "opening": 2,
+      "white": "n4-1000ms",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n4-1000ms": {
+          "turns": 87,
+          "depth": 314,
+          "nodes": 688174,
+          "ms": 87135.00000000061
+        }
+      }
+    },
+    {
+      "index": 29,
+      "opening": 2,
+      "white": "sf-elo",
+      "black": "n4-1000ms",
+      "score": 0,
+      "reason": "mate",
+      "moves": 58,
+      "search": {
+        "n4-1000ms": {
+          "turns": 26,
+          "depth": 75,
+          "nodes": 131034,
+          "ms": 25094.90000000014
+        }
+      }
+    },
+    {
+      "index": 30,
+      "opening": 2,
+      "white": "n5-100ms",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 153,
+      "search": {
+        "n5-100ms": {
+          "turns": 74,
+          "depth": 133,
+          "nodes": 18646,
+          "ms": 7593.900000000052
+        }
+      }
+    },
+    {
+      "index": 31,
+      "opening": 2,
+      "white": "sf-elo",
+      "black": "n5-100ms",
+      "score": 0,
+      "reason": "mate",
+      "moves": 72,
+      "search": {
+        "n5-100ms": {
+          "turns": 33,
+          "depth": 50,
+          "nodes": 10271,
+          "ms": 3253.9000000006054
+        }
+      }
+    },
+    {
+      "index": 32,
+      "opening": 2,
+      "white": "n5-300ms",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n5-300ms": {
+          "turns": 87,
+          "depth": 260,
+          "nodes": 142501,
+          "ms": 26177.800000001094
+        }
+      }
+    },
+    {
+      "index": 33,
+      "opening": 2,
+      "white": "sf-elo",
+      "black": "n5-300ms",
+      "score": 0,
+      "reason": "mate",
+      "moves": 120,
+      "search": {
+        "n5-300ms": {
+          "turns": 57,
+          "depth": 133,
+          "nodes": 39659,
+          "ms": 16858.800000000105
+        }
+      }
+    },
+    {
+      "index": 34,
+      "opening": 2,
+      "white": "n5-1000ms",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 63,
+      "search": {
+        "n5-1000ms": {
+          "turns": 29,
+          "depth": 82,
+          "nodes": 95861,
+          "ms": 28030.50000000035
+        }
+      }
+    },
+    {
+      "index": 35,
+      "opening": 2,
+      "white": "sf-elo",
+      "black": "n5-1000ms",
+      "score": 0,
+      "reason": "mate",
+      "moves": 44,
+      "search": {
+        "n5-1000ms": {
+          "turns": 19,
+          "depth": 52,
+          "nodes": 46394,
+          "ms": 18048.700000000186
+        }
+      }
+    },
+    {
+      "index": 36,
+      "opening": 3,
+      "white": "n4-100ms",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 170,
+      "search": {
+        "n4-100ms": {
+          "turns": 82,
+          "depth": 183,
+          "nodes": 34887,
+          "ms": 8542.700000000128
+        }
+      }
+    },
+    {
+      "index": 37,
+      "opening": 3,
+      "white": "sf-elo",
+      "black": "n4-100ms",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n4-100ms": {
+          "turns": 87,
+          "depth": 233,
+          "nodes": 99472,
+          "ms": 8810.199999999255
+        }
+      }
+    },
+    {
+      "index": 38,
+      "opening": 3,
+      "white": "n4-300ms",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 83,
+      "search": {
+        "n4-300ms": {
+          "turns": 39,
+          "depth": 82,
+          "nodes": 70824,
+          "ms": 11489.899999999674
+        }
+      }
+    },
+    {
+      "index": 39,
+      "opening": 3,
+      "white": "sf-elo",
+      "black": "n4-300ms",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n4-300ms": {
+          "turns": 87,
+          "depth": 251,
+          "nodes": 128464,
+          "ms": 26423.10000000021
+        }
+      }
+    },
+    {
+      "index": 40,
+      "opening": 3,
+      "white": "n4-1000ms",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 59,
+      "search": {
+        "n4-1000ms": {
+          "turns": 27,
+          "depth": 73,
+          "nodes": 147804,
+          "ms": 25500.300000000512
+        }
+      }
+    },
+    {
+      "index": 41,
+      "opening": 3,
+      "white": "sf-elo",
+      "black": "n4-1000ms",
+      "score": 0,
+      "reason": "mate",
+      "moves": 90,
+      "search": {
+        "n4-1000ms": {
+          "turns": 42,
+          "depth": 122,
+          "nodes": 242267,
+          "ms": 40164.10000000091
+        }
+      }
+    },
+    {
+      "index": 42,
+      "opening": 3,
+      "white": "n5-100ms",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 49,
+      "search": {
+        "n5-100ms": {
+          "turns": 22,
+          "depth": 24,
+          "nodes": 3349,
+          "ms": 2176.2000000000116
+        }
+      }
+    },
+    {
+      "index": 43,
+      "opening": 3,
+      "white": "sf-elo",
+      "black": "n5-100ms",
+      "score": 0,
+      "reason": "mate",
+      "moves": 64,
+      "search": {
+        "n5-100ms": {
+          "turns": 29,
+          "depth": 40,
+          "nodes": 9247,
+          "ms": 2842.600000000675
+        }
+      }
+    },
+    {
+      "index": 44,
+      "opening": 3,
+      "white": "n5-300ms",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n5-300ms": {
+          "turns": 87,
+          "depth": 275,
+          "nodes": 167120,
+          "ms": 26198.10000000114
+        }
+      }
+    },
+    {
+      "index": 45,
+      "opening": 3,
+      "white": "sf-elo",
+      "black": "n5-300ms",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n5-300ms": {
+          "turns": 87,
+          "depth": 276,
+          "nodes": 107453,
+          "ms": 26336.400000000314
+        }
+      }
+    },
+    {
+      "index": 46,
+      "opening": 3,
+      "white": "n5-1000ms",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 175,
+      "search": {
+        "n5-1000ms": {
+          "turns": 85,
+          "depth": 351,
+          "nodes": 1041776,
+          "ms": 83184.60000000126
+        }
+      }
+    },
+    {
+      "index": 47,
+      "opening": 3,
+      "white": "sf-elo",
+      "black": "n5-1000ms",
+      "score": 0,
+      "reason": "mate",
+      "moves": 48,
+      "search": {
+        "n5-1000ms": {
+          "turns": 21,
+          "depth": 61,
+          "nodes": 56755,
+          "ms": 19916.300000000163
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,159 @@
+[Event "Piloto Android · meta de 2000 Elo"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "Stockfish.js 18 Lite · Android de entrada"]
+[Black "Stockfish 18 · UCI_Elo 2000"]
+[Result "1-0"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Bxc6 dxc6 5. a4 Bg4 6. d3 Bh5 7. a5 Bd6 8. Nbd2 c5 9. Nf1 Ne7 10. Ng3 Bg4 11. h3 Bxf3 12. Qxf3 Qc8 13. Nf5 Rg8 14. Nxe7 Kxe7 15. Qh5 h6 16. f4 f6 17. O-O Qe6 18. f5 Qf7 19. Qe2 b5 20. axb6 Rgc8 21. b7 c4 22. bxc8=Q cxd3 23. Qxc7+ Bxc7 24. Qxd3 a5 25. Be3 Kf8 26. c4 Qe7 27. Qc2 Bb8 28. c5 Qc7 29. b4 Kg8 30. Rfb1 Ba7 31. Rxa5 Kh7 32. Raa1 Qd8 33. Kh2 Qc7 34. b5 Qd8 35. b6 Qd4 36. Bxd4 Rc8 37. bxa7 Rd8 38. c6 Rd6 39. Be3 Rd4 40. Rb8 Rd6 41. a8=Q Rd1 42. Rh8# 1-0
+
+[Event "Piloto Android · meta de 2000 Elo"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "Stockfish 18 · UCI_Elo 2000"]
+[Black "Stockfish.js 18 Lite · Android de entrada"]
+[Result "0-1"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Be2 d5 5. exd5 Qxd5 6. d3 Be6 7. Ng5 Bf5 8. Bh5 g6 9. Nc3 Qd7 10. Bf3 h6 11. Nge4 Nd4 12. Be3 O-O-O 13. O-O g5 14. Nd2 Ne7 15. Bxd4 exd4 16. Nce4 Ng6 17. Re1 Bxe4 18. dxe4 Ne5 19. Nc4 Nxf3+ 20. Qxf3 Bb4 21. Ne5 Qe6 22. c3 Bxc3 23. bxc3 Qxe5 24. cxd4 Rxd4 25. Rac1 Rd7 26. Qh5 Re8 27. g3 Qe6 28. a4 Rd4 29. a5 Qg6 30. Qf3 Re7 31. e5 Qe6 32. Qa3 Kb8 33. Re3 Rd5 34. Rd3 Rxe5 35. Rd8+ Ka7 36. h3 Rb5 37. Rf8 Qe5 38. Qd3 Rd5 39. Qc4 Rxa5 40. Qg4 Ra1 41. Rxa1 Qxa1+ 42. Kh2 Qf6 43. Ra8+ Kxa8 44. Qf4 gxf4 45. Kg1 fxg3 46. fxg3 Re2 47. Kh1 Qa1# 0-1
+
+[Event "Piloto Android · meta de 2000 Elo"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "Stockfish.js 18 Lite · Android de entrada"]
+[Black "Stockfish 18 · UCI_Elo 2000"]
+[Result "1-0"]
+
+1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Nf3 Bb4 5. e3 c5 6. cxd5 exd5 7. dxc5 Bxc5 8. a3 a5 9. b3 Nc6 10. Bb5 O-O 11. Bb2 d4 12. Na4 Ba7 13. Bxc6 dxe3 14. Qxd8 exf2+ 15. Ke2 f1=R 16. Qxf8+ Kxf8 17. Rhxf1 Be6 18. Bxf6 bxc6 19. Bd4 Bd5 20. Bxa7 Kg8 21. Bg1 Rb8 22. Kd2 Rb7 23. Nd4 Bxg2 24. Rfe1 h6 25. Nc5 Rb5 26. Nxb5 cxb5 27. Kc3 f5 28. b4 g6 29. bxa5 Kh7 30. Kb4 g5 31. Rad1 Bf3 32. Rd7+ Kg6 33. a6 Bb7 34. axb7 f4 35. b8=Q Kf5 36. Qc8 Kg4 37. Rd6+ Kh4 38. Rxh6# 1-0
+
+[Event "Piloto Android · meta de 2000 Elo"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "Stockfish 18 · UCI_Elo 2000"]
+[Black "Stockfish.js 18 Lite · Android de entrada"]
+[Result "0-1"]
+
+1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. cxd5 exd5 5. e3 Bd6 6. Bb5+ c6 7. Ba4 O-O 8. Bd2 Re8 9. Bc2 Nbd7 10. Nge2 b5 11. Ng3 g6 12. Rc1 b4 13. Na4 Ba6 14. Bb1 Rc8 15. b3 c5 16. Ne2 c4 17. O-O c3 18. Be1 Bxh2+ 19. Kxh2 Ng4+ 20. Kh3 Qg5 21. Bd3 Bxd3 22. Ng3 Nxe3 23. Nxc3 Nxd1 24. Kh2 Qxc1 25. Nf5 Bxf1 26. Ne2 Bxe2 27. Kg1 gxf5 28. g4 Kg7 29. Bc3 Rxc3 30. Kg2 Nxf2 31. gxf5 Qh1+ 32. Kxf2 Qf1# 0-1
+
+[Event "Piloto Android · meta de 2000 Elo"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "Stockfish.js 18 Lite · Android de entrada"]
+[Black "Stockfish 18 · UCI_Elo 2000"]
+[Result "1-0"]
+
+1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 g6 5. h3 a6 6. Nc3 Qc7 7. Nd5 Qa5+ 8. Qd2 Qxd2+ 9. Bxd2 Ra7 10. Be3 Bh6 11. f4 b5 12. Nxb5 Rd7 13. Bd4 e5 14. Nxd6+ Rxd6 15. Bxe5 Ne7 16. Bxd6 Bb7 17. Nf6+ Kd8 18. Bxb8 Nc6 19. Rd1+ Kc8 20. Bd6 Nb4 21. Bxb4 g5 22. Be2 Bg7 23. Bc3 h5 24. fxg5 Re8 25. Nxe8 Bxe4 26. Nd6+ Kc7 27. Nxe4 Bxc3+ 28. bxc3 Kb7 29. Rf1 Ka8 30. Rxf7 Kb8 31. Rd8# 1-0
+
+[Event "Piloto Android · meta de 2000 Elo"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "Stockfish 18 · UCI_Elo 2000"]
+[Black "Stockfish.js 18 Lite · Android de entrada"]
+[Result "0-1"]
+
+1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. c3 Nf6 5. Qc2 dxc3 6. b3 g6 7. Be2 Bg7 8. O-O Nc6 9. Be3 Ng4 10. Nxc3 Nxe3 11. fxe3 Bd7 12. Rac1 Rc8 13. Bc4 O-O 14. Qd2 Qa5 15. Rfd1 Ne5 16. Nd5 Qd8 17. Nxe5 Bxe5 18. Be2 Rxc1 19. Qxc1 e6 20. Nf4 Qb6 21. Kf1 Rc8 22. Qd2 Qc6 23. Qb4 Qc3 24. Nd3 Qxb4 25. Nxb4 Bxh2 26. Nd3 Bg3 27. Bf3 Rc3 28. a4 Rxb3 29. e5 Bxa4 30. Be2 Ra3 31. exd6 Bxd6 32. Rc1 Ra2 33. Nf2 b6 34. Bc4 Rc2 35. Rd1 Rxf2+ 36. Kg1 Bxd1 37. Kxf2 Ba4 38. Be2 Kf8 39. Bd3 g5 40. Be2 f5 41. Bf3 g4 42. Bb7 h6 43. Kf1 Bc5 44. Ba6 f4 45. Bd3 fxe3 46. Be4 Bb5+ 47. Ke1 Bb4+ 48. Kd1 e2+ 49. Kc2 e1=Q 50. Bh7 Bc3 51. g3 Qd2+ 52. Kb3 Qb2# 0-1
+
+[Event "Piloto Android · meta de 2000 Elo"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "Stockfish.js 18 Lite · Android de entrada"]
+[Black "Stockfish 18 · UCI_Elo 2000"]
+[Result "1-0"]
+
+1. d4 Nf6 2. c4 g6 3. Nc3 Bg7 4. e4 d6 5. Be2 O-O 6. h4 c5 7. d5 a6 8. g4 e6 9. g5 Nh5 10. Bxh5 gxh5 11. Nge2 Qa5 12. O-O Nd7 13. f4 Nb6 14. Ng3 Nxc4 15. Nxh5 Bxc3 16. bxc3 f5 17. gxf6 exd5 18. Qxd5+ Be6 19. Qg5+ Kh8 20. Qg7# 1-0
+
+[Event "Piloto Android · meta de 2000 Elo"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "Stockfish 18 · UCI_Elo 2000"]
+[Black "Stockfish.js 18 Lite · Android de entrada"]
+[Result "0-1"]
+
+1. d4 Nf6 2. c4 g6 3. Nc3 Bg7 4. e4 d6 5. Bf4 O-O 6. Qd2 e5 7. dxe5 dxe5 8. Qxd8 Rxd8 9. Bg5 Na6 10. Nd5 Rd6 11. f3 c6 12. Bxf6 Bxf6 13. Ne3 Be6 14. g3 Bg5 15. Nc2 Bd2+ 16. Kf2 Ba5 17. Be2 Rd2 18. Ne3 Rxb2 19. Nd1 Rc2 20. Ne3 Bb6 21. a4 Rc3 22. a5 Bxe3+ 23. Kf1 Rd8 24. h3 Rc2 25. Kg2 Nc5 26. g4 Kf8 27. Kf1 Rb2 28. h4 Nb3 29. Ra4 Ke7 30. Nh3 Rdd2 31. a6 Rb1+ 32. Kg2 Rxe2+ 33. Kg3 Rxh1 34. axb7 Rg1+ 35. Nxg1 Bf4+ 36. Kh3 Rh2# 0-1
+
+[Event "Piloto Android · meta de 2000 Elo"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "Stockfish.js 18 Lite · Android de entrada"]
+[Black "Stockfish 18 · UCI_Elo 2000"]
+[Result "1-0"]
+
+1. e4 e6 2. d4 d5 3. Nc3 Nf6 4. Bg5 dxe4 5. Nxe4 Nc6 6. Nf3 Bb4+ 7. c3 Ba5 8. Bd3 Rg8 9. Bh4 h6 10. Nxf6+ gxf6 11. O-O Qe7 12. b4 Bb6 13. Re1 a6 14. d5 Rxg2+ 15. Kxg2 Ba7 16. dxc6 h5 17. Be4 b5 18. Kh1 e5 19. Qd2 Bh3 20. Rad1 Bb6 21. Qh6 Qd8 22. Qh8+ Ke7 23. Qxf6+ Ke8 24. Qh8# 1-0
+
+[Event "Piloto Android · meta de 2000 Elo"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "Stockfish 18 · UCI_Elo 2000"]
+[Black "Stockfish.js 18 Lite · Android de entrada"]
+[Result "0-1"]
+
+1. e4 e6 2. d4 d5 3. Nc3 Nf6 4. exd5 exd5 5. Bg5 Be7 6. Be2 h6 7. Bxf6 Bxf6 8. a3 O-O 9. h3 c5 10. dxc5 Qa5 11. Qd2 Qxc5 12. Nf3 Rd8 13. O-O Nc6 14. Rad1 Bf5 15. Bd3 Be4 16. Na4 Qf8 17. Qe3 Re8 18. c4 Rad8 19. Qf4 Re6 20. cxd5 Bxd5 21. Bf5 Red6 22. Bb1 Re6 23. Bf5 Red6 24. Bb1 b5 25. Nc3 Bxc3 26. bxc3 Rf6 27. Qc7 Bxf3 28. gxf3 Rc8 29. Qg3 Qxa3 30. Rfe1 Qxc3 31. Qc7 Rf8 32. Re3 Qc5 33. h4 b4 34. Be4 a5 35. Red3 Qe5 36. Qxe5 Nxe5 37. Rd5 Nxf3+ 38. Kf1 Rf4 39. Rd8 Rxe4 40. Rxf8+ Kxf8 41. Rc1 Nxh4 42. Ra1 b3 43. Rb1 Re8 44. Rxb3 g6 45. Kg1 Kg7 46. Kf1 Kg8 47. Ra3 Nf5 48. Rxa5 Nh4 49. Ra1 Kg7 50. Rc1 Rb8 51. Rc4 Rb1+ 52. Ke2 Rb2+ 53. Kd3 Nf5 54. Rf4 Rb8 55. Ke4 Rb3 56. Kd5 Ra3 57. Rb4 Ra5+ 58. Ke4 h5 59. f3 Ra8 60. Kf4 f6 61. Rc4 Kh6 62. Rb4 Ra3 63. Rc4 Ra6 64. Re4 Rd6 65. Rb4 Rd3 66. Rc4 Rb3 67. Ra4 Rb2 68. Re4 Rh2 69. Rb4 Rh4# 0-1
+
+[Event "Piloto Android · meta de 2000 Elo"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "Stockfish.js 18 Lite · Android de entrada"]
+[Black "Stockfish 18 · UCI_Elo 2000"]
+[Result "1-0"]
+
+1. c4 e5 2. Nc3 Nf6 3. g3 d5 4. cxd5 Bc5 5. Nf3 Qe7 6. Bg2 O-O 7. d4 Bxd4 8. Nxd4 exd4 9. Qxd4 Nbd7 10. Bf4 c5 11. dxc6 bxc6 12. Bd6 Qe8 13. Bxc6 Rb8 14. Bxb8 Qe6 15. Bxd7 Nxd7 16. Bxa7 Bb7 17. O-O-O Bxh1 18. Qxd7 Qe4 19. Nxe4 h6 20. Rxh1 f5 21. Nc3 f4 22. Bd4 Rf7 23. Qd5 g5 24. g4 h5 25. Qxg5+ Rg7 26. Qxg7# 1-0
+
+[Event "Piloto Android · meta de 2000 Elo"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "Stockfish 18 · UCI_Elo 2000"]
+[Black "Stockfish.js 18 Lite · Android de entrada"]
+[Result "0-1"]
+
+1. c4 e5 2. Nc3 Nf6 3. g3 d5 4. Bg2 d4 5. Na4 a5 6. b3 Ra6 7. Qc2 Nc6 8. Qb1 h6 9. a3 Be7 10. e3 O-O 11. Ne2 Bg4 12. Ra2 Nh7 13. f3 Bh5 14. d3 dxe3 15. Bxe3 Bg6 16. Qd1 Qxd3 17. Qxd3 Bxd3 18. Nec3 Nf6 19. Bc5 Bg6 20. Kf2 Rd8 21. Nb5 Ne8 22. Rc1 Bg5 23. Re1 f5 24. Kg1 Bf7 25. Rae2 Bf6 26. Rb2 Raa8 27. Bf2 h5 28. Bh3 e4 29. Rbe2 Ne5 30. Kf1 Nxf3 31. Bxf5 c6 32. Bxe4 Nxe1 33. Nb6 Nd3 34. Bxd3 Rxd3 35. Re1 Rad8 36. Bc5 cxb5 37. cxb5 Rxb3 38. Bf2 Rxb5 39. Kg1 Re5 40. Rc1 Re6 41. Kf1 Bg5 42. Rb1 Nd6 43. Rd1 Ree8 44. Bg1 Nf5 45. Re1 Rxe1+ 46. Kxe1 Bf6 47. Bc5 h4 48. Bf2 Nxg3 49. Bxg3 hxg3 50. h3 g2 51. Kf2 Rd2+ 52. Ke3 g1=Q+ 53. Kxd2 Bh5 54. h4 Qf2+ 55. Kd3 Qe2# 0-1
+
+[Event "Piloto Android · meta de 2000 Elo"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "Stockfish.js 18 Lite · Android de entrada"]
+[Black "Stockfish 18 · UCI_Elo 2000"]
+[Result "1-0"]
+
+1. d4 Nf6 2. c4 e6 3. Nc3 Bb4 4. e3 O-O 5. Bd3 c5 6. Ne2 d6 7. Bd2 cxd4 8. exd4 Bxc3 9. bxc3 e5 10. O-O h6 11. Qc1 Ne8 12. f4 f5 13. fxe5 dxe5 14. c5 Be6 15. Rb1 Qe7 16. dxe5 Bxa2 17. Rb2 Be6 18. Nf4 Qxc5+ 19. Be3 Qxe5 20. Rb5 Qf6 21. Bd4 Qf7 22. Nxe6 Qxe6 23. Bxf5 Qa6 24. Bh7+ Kxh7 25. Rxf8 Qg6 26. Qb1 Qxb1+ 27. Rxb1 Nc7 28. Rxb7 Ne6 29. Rfxb8 Rxb8 30. Rxb8 Nf4 31. Kh1 Ne2 32. Re8 Nc1 33. Re1 Nd3 34. Re7 a5 35. Rxg7+ Kh8 36. Rg3+ Ne5 37. Bxe5+ Kh7 38. Rg7+ Kh8 39. Rd7+ Kg8 40. c4 h5 41. c5 h4 42. c6 Kf8 43. c7 Ke8 44. c8=Q# 1-0
+
+[Event "Piloto Android · meta de 2000 Elo"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "Stockfish 18 · UCI_Elo 2000"]
+[Black "Stockfish.js 18 Lite · Android de entrada"]
+[Result "0-1"]
+
+1. d4 Nf6 2. c4 e6 3. Nc3 Bb4 4. Qc2 d5 5. e3 c5 6. dxc5 Bxc5 7. Nf3 Nc6 8. a3 d4 9. Na4 Be7 10. exd4 Nxd4 11. Qd1 e5 12. Be2 Nxe2 13. Qxd8+ Bxd8 14. Kxe2 O-O 15. Be3 Nd7 16. Ng5 h6 17. Ne4 f5 18. Nd6 f4 19. Bc5 e4 20. Bd4 f3+ 21. Kf1 Bc7 22. Nxe4 Ne5 23. h4 fxg2+ 24. Kxg2 Bg4 25. Bxe5 Bf3+ 26. Kg1 Bxe5 27. Nec5 Bxh1 28. Kxh1 Rxf2 29. Re1 Rd8 30. b4 Rdd2 31. Kg1 Rg2+ 32. Kh1 Rh2+ 33. Kg1 Bd4+ 34. Kf1 Rh1# 0-1
+
+[Event "Piloto Android · meta de 2000 Elo"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "Stockfish.js 18 Lite · Android de entrada"]
+[Black "Stockfish 18 · UCI_Elo 2000"]
+[Result "1-0"]
+
+1. e4 c6 2. d4 d5 3. Nc3 dxe4 4. Nxe4 a5 5. Bd3 Nf6 6. Nxf6+ gxf6 7. Ne2 h5 8. O-O e6 9. c3 a4 10. Nf4 Bd6 11. Re1 Ra5 12. h4 Kf8 13. Be2 e5 14. dxe5 Rxe5 15. Qxa4 Qe7 16. Qd1 Bc7 17. Bd2 Bf5 18. Bf3 Rxe1+ 19. Qxe1 Qe5 20. Qe2 Qd6 21. Be3 Nd7 22. Bxh5 Be4 23. Rd1 Qe7 24. g3 f5 25. Bf3 Ne5 26. Bg2 Ng4 27. Bxe4 Qxe4 28. Bd4 Be5 29. f3 Rxh4 30. fxe4 Ne3 31. gxh4 Nxd1 32. Bxe5 Kg8 33. Bf6 Kh7 34. Qh5+ Kg8 35. Qh8# 1-0
+
+[Event "Piloto Android · meta de 2000 Elo"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "Stockfish 18 · UCI_Elo 2000"]
+[Black "Stockfish.js 18 Lite · Android de entrada"]
+[Result "0-1"]
+
+1. e4 c6 2. d4 d5 3. Nc3 dxe4 4. g4 e5 5. dxe5 Qxd1+ 6. Kxd1 Bxg4+ 7. Be2 Bf5 8. Ke1 Nd7 9. Bd2 Nxe5 10. Nd1 Nf6 11. Bc3 Bd6 12. Bd2 O-O 13. h4 Rfe8 14. h5 Nf3+ 15. Bxf3 exf3+ 16. Kf1 Bxc2 17. Be3 Bd3+ 18. Ke1 Bf5 19. h6 Ng4 20. hxg7 Nxe3 21. fxe3 Bg3+ 22. Nf2 Rad8 23. Nxf3 Rxe3+ 24. Kf1 Rxf3 25. Kg1 Bxf2+ 26. Kf1 Rd2 27. Kg2 Rg3+ 28. Kh2 Be1# 0-1

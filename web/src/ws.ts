@@ -1,4 +1,4 @@
-import { apiOrigin } from "./android";
+import { apiOrigin, stockfishRuntime } from "./android";
 import type { Fleet } from "@core/continuous";
 /**
  * Cliente WebSocket — mantém a conexão com o servidor aberta enquanto a
@@ -112,7 +112,8 @@ export function rejectBotTask(id: string): void {
 
 function announceBotBrowser(): void {
   if (socket?.readyState === WebSocket.OPEN) {
-    socket.send(JSON.stringify({ type: "bot-ready", token: botToken, visible: botVisible, reserveTasks: true, ...botOptions }));
+    socket.send(JSON.stringify({ type: "bot-ready", token: botToken, visible: botVisible, reserveTasks: true,
+      stockfish: stockfishRuntime, ...botOptions }));
   }
 }
 

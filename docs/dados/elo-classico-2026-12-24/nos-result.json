@@ -1,0 +1,4893 @@
+{
+  "engine": "Stockfish 18",
+  "openings": 4,
+  "maxPlies": 180,
+  "profiles": {
+    "n1": {
+      "level": "aleatorio"
+    },
+    "n2": {
+      "level": "capturador",
+      "maxNodes": 180
+    },
+    "n3": {
+      "level": "tatico",
+      "maxNodes": 1200
+    },
+    "n4-120": {
+      "level": "estrategista",
+      "maxNodes": 120,
+      "timed": true
+    },
+    "n4-950": {
+      "level": "estrategista",
+      "maxNodes": 950,
+      "timed": true
+    },
+    "n4-7000": {
+      "level": "estrategista",
+      "maxNodes": 7000,
+      "timed": true
+    },
+    "n4-20000": {
+      "level": "estrategista",
+      "maxNodes": 20000,
+      "timed": true
+    },
+    "n5-120": {
+      "level": "mestre",
+      "maxNodes": 120,
+      "timed": true
+    },
+    "n5-950": {
+      "level": "mestre",
+      "maxNodes": 950,
+      "timed": true
+    },
+    "n5-7000": {
+      "level": "mestre",
+      "maxNodes": 7000,
+      "timed": true
+    },
+    "n5-20000": {
+      "level": "mestre",
+      "maxNodes": 20000,
+      "timed": true
+    }
+  },
+  "android": false,
+  "completedGames": 220,
+  "games": 232,
+  "drawsAtLimit": 12,
+  "anchorElo": 1320,
+  "ratings": {
+    "n1": {
+      "elo": 511,
+      "low": 132,
+      "high": 889,
+      "games": 16,
+      "points": 0.5
+    },
+    "n2": {
+      "elo": 794,
+      "low": 509,
+      "high": 1078,
+      "games": 23,
+      "points": 7.5
+    },
+    "sf-prof1": {
+      "elo": 1554,
+      "low": 1351,
+      "high": 1756,
+      "games": 30,
+      "points": 29.5
+    },
+    "n3": {
+      "elo": 1091,
+      "low": 951,
+      "high": 1230,
+      "games": 51,
+      "points": 20
+    },
+    "n4-120": {
+      "elo": 776,
+      "low": 573,
+      "high": 979,
+      "games": 30,
+      "points": 1
+    },
+    "n4-950": {
+      "elo": 1324,
+      "low": 1192,
+      "high": 1456,
+      "games": 39,
+      "points": 21
+    },
+    "n4-7000": {
+      "elo": 1672,
+      "low": 1502,
+      "high": 1841,
+      "games": 31,
+      "points": 19
+    },
+    "n4-20000": {
+      "elo": 1756,
+      "low": 1561,
+      "high": 1950,
+      "games": 22,
+      "points": 14.5
+    },
+    "n5-120": {
+      "elo": 1123,
+      "low": 975,
+      "high": 1270,
+      "games": 31,
+      "points": 13.5
+    },
+    "n5-950": {
+      "elo": 1480,
+      "low": 1346,
+      "high": 1614,
+      "games": 40,
+      "points": 27.5
+    },
+    "n5-7000": {
+      "elo": 1830,
+      "low": 1650,
+      "high": 2010,
+      "games": 32,
+      "points": 24.5
+    },
+    "n5-20000": {
+      "elo": 1902,
+      "low": 1694,
+      "high": 2109,
+      "games": 22,
+      "points": 17.5
+    }
+  },
+  "ratingsAtLimitAsDraw": {
+    "n1": {
+      "elo": 614,
+      "low": 265,
+      "high": 963,
+      "games": 16,
+      "points": 0.5
+    },
+    "n2": {
+      "elo": 900,
+      "low": 653,
+      "high": 1148,
+      "games": 24,
+      "points": 8
+    },
+    "sf-prof1": {
+      "elo": 1516,
+      "low": 1338,
+      "high": 1694,
+      "games": 32,
+      "points": 30.5
+    },
+    "n3": {
+      "elo": 1154,
+      "low": 1034,
+      "high": 1274,
+      "games": 56,
+      "points": 22.5
+    },
+    "n4-120": {
+      "elo": 868,
+      "low": 694,
+      "high": 1043,
+      "games": 32,
+      "points": 2
+    },
+    "n4-950": {
+      "elo": 1348,
+      "low": 1225,
+      "high": 1472,
+      "games": 40,
+      "points": 21.5
+    },
+    "n4-7000": {
+      "elo": 1665,
+      "low": 1503,
+      "high": 1826,
+      "games": 32,
+      "points": 19.5
+    },
+    "n4-20000": {
+      "elo": 1761,
+      "low": 1572,
+      "high": 1950,
+      "games": 24,
+      "points": 15.5
+    },
+    "n5-120": {
+      "elo": 1165,
+      "low": 1029,
+      "high": 1300,
+      "games": 32,
+      "points": 14
+    },
+    "n5-950": {
+      "elo": 1501,
+      "low": 1371,
+      "high": 1631,
+      "games": 40,
+      "points": 27.5
+    },
+    "n5-7000": {
+      "elo": 1825,
+      "low": 1652,
+      "high": 1999,
+      "games": 32,
+      "points": 24.5
+    },
+    "n5-20000": {
+      "elo": 1886,
+      "low": 1688,
+      "high": 2085,
+      "games": 24,
+      "points": 18.5
+    }
+  },
+  "matches": [
+    {
+      "index": 0,
+      "opening": 0,
+      "white": "n1",
+      "black": "n2",
+      "score": 0,
+      "reason": "mate",
+      "moves": 24,
+      "search": {
+        "n1": {
+          "turns": 9,
+          "depth": 0,
+          "nodes": 0,
+          "ms": 12.621105999999827
+        },
+        "n2": {
+          "turns": 9,
+          "depth": 9,
+          "nodes": 365,
+          "ms": 54.176372999999785
+        }
+      }
+    },
+    {
+      "index": 1,
+      "opening": 0,
+      "white": "n2",
+      "black": "n1",
+      "score": 1,
+      "reason": "mate",
+      "moves": 49,
+      "search": {
+        "n2": {
+          "turns": 22,
+          "depth": 22,
+          "nodes": 882,
+          "ms": 125.85906200000045
+        },
+        "n1": {
+          "turns": 21,
+          "depth": 0,
+          "nodes": 0,
+          "ms": 14.272811000000047
+        }
+      }
+    },
+    {
+      "index": 2,
+      "opening": 0,
+      "white": "n1",
+      "black": "sf-prof1",
+      "score": 0,
+      "reason": "mate",
+      "moves": 44,
+      "search": {
+        "n1": {
+          "turns": 19,
+          "depth": 0,
+          "nodes": 0,
+          "ms": 23.015702000000374
+        }
+      }
+    },
+    {
+      "index": 3,
+      "opening": 0,
+      "white": "sf-prof1",
+      "black": "n1",
+      "score": 1,
+      "reason": "mate",
+      "moves": 53,
+      "search": {
+        "n1": {
+          "turns": 23,
+          "depth": 0,
+          "nodes": 0,
+          "ms": 23.24162599999977
+        }
+      }
+    },
+    {
+      "index": 4,
+      "opening": 0,
+      "white": "n2",
+      "black": "n3",
+      "score": 0,
+      "reason": "mate",
+      "moves": 68,
+      "search": {
+        "n2": {
+          "turns": 31,
+          "depth": 31,
+          "nodes": 443,
+          "ms": 54.70439899999951
+        },
+        "n3": {
+          "turns": 31,
+          "depth": 61,
+          "nodes": 3173,
+          "ms": 544.1542009999991
+        }
+      }
+    },
+    {
+      "index": 5,
+      "opening": 0,
+      "white": "n3",
+      "black": "n2",
+      "score": 1,
+      "reason": "mate",
+      "moves": 55,
+      "search": {
+        "n3": {
+          "turns": 25,
+          "depth": 49,
+          "nodes": 2651,
+          "ms": 516.5418559999994
+        },
+        "n2": {
+          "turns": 24,
+          "depth": 24,
+          "nodes": 459,
+          "ms": 43.170952000000625
+        }
+      }
+    },
+    {
+      "index": 6,
+      "opening": 0,
+      "white": "n2",
+      "black": "sf-prof1",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n2": {
+          "turns": 87,
+          "depth": 87,
+          "nodes": 797,
+          "ms": 55.05914299999881
+        }
+      }
+    },
+    {
+      "index": 7,
+      "opening": 0,
+      "white": "sf-prof1",
+      "black": "n2",
+      "score": 1,
+      "reason": "mate",
+      "moves": 47,
+      "search": {
+        "n2": {
+          "turns": 20,
+          "depth": 20,
+          "nodes": 281,
+          "ms": 46.099468000001025
+        }
+      }
+    },
+    {
+      "index": 8,
+      "opening": 0,
+      "white": "n3",
+      "black": "sf-prof1",
+      "score": 0,
+      "reason": "mate",
+      "moves": 84,
+      "search": {
+        "n3": {
+          "turns": 39,
+          "depth": 78,
+          "nodes": 3087,
+          "ms": 414.3396189999994
+        }
+      }
+    },
+    {
+      "index": 9,
+      "opening": 0,
+      "white": "sf-prof1",
+      "black": "n3",
+      "score": 1,
+      "reason": "mate",
+      "moves": 35,
+      "search": {
+        "n3": {
+          "turns": 14,
+          "depth": 28,
+          "nodes": 1427,
+          "ms": 180.87105799999972
+        }
+      }
+    },
+    {
+      "index": 10,
+      "opening": 0,
+      "white": "n3",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 64,
+      "search": {
+        "n3": {
+          "turns": 29,
+          "depth": 58,
+          "nodes": 2870,
+          "ms": 311.6308310000004
+        }
+      }
+    },
+    {
+      "index": 11,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n3",
+      "score": 1,
+      "reason": "mate",
+      "moves": 39,
+      "search": {
+        "n3": {
+          "turns": 16,
+          "depth": 32,
+          "nodes": 1841,
+          "ms": 292.356053
+        }
+      }
+    },
+    {
+      "index": 12,
+      "opening": 0,
+      "white": "sf-prof1",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 39,
+      "search": {}
+    },
+    {
+      "index": 13,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "sf-prof1",
+      "score": 0,
+      "reason": "mate",
+      "moves": 68,
+      "search": {}
+    },
+    {
+      "index": 14,
+      "opening": 0,
+      "white": "n4-120",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 28,
+      "search": {
+        "n4-120": {
+          "turns": 11,
+          "depth": 12,
+          "nodes": 1320,
+          "ms": 231.42261299999973
+        }
+      }
+    },
+    {
+      "index": 15,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n4-120",
+      "score": 1,
+      "reason": "mate",
+      "moves": 23,
+      "search": {
+        "n4-120": {
+          "turns": 8,
+          "depth": 10,
+          "nodes": 960,
+          "ms": 164.99427200000082
+        }
+      }
+    },
+    {
+      "index": 16,
+      "opening": 0,
+      "white": "n4-120",
+      "black": "n3",
+      "score": 0,
+      "reason": "mate",
+      "moves": 84,
+      "search": {
+        "n4-120": {
+          "turns": 39,
+          "depth": 55,
+          "nodes": 4680,
+          "ms": 471.780291999999
+        },
+        "n3": {
+          "turns": 39,
+          "depth": 77,
+          "nodes": 4065,
+          "ms": 437.6182430000008
+        }
+      }
+    },
+    {
+      "index": 17,
+      "opening": 0,
+      "white": "n3",
+      "black": "n4-120",
+      "score": 1,
+      "reason": "mate",
+      "moves": 65,
+      "search": {
+        "n3": {
+          "turns": 30,
+          "depth": 59,
+          "nodes": 2612,
+          "ms": 336.7252170000015
+        },
+        "n4-120": {
+          "turns": 29,
+          "depth": 41,
+          "nodes": 3480,
+          "ms": 446.4498180000014
+        }
+      }
+    },
+    {
+      "index": 18,
+      "opening": 0,
+      "white": "n4-950",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 112,
+      "search": {
+        "n4-950": {
+          "turns": 53,
+          "depth": 109,
+          "nodes": 50350,
+          "ms": 7557.575009999993
+        }
+      }
+    },
+    {
+      "index": 19,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n4-950",
+      "score": 1,
+      "reason": "mate",
+      "moves": 103,
+      "search": {
+        "n4-950": {
+          "turns": 48,
+          "depth": 96,
+          "nodes": 45600,
+          "ms": 5705.072220999997
+        }
+      }
+    },
+    {
+      "index": 20,
+      "opening": 0,
+      "white": "n4-950",
+      "black": "n3",
+      "score": 1,
+      "reason": "mate",
+      "moves": 39,
+      "search": {
+        "n4-950": {
+          "turns": 17,
+          "depth": 32,
+          "nodes": 15255,
+          "ms": 2423.671641000001
+        },
+        "n3": {
+          "turns": 16,
+          "depth": 32,
+          "nodes": 1368,
+          "ms": 243.1161710000015
+        }
+      }
+    },
+    {
+      "index": 21,
+      "opening": 0,
+      "white": "n3",
+      "black": "n4-950",
+      "score": 0,
+      "reason": "mate",
+      "moves": 96,
+      "search": {
+        "n3": {
+          "turns": 45,
+          "depth": 90,
+          "nodes": 4010,
+          "ms": 478.52000600000156
+        },
+        "n4-950": {
+          "turns": 45,
+          "depth": 106,
+          "nodes": 41840,
+          "ms": 4839.629848000002
+        }
+      }
+    },
+    {
+      "index": 22,
+      "opening": 0,
+      "white": "n4-7000",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 123,
+      "search": {
+        "n4-7000": {
+          "turns": 59,
+          "depth": 191,
+          "nodes": 406019,
+          "ms": 45957.69454199997
+        }
+      }
+    },
+    {
+      "index": 23,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n4-7000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 90,
+      "search": {
+        "n4-7000": {
+          "turns": 42,
+          "depth": 120,
+          "nodes": 287056,
+          "ms": 32884.07647499997
+        }
+      }
+    },
+    {
+      "index": 24,
+      "opening": 0,
+      "white": "n4-20000",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 67,
+      "search": {
+        "n4-20000": {
+          "turns": 31,
+          "depth": 121,
+          "nodes": 591572,
+          "ms": 66378.22032200001
+        }
+      }
+    },
+    {
+      "index": 25,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n4-20000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 44,
+      "search": {
+        "n4-20000": {
+          "turns": 19,
+          "depth": 67,
+          "nodes": 360064,
+          "ms": 46968.395902000004
+        }
+      }
+    },
+    {
+      "index": 26,
+      "opening": 0,
+      "white": "n4-120",
+      "black": "n4-950",
+      "score": 0,
+      "reason": "mate",
+      "moves": 84,
+      "search": {
+        "n4-120": {
+          "turns": 39,
+          "depth": 69,
+          "nodes": 4680,
+          "ms": 664.4988709999907
+        },
+        "n4-950": {
+          "turns": 39,
+          "depth": 83,
+          "nodes": 36142,
+          "ms": 4770.102550999998
+        }
+      }
+    },
+    {
+      "index": 27,
+      "opening": 0,
+      "white": "n4-950",
+      "black": "n4-120",
+      "score": 1,
+      "reason": "mate",
+      "moves": 85,
+      "search": {
+        "n4-950": {
+          "turns": 40,
+          "depth": 86,
+          "nodes": 37096,
+          "ms": 3202.341112000002
+        },
+        "n4-120": {
+          "turns": 39,
+          "depth": 60,
+          "nodes": 4680,
+          "ms": 447.2901790000178
+        }
+      }
+    },
+    {
+      "index": 28,
+      "opening": 0,
+      "white": "n4-950",
+      "black": "n4-7000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 116,
+      "search": {
+        "n4-950": {
+          "turns": 55,
+          "depth": 142,
+          "nodes": 52250,
+          "ms": 4096.777367999988
+        },
+        "n4-7000": {
+          "turns": 55,
+          "depth": 214,
+          "nodes": 372081,
+          "ms": 29610.58950700009
+        }
+      }
+    },
+    {
+      "index": 29,
+      "opening": 0,
+      "white": "n4-7000",
+      "black": "n4-950",
+      "score": 1,
+      "reason": "mate",
+      "moves": 135,
+      "search": {
+        "n4-7000": {
+          "turns": 65,
+          "depth": 244,
+          "nodes": 442639,
+          "ms": 42544.986321000004
+        },
+        "n4-950": {
+          "turns": 64,
+          "depth": 168,
+          "nodes": 60800,
+          "ms": 5472.639687999996
+        }
+      }
+    },
+    {
+      "index": 30,
+      "opening": 0,
+      "white": "n4-7000",
+      "black": "n4-20000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 76,
+      "search": {
+        "n4-7000": {
+          "turns": 35,
+          "depth": 115,
+          "nodes": 245000,
+          "ms": 24568.579301000012
+        },
+        "n4-20000": {
+          "turns": 35,
+          "depth": 134,
+          "nodes": 654301,
+          "ms": 70065.45127300003
+        }
+      }
+    },
+    {
+      "index": 31,
+      "opening": 0,
+      "white": "n4-20000",
+      "black": "n4-7000",
+      "score": 1,
+      "reason": "mate",
+      "moves": 141,
+      "search": {
+        "n4-20000": {
+          "turns": 68,
+          "depth": 307,
+          "nodes": 1312248,
+          "ms": 100340.93984199998
+        },
+        "n4-7000": {
+          "turns": 67,
+          "depth": 278,
+          "nodes": 469000,
+          "ms": 34557.470452000016
+        }
+      }
+    },
+    {
+      "index": 32,
+      "opening": 0,
+      "white": "n5-120",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 122,
+      "search": {
+        "n5-120": {
+          "turns": 58,
+          "depth": 89,
+          "nodes": 6960,
+          "ms": 1358.1658409999727
+        }
+      }
+    },
+    {
+      "index": 33,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n5-120",
+      "score": 0,
+      "reason": "mate",
+      "moves": 74,
+      "search": {
+        "n5-120": {
+          "turns": 34,
+          "depth": 34,
+          "nodes": 4040,
+          "ms": 817.8580550000042
+        }
+      }
+    },
+    {
+      "index": 34,
+      "opening": 0,
+      "white": "n5-120",
+      "black": "n3",
+      "score": 0,
+      "reason": "mate",
+      "moves": 64,
+      "search": {
+        "n5-120": {
+          "turns": 29,
+          "depth": 33,
+          "nodes": 3480,
+          "ms": 707.6575440000306
+        },
+        "n3": {
+          "turns": 29,
+          "depth": 57,
+          "nodes": 4314,
+          "ms": 443.8758509999461
+        }
+      }
+    },
+    {
+      "index": 35,
+      "opening": 0,
+      "white": "n3",
+      "black": "n5-120",
+      "score": 1,
+      "reason": "mate",
+      "moves": 113,
+      "search": {
+        "n3": {
+          "turns": 54,
+          "depth": 107,
+          "nodes": 4512,
+          "ms": 471.1795150000544
+        },
+        "n5-120": {
+          "turns": 53,
+          "depth": 87,
+          "nodes": 6360,
+          "ms": 958.0231039999053
+        }
+      }
+    },
+    {
+      "index": 36,
+      "opening": 0,
+      "white": "n5-950",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 41,
+      "search": {
+        "n5-950": {
+          "turns": 18,
+          "depth": 38,
+          "nodes": 16193,
+          "ms": 3107.414233000134
+        }
+      }
+    },
+    {
+      "index": 37,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n5-950",
+      "score": 1,
+      "reason": "mate",
+      "moves": 73,
+      "search": {
+        "n5-950": {
+          "turns": 33,
+          "depth": 63,
+          "nodes": 31350,
+          "ms": 5978.52449500002
+        }
+      }
+    },
+    {
+      "index": 38,
+      "opening": 0,
+      "white": "n5-950",
+      "black": "n3",
+      "score": 1,
+      "reason": "mate",
+      "moves": 81,
+      "search": {
+        "n5-950": {
+          "turns": 38,
+          "depth": 78,
+          "nodes": 35186,
+          "ms": 6062.728301000025
+        },
+        "n3": {
+          "turns": 37,
+          "depth": 74,
+          "nodes": 5686,
+          "ms": 489.181219999984
+        }
+      }
+    },
+    {
+      "index": 39,
+      "opening": 0,
+      "white": "n3",
+      "black": "n5-950",
+      "score": 0,
+      "reason": "mate",
+      "moves": 50,
+      "search": {
+        "n3": {
+          "turns": 22,
+          "depth": 44,
+          "nodes": 3375,
+          "ms": 352.2827370000159
+        },
+        "n5-950": {
+          "turns": 22,
+          "depth": 44,
+          "nodes": 19996,
+          "ms": 4642.360967999994
+        }
+      }
+    },
+    {
+      "index": 40,
+      "opening": 0,
+      "white": "n5-7000",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 55,
+      "search": {
+        "n5-7000": {
+          "turns": 25,
+          "depth": 81,
+          "nodes": 163883,
+          "ms": 26763.86571699998
+        }
+      }
+    },
+    {
+      "index": 41,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n5-7000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 88,
+      "search": {
+        "n5-7000": {
+          "turns": 41,
+          "depth": 143,
+          "nodes": 274163,
+          "ms": 35590.22783200009
+        }
+      }
+    },
+    {
+      "index": 42,
+      "opening": 0,
+      "white": "n5-20000",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 38,
+      "search": {
+        "n5-20000": {
+          "turns": 16,
+          "depth": 65,
+          "nodes": 320000,
+          "ms": 72594.897978
+        }
+      }
+    },
+    {
+      "index": 43,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "n5-20000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 72,
+      "search": {
+        "n5-20000": {
+          "turns": 33,
+          "depth": 128,
+          "nodes": 640033,
+          "ms": 96929.89745000002
+        }
+      }
+    },
+    {
+      "index": 44,
+      "opening": 0,
+      "white": "n5-120",
+      "black": "n5-950",
+      "score": 0,
+      "reason": "mate",
+      "moves": 48,
+      "search": {
+        "n5-120": {
+          "turns": 21,
+          "depth": 27,
+          "nodes": 2520,
+          "ms": 503.1605500000296
+        },
+        "n5-950": {
+          "turns": 21,
+          "depth": 43,
+          "nodes": 19031,
+          "ms": 3484.088283999925
+        }
+      }
+    },
+    {
+      "index": 45,
+      "opening": 0,
+      "white": "n5-950",
+      "black": "n5-120",
+      "score": 1,
+      "reason": "mate",
+      "moves": 33,
+      "search": {
+        "n5-950": {
+          "turns": 14,
+          "depth": 28,
+          "nodes": 12399,
+          "ms": 2616.119383000012
+        },
+        "n5-120": {
+          "turns": 13,
+          "depth": 14,
+          "nodes": 1560,
+          "ms": 337.6532480000169
+        }
+      }
+    },
+    {
+      "index": 46,
+      "opening": 0,
+      "white": "n5-950",
+      "black": "n5-7000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 132,
+      "search": {
+        "n5-950": {
+          "turns": 63,
+          "depth": 156,
+          "nodes": 59850,
+          "ms": 10969.857894000132
+        },
+        "n5-7000": {
+          "turns": 63,
+          "depth": 218,
+          "nodes": 429790,
+          "ms": 77538.695401
+        }
+      }
+    },
+    {
+      "index": 47,
+      "opening": 0,
+      "white": "n5-7000",
+      "black": "n5-950",
+      "score": 1,
+      "reason": "mate",
+      "moves": 97,
+      "search": {
+        "n5-7000": {
+          "turns": 46,
+          "depth": 152,
+          "nodes": 309294,
+          "ms": 43338.724865000084
+        },
+        "n5-950": {
+          "turns": 45,
+          "depth": 104,
+          "nodes": 42750,
+          "ms": 6006.861515999917
+        }
+      }
+    },
+    {
+      "index": 48,
+      "opening": 0,
+      "white": "n5-7000",
+      "black": "n5-20000",
+      "score": 1,
+      "reason": "mate",
+      "moves": 171,
+      "search": {
+        "n5-7000": {
+          "turns": 83,
+          "depth": 313,
+          "nodes": 569704,
+          "ms": 69659.30317000029
+        },
+        "n5-20000": {
+          "turns": 82,
+          "depth": 379,
+          "nodes": 1640000,
+          "ms": 185764.78649000014
+        }
+      }
+    },
+    {
+      "index": 49,
+      "opening": 0,
+      "white": "n5-20000",
+      "black": "n5-7000",
+      "score": 0.5,
+      "reason": "empate",
+      "moves": 153,
+      "search": {
+        "n5-20000": {
+          "turns": 74,
+          "depth": 386,
+          "nodes": 1480000,
+          "ms": 166520.89957600017
+        },
+        "n5-7000": {
+          "turns": 73,
+          "depth": 315,
+          "nodes": 511000,
+          "ms": 58731.05295199991
+        }
+      }
+    },
+    {
+      "index": 50,
+      "opening": 0,
+      "white": "n4-120",
+      "black": "n5-120",
+      "score": 0,
+      "reason": "mate",
+      "moves": 40,
+      "search": {
+        "n4-120": {
+          "turns": 17,
+          "depth": 20,
+          "nodes": 2040,
+          "ms": 237.48352100004558
+        },
+        "n5-120": {
+          "turns": 17,
+          "depth": 17,
+          "nodes": 1959,
+          "ms": 543.8910920000635
+        }
+      }
+    },
+    {
+      "index": 51,
+      "opening": 0,
+      "white": "n5-120",
+      "black": "n4-120",
+      "score": 1,
+      "reason": "mate",
+      "moves": 107,
+      "search": {
+        "n5-120": {
+          "turns": 51,
+          "depth": 83,
+          "nodes": 6037,
+          "ms": 1310.8375449999585
+        },
+        "n4-120": {
+          "turns": 50,
+          "depth": 93,
+          "nodes": 6000,
+          "ms": 701.9365369999432
+        }
+      }
+    },
+    {
+      "index": 52,
+      "opening": 0,
+      "white": "n4-950",
+      "black": "n5-950",
+      "score": 1,
+      "reason": "mate",
+      "moves": 139,
+      "search": {
+        "n4-950": {
+          "turns": 67,
+          "depth": 184,
+          "nodes": 62730,
+          "ms": 5060.445120999793
+        },
+        "n5-950": {
+          "turns": 66,
+          "depth": 185,
+          "nodes": 62700,
+          "ms": 7035.4842460000655
+        }
+      }
+    },
+    {
+      "index": 53,
+      "opening": 0,
+      "white": "n5-950",
+      "black": "n4-950",
+      "score": 1,
+      "reason": "mate",
+      "moves": 79,
+      "search": {
+        "n5-950": {
+          "turns": 37,
+          "depth": 83,
+          "nodes": 34238,
+          "ms": 4320.601529000094
+        },
+        "n4-950": {
+          "turns": 36,
+          "depth": 92,
+          "nodes": 34200,
+          "ms": 2988.5482910000137
+        }
+      }
+    },
+    {
+      "index": 54,
+      "opening": 0,
+      "white": "n4-7000",
+      "black": "n5-7000",
+      "score": 1,
+      "reason": "mate",
+      "moves": 51,
+      "search": {
+        "n4-7000": {
+          "turns": 23,
+          "depth": 75,
+          "nodes": 147642,
+          "ms": 16535.289619999938
+        },
+        "n5-7000": {
+          "turns": 22,
+          "depth": 75,
+          "nodes": 154000,
+          "ms": 26970.710960000055
+        }
+      }
+    },
+    {
+      "index": 55,
+      "opening": 0,
+      "white": "n5-7000",
+      "black": "n4-7000",
+      "score": 1,
+      "reason": "mate",
+      "moves": 113,
+      "search": {
+        "n5-7000": {
+          "turns": 54,
+          "depth": 195,
+          "nodes": 366027,
+          "ms": 67178.01431400006
+        },
+        "n4-7000": {
+          "turns": 53,
+          "depth": 195,
+          "nodes": 371000,
+          "ms": 43607.62880099984
+        }
+      }
+    },
+    {
+      "index": 56,
+      "opening": 0,
+      "white": "n4-20000",
+      "black": "n5-20000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 120,
+      "search": {
+        "n4-20000": {
+          "turns": 57,
+          "depth": 269,
+          "nodes": 1140000,
+          "ms": 86862.83945900004
+        },
+        "n5-20000": {
+          "turns": 57,
+          "depth": 250,
+          "nodes": 1097881,
+          "ms": 123532.68386499974
+        }
+      }
+    },
+    {
+      "index": 57,
+      "opening": 0,
+      "white": "n5-20000",
+      "black": "n4-20000",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n5-20000": {
+          "turns": 87,
+          "depth": 492,
+          "nodes": 1740000,
+          "ms": 178262.63598300025
+        },
+        "n4-20000": {
+          "turns": 87,
+          "depth": 502,
+          "nodes": 1740000,
+          "ms": 130229.51472500002
+        }
+      }
+    },
+    {
+      "index": 58,
+      "opening": 1,
+      "white": "n1",
+      "black": "n2",
+      "score": 0,
+      "reason": "mate",
+      "moves": 108,
+      "search": {
+        "n1": {
+          "turns": 51,
+          "depth": 0,
+          "nodes": 0,
+          "ms": 26.36542400007602
+        },
+        "n2": {
+          "turns": 51,
+          "depth": 51,
+          "nodes": 1861,
+          "ms": 81.79358699981822
+        }
+      }
+    },
+    {
+      "index": 59,
+      "opening": 1,
+      "white": "n2",
+      "black": "n1",
+      "score": 1,
+      "reason": "mate",
+      "moves": 29,
+      "search": {
+        "n2": {
+          "turns": 12,
+          "depth": 12,
+          "nodes": 399,
+          "ms": 20.21733199985465
+        },
+        "n1": {
+          "turns": 11,
+          "depth": 0,
+          "nodes": 0,
+          "ms": 4.082114999939222
+        }
+      }
+    },
+    {
+      "index": 60,
+      "opening": 1,
+      "white": "n1",
+      "black": "sf-prof1",
+      "score": 0,
+      "reason": "mate",
+      "moves": 98,
+      "search": {
+        "n1": {
+          "turns": 46,
+          "depth": 0,
+          "nodes": 0,
+          "ms": 29.92956099990988
+        }
+      }
+    },
+    {
+      "index": 61,
+      "opening": 1,
+      "white": "sf-prof1",
+      "black": "n1",
+      "score": 1,
+      "reason": "mate",
+      "moves": 39,
+      "search": {
+        "n1": {
+          "turns": 16,
+          "depth": 0,
+          "nodes": 0,
+          "ms": 8.02136600005906
+        }
+      }
+    },
+    {
+      "index": 62,
+      "opening": 1,
+      "white": "n2",
+      "black": "n3",
+      "score": 0,
+      "reason": "mate",
+      "moves": 26,
+      "search": {
+        "n2": {
+          "turns": 10,
+          "depth": 10,
+          "nodes": 202,
+          "ms": 13.065915999934077
+        },
+        "n3": {
+          "turns": 10,
+          "depth": 19,
+          "nodes": 1349,
+          "ms": 170.4799639999983
+        }
+      }
+    },
+    {
+      "index": 63,
+      "opening": 1,
+      "white": "n3",
+      "black": "n2",
+      "score": 1,
+      "reason": "mate",
+      "moves": 73,
+      "search": {
+        "n3": {
+          "turns": 34,
+          "depth": 67,
+          "nodes": 3696,
+          "ms": 296.5682870000019
+        },
+        "n2": {
+          "turns": 33,
+          "depth": 33,
+          "nodes": 531,
+          "ms": 26.03199300018605
+        }
+      }
+    },
+    {
+      "index": 64,
+      "opening": 1,
+      "white": "n2",
+      "black": "sf-prof1",
+      "score": 0,
+      "reason": "mate",
+      "moves": 70,
+      "search": {
+        "n2": {
+          "turns": 32,
+          "depth": 32,
+          "nodes": 422,
+          "ms": 28.84978500031866
+        }
+      }
+    },
+    {
+      "index": 65,
+      "opening": 1,
+      "white": "sf-prof1",
+      "black": "n2",
+      "score": 1,
+      "reason": "mate",
+      "moves": 33,
+      "search": {
+        "n2": {
+          "turns": 13,
+          "depth": 13,
+          "nodes": 276,
+          "ms": 38.84920900018187
+        }
+      }
+    },
+    {
+      "index": 66,
+      "opening": 1,
+      "white": "n3",
+      "black": "sf-prof1",
+      "score": 0,
+      "reason": "mate",
+      "moves": 110,
+      "search": {
+        "n3": {
+          "turns": 52,
+          "depth": 104,
+          "nodes": 5240,
+          "ms": 564.5874239999102
+        }
+      }
+    },
+    {
+      "index": 67,
+      "opening": 1,
+      "white": "sf-prof1",
+      "black": "n3",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n3": {
+          "turns": 87,
+          "depth": 174,
+          "nodes": 10661,
+          "ms": 864.6552429998992
+        }
+      }
+    },
+    {
+      "index": 68,
+      "opening": 1,
+      "white": "n3",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "empate",
+      "moves": 70,
+      "search": {
+        "n3": {
+          "turns": 32,
+          "depth": 64,
+          "nodes": 4057,
+          "ms": 533.3942020000541
+        }
+      }
+    },
+    {
+      "index": 69,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "n3",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n3": {
+          "turns": 87,
+          "depth": 174,
+          "nodes": 7319,
+          "ms": 657.4192479997291
+        }
+      }
+    },
+    {
+      "index": 70,
+      "opening": 1,
+      "white": "sf-prof1",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 35,
+      "search": {}
+    },
+    {
+      "index": 71,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "sf-prof1",
+      "score": 0,
+      "reason": "mate",
+      "moves": 48,
+      "search": {}
+    },
+    {
+      "index": 72,
+      "opening": 1,
+      "white": "n4-120",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 70,
+      "search": {
+        "n4-120": {
+          "turns": 32,
+          "depth": 44,
+          "nodes": 3840,
+          "ms": 378.19975799968233
+        }
+      }
+    },
+    {
+      "index": 73,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "n4-120",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n4-120": {
+          "turns": 87,
+          "depth": 147,
+          "nodes": 10440,
+          "ms": 669.5131089998758
+        }
+      }
+    },
+    {
+      "index": 74,
+      "opening": 1,
+      "white": "n4-120",
+      "black": "n3",
+      "score": 0,
+      "reason": "mate",
+      "moves": 32,
+      "search": {
+        "n4-120": {
+          "turns": 13,
+          "depth": 13,
+          "nodes": 1560,
+          "ms": 159.84748900012346
+        },
+        "n3": {
+          "turns": 13,
+          "depth": 25,
+          "nodes": 1459,
+          "ms": 179.0440669999225
+        }
+      }
+    },
+    {
+      "index": 75,
+      "opening": 1,
+      "white": "n3",
+      "black": "n4-120",
+      "score": 1,
+      "reason": "mate",
+      "moves": 55,
+      "search": {
+        "n3": {
+          "turns": 25,
+          "depth": 49,
+          "nodes": 2427,
+          "ms": 518.4438699998427
+        },
+        "n4-120": {
+          "turns": 24,
+          "depth": 28,
+          "nodes": 2880,
+          "ms": 512.8323840000667
+        }
+      }
+    },
+    {
+      "index": 76,
+      "opening": 1,
+      "white": "n4-950",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 124,
+      "search": {
+        "n4-950": {
+          "turns": 59,
+          "depth": 127,
+          "nodes": 56050,
+          "ms": 5509.496468000172
+        }
+      }
+    },
+    {
+      "index": 77,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "n4-950",
+      "score": 0,
+      "reason": "mate",
+      "moves": 140,
+      "search": {
+        "n4-950": {
+          "turns": 67,
+          "depth": 164,
+          "nodes": 62732,
+          "ms": 4748.765328000009
+        }
+      }
+    },
+    {
+      "index": 78,
+      "opening": 1,
+      "white": "n4-950",
+      "black": "n3",
+      "score": 1,
+      "reason": "mate",
+      "moves": 53,
+      "search": {
+        "n4-950": {
+          "turns": 24,
+          "depth": 49,
+          "nodes": 21895,
+          "ms": 1734.4579880000092
+        },
+        "n3": {
+          "turns": 23,
+          "depth": 46,
+          "nodes": 2055,
+          "ms": 154.5489209999796
+        }
+      }
+    },
+    {
+      "index": 79,
+      "opening": 1,
+      "white": "n3",
+      "black": "n4-950",
+      "score": 0,
+      "reason": "mate",
+      "moves": 100,
+      "search": {
+        "n3": {
+          "turns": 47,
+          "depth": 94,
+          "nodes": 3801,
+          "ms": 269.90442800021265
+        },
+        "n4-950": {
+          "turns": 47,
+          "depth": 94,
+          "nodes": 43757,
+          "ms": 3653.602825000009
+        }
+      }
+    },
+    {
+      "index": 80,
+      "opening": 1,
+      "white": "n4-7000",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 61,
+      "search": {
+        "n4-7000": {
+          "turns": 28,
+          "depth": 89,
+          "nodes": 189045,
+          "ms": 29427.789272000024
+        }
+      }
+    },
+    {
+      "index": 81,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "n4-7000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 94,
+      "search": {
+        "n4-7000": {
+          "turns": 44,
+          "depth": 118,
+          "nodes": 296881,
+          "ms": 28158.525813999702
+        }
+      }
+    },
+    {
+      "index": 82,
+      "opening": 1,
+      "white": "n4-20000",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 97,
+      "search": {
+        "n4-20000": {
+          "turns": 46,
+          "depth": 186,
+          "nodes": 900018,
+          "ms": 73938.7528800001
+        }
+      }
+    },
+    {
+      "index": 83,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "n4-20000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 74,
+      "search": {
+        "n4-20000": {
+          "turns": 34,
+          "depth": 127,
+          "nodes": 642555,
+          "ms": 51402.866160999925
+        }
+      }
+    },
+    {
+      "index": 84,
+      "opening": 1,
+      "white": "n4-120",
+      "black": "n4-950",
+      "score": 0,
+      "reason": "mate",
+      "moves": 98,
+      "search": {
+        "n4-120": {
+          "turns": 46,
+          "depth": 70,
+          "nodes": 5520,
+          "ms": 390.7010050000972
+        },
+        "n4-950": {
+          "turns": 46,
+          "depth": 92,
+          "nodes": 42797,
+          "ms": 3162.1455200001947
+        }
+      }
+    },
+    {
+      "index": 85,
+      "opening": 1,
+      "white": "n4-950",
+      "black": "n4-120",
+      "score": 1,
+      "reason": "mate",
+      "moves": 25,
+      "search": {
+        "n4-950": {
+          "turns": 10,
+          "depth": 19,
+          "nodes": 8599,
+          "ms": 992.5759049999178
+        },
+        "n4-120": {
+          "turns": 9,
+          "depth": 10,
+          "nodes": 1080,
+          "ms": 91.80486099998234
+        }
+      }
+    },
+    {
+      "index": 86,
+      "opening": 1,
+      "white": "n4-950",
+      "black": "n4-7000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 30,
+      "search": {
+        "n4-950": {
+          "turns": 12,
+          "depth": 25,
+          "nodes": 11400,
+          "ms": 1034.0456839998951
+        },
+        "n4-7000": {
+          "turns": 12,
+          "depth": 34,
+          "nodes": 72356,
+          "ms": 6883.945903000189
+        }
+      }
+    },
+    {
+      "index": 87,
+      "opening": 1,
+      "white": "n4-7000",
+      "black": "n4-950",
+      "score": 1,
+      "reason": "mate",
+      "moves": 127,
+      "search": {
+        "n4-7000": {
+          "turns": 61,
+          "depth": 225,
+          "nodes": 413923,
+          "ms": 31874.967442999477
+        },
+        "n4-950": {
+          "turns": 60,
+          "depth": 152,
+          "nodes": 57000,
+          "ms": 4561.636730999802
+        }
+      }
+    },
+    {
+      "index": 88,
+      "opening": 1,
+      "white": "n4-7000",
+      "black": "n4-20000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 126,
+      "search": {
+        "n4-7000": {
+          "turns": 60,
+          "depth": 292,
+          "nodes": 420000,
+          "ms": 26363.368918999855
+        },
+        "n4-20000": {
+          "turns": 60,
+          "depth": 339,
+          "nodes": 1160453,
+          "ms": 74037.73706299957
+        }
+      }
+    },
+    {
+      "index": 89,
+      "opening": 1,
+      "white": "n4-20000",
+      "black": "n4-7000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 54,
+      "search": {
+        "n4-20000": {
+          "turns": 24,
+          "depth": 90,
+          "nodes": 480000,
+          "ms": 45729.310135999986
+        },
+        "n4-7000": {
+          "turns": 24,
+          "depth": 71,
+          "nodes": 157235,
+          "ms": 14453.564845000103
+        }
+      }
+    },
+    {
+      "index": 90,
+      "opening": 1,
+      "white": "n5-120",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 80,
+      "search": {
+        "n5-120": {
+          "turns": 37,
+          "depth": 47,
+          "nodes": 4440,
+          "ms": 799.8166719998699
+        }
+      }
+    },
+    {
+      "index": 91,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "n5-120",
+      "score": 0,
+      "reason": "mate",
+      "moves": 116,
+      "search": {
+        "n5-120": {
+          "turns": 55,
+          "depth": 76,
+          "nodes": 6509,
+          "ms": 1121.4579439997906
+        }
+      }
+    },
+    {
+      "index": 92,
+      "opening": 1,
+      "white": "n5-120",
+      "black": "n3",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n5-120": {
+          "turns": 87,
+          "depth": 127,
+          "nodes": 10440,
+          "ms": 1065.152555000037
+        },
+        "n3": {
+          "turns": 87,
+          "depth": 174,
+          "nodes": 8893,
+          "ms": 641.6126999995904
+        }
+      }
+    },
+    {
+      "index": 93,
+      "opening": 1,
+      "white": "n3",
+      "black": "n5-120",
+      "score": 1,
+      "reason": "mate",
+      "moves": 105,
+      "search": {
+        "n3": {
+          "turns": 50,
+          "depth": 99,
+          "nodes": 5458,
+          "ms": 567.6215969999321
+        },
+        "n5-120": {
+          "turns": 49,
+          "depth": 70,
+          "nodes": 5880,
+          "ms": 912.9357589995489
+        }
+      }
+    },
+    {
+      "index": 94,
+      "opening": 1,
+      "white": "n5-950",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 97,
+      "search": {
+        "n5-950": {
+          "turns": 46,
+          "depth": 97,
+          "nodes": 42797,
+          "ms": 6157.290985000029
+        }
+      }
+    },
+    {
+      "index": 95,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "n5-950",
+      "score": 0,
+      "reason": "mate",
+      "moves": 82,
+      "search": {
+        "n5-950": {
+          "turns": 38,
+          "depth": 76,
+          "nodes": 35201,
+          "ms": 6006.016080000147
+        }
+      }
+    },
+    {
+      "index": 96,
+      "opening": 1,
+      "white": "n5-950",
+      "black": "n3",
+      "score": 1,
+      "reason": "mate",
+      "moves": 99,
+      "search": {
+        "n5-950": {
+          "turns": 47,
+          "depth": 95,
+          "nodes": 43751,
+          "ms": 6467.945327999652
+        },
+        "n3": {
+          "turns": 46,
+          "depth": 92,
+          "nodes": 5961,
+          "ms": 469.6273809996201
+        }
+      }
+    },
+    {
+      "index": 97,
+      "opening": 1,
+      "white": "n3",
+      "black": "n5-950",
+      "score": 0,
+      "reason": "mate",
+      "moves": 102,
+      "search": {
+        "n3": {
+          "turns": 48,
+          "depth": 96,
+          "nodes": 4486,
+          "ms": 351.4280149997212
+        },
+        "n5-950": {
+          "turns": 48,
+          "depth": 109,
+          "nodes": 43771,
+          "ms": 4745.8017629996175
+        }
+      }
+    },
+    {
+      "index": 98,
+      "opening": 1,
+      "white": "n5-7000",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 53,
+      "search": {
+        "n5-7000": {
+          "turns": 24,
+          "depth": 66,
+          "nodes": 159533,
+          "ms": 26503.180867000017
+        }
+      }
+    },
+    {
+      "index": 99,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "n5-7000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 70,
+      "search": {
+        "n5-7000": {
+          "turns": 32,
+          "depth": 100,
+          "nodes": 213741,
+          "ms": 29310.108899999992
+        }
+      }
+    },
+    {
+      "index": 100,
+      "opening": 1,
+      "white": "n5-20000",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 73,
+      "search": {
+        "n5-20000": {
+          "turns": 34,
+          "depth": 136,
+          "nodes": 652284,
+          "ms": 100721.52646100003
+        }
+      }
+    },
+    {
+      "index": 101,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "n5-20000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 98,
+      "search": {
+        "n5-20000": {
+          "turns": 46,
+          "depth": 191,
+          "nodes": 881503,
+          "ms": 98475.9939349998
+        }
+      }
+    },
+    {
+      "index": 102,
+      "opening": 1,
+      "white": "n5-120",
+      "black": "n5-950",
+      "score": 0,
+      "reason": "mate",
+      "moves": 62,
+      "search": {
+        "n5-120": {
+          "turns": 28,
+          "depth": 40,
+          "nodes": 3360,
+          "ms": 643.6654910000507
+        },
+        "n5-950": {
+          "turns": 28,
+          "depth": 65,
+          "nodes": 25698,
+          "ms": 3735.0210650000954
+        }
+      }
+    },
+    {
+      "index": 103,
+      "opening": 1,
+      "white": "n5-950",
+      "black": "n5-120",
+      "score": 1,
+      "reason": "mate",
+      "moves": 67,
+      "search": {
+        "n5-950": {
+          "turns": 31,
+          "depth": 64,
+          "nodes": 28537,
+          "ms": 4100.799652000074
+        },
+        "n5-120": {
+          "turns": 30,
+          "depth": 44,
+          "nodes": 3600,
+          "ms": 588.1652679997496
+        }
+      }
+    },
+    {
+      "index": 104,
+      "opening": 1,
+      "white": "n5-950",
+      "black": "n5-7000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 116,
+      "search": {
+        "n5-950": {
+          "turns": 55,
+          "depth": 116,
+          "nodes": 52250,
+          "ms": 7000.368458999728
+        },
+        "n5-7000": {
+          "turns": 55,
+          "depth": 171,
+          "nodes": 373705,
+          "ms": 47503.0295729998
+        }
+      }
+    },
+    {
+      "index": 105,
+      "opening": 1,
+      "white": "n5-7000",
+      "black": "n5-950",
+      "score": 1,
+      "reason": "mate",
+      "moves": 123,
+      "search": {
+        "n5-7000": {
+          "turns": 59,
+          "depth": 240,
+          "nodes": 399064,
+          "ms": 37964.47104200022
+        },
+        "n5-950": {
+          "turns": 58,
+          "depth": 158,
+          "nodes": 55100,
+          "ms": 4820.429507999914
+        }
+      }
+    },
+    {
+      "index": 106,
+      "opening": 1,
+      "white": "n5-7000",
+      "black": "n5-20000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 84,
+      "search": {
+        "n5-7000": {
+          "turns": 39,
+          "depth": 138,
+          "nodes": 273000,
+          "ms": 32057.287141000037
+        },
+        "n5-20000": {
+          "turns": 39,
+          "depth": 151,
+          "nodes": 742169,
+          "ms": 88914.49971400038
+        }
+      }
+    },
+    {
+      "index": 107,
+      "opening": 1,
+      "white": "n5-20000",
+      "black": "n5-7000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 114,
+      "search": {
+        "n5-20000": {
+          "turns": 54,
+          "depth": 244,
+          "nodes": 1080000,
+          "ms": 101241.67313399981
+        },
+        "n5-7000": {
+          "turns": 54,
+          "depth": 195,
+          "nodes": 361988,
+          "ms": 35868.49049800087
+        }
+      }
+    },
+    {
+      "index": 108,
+      "opening": 1,
+      "white": "n4-120",
+      "black": "n5-120",
+      "score": 0,
+      "reason": "mate",
+      "moves": 24,
+      "search": {
+        "n4-120": {
+          "turns": 9,
+          "depth": 11,
+          "nodes": 1080,
+          "ms": 133.67822999984492
+        },
+        "n5-120": {
+          "turns": 9,
+          "depth": 10,
+          "nodes": 1010,
+          "ms": 247.5484039997682
+        }
+      }
+    },
+    {
+      "index": 109,
+      "opening": 1,
+      "white": "n5-120",
+      "black": "n4-120",
+      "score": 1,
+      "reason": "mate",
+      "moves": 33,
+      "search": {
+        "n5-120": {
+          "turns": 14,
+          "depth": 17,
+          "nodes": 1609,
+          "ms": 270.14783200004604
+        },
+        "n4-120": {
+          "turns": 13,
+          "depth": 16,
+          "nodes": 1560,
+          "ms": 141.3128059998853
+        }
+      }
+    },
+    {
+      "index": 110,
+      "opening": 1,
+      "white": "n4-950",
+      "black": "n5-950",
+      "score": 0,
+      "reason": "mate",
+      "moves": 86,
+      "search": {
+        "n4-950": {
+          "turns": 40,
+          "depth": 91,
+          "nodes": 38000,
+          "ms": 3113.6782420000527
+        },
+        "n5-950": {
+          "turns": 40,
+          "depth": 80,
+          "nodes": 37111,
+          "ms": 4813.562653999776
+        }
+      }
+    },
+    {
+      "index": 111,
+      "opening": 1,
+      "white": "n5-950",
+      "black": "n4-950",
+      "score": 1,
+      "reason": "mate",
+      "moves": 73,
+      "search": {
+        "n5-950": {
+          "turns": 34,
+          "depth": 72,
+          "nodes": 31404,
+          "ms": 4170.847319999826
+        },
+        "n4-950": {
+          "turns": 33,
+          "depth": 79,
+          "nodes": 31350,
+          "ms": 2749.605787000153
+        }
+      }
+    },
+    {
+      "index": 112,
+      "opening": 1,
+      "white": "n4-7000",
+      "black": "n5-7000",
+      "score": 1,
+      "reason": "mate",
+      "moves": 173,
+      "search": {
+        "n4-7000": {
+          "turns": 84,
+          "depth": 318,
+          "nodes": 576301,
+          "ms": 28925.89534399996
+        },
+        "n5-7000": {
+          "turns": 83,
+          "depth": 341,
+          "nodes": 581000,
+          "ms": 39092.94860499981
+        }
+      }
+    },
+    {
+      "index": 113,
+      "opening": 1,
+      "white": "n5-7000",
+      "black": "n4-7000",
+      "score": 0.5,
+      "reason": "empate",
+      "moves": 72,
+      "search": {
+        "n5-7000": {
+          "turns": 33,
+          "depth": 110,
+          "nodes": 231000,
+          "ms": 32971.304878999596
+        },
+        "n4-7000": {
+          "turns": 33,
+          "depth": 105,
+          "nodes": 231000,
+          "ms": 19919.40280399972
+        }
+      }
+    },
+    {
+      "index": 114,
+      "opening": 1,
+      "white": "n4-20000",
+      "black": "n5-20000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 154,
+      "search": {
+        "n4-20000": {
+          "turns": 74,
+          "depth": 331,
+          "nodes": 1480000,
+          "ms": 95036.23078999983
+        },
+        "n5-20000": {
+          "turns": 74,
+          "depth": 306,
+          "nodes": 1443619,
+          "ms": 140657.23465799948
+        }
+      }
+    },
+    {
+      "index": 115,
+      "opening": 1,
+      "white": "n5-20000",
+      "black": "n4-20000",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n5-20000": {
+          "turns": 87,
+          "depth": 394,
+          "nodes": 1740000,
+          "ms": 146582.30582500016
+        },
+        "n4-20000": {
+          "turns": 87,
+          "depth": 378,
+          "nodes": 1740000,
+          "ms": 101588.670086
+        }
+      }
+    },
+    {
+      "index": 116,
+      "opening": 2,
+      "white": "n1",
+      "black": "n2",
+      "score": 0,
+      "reason": "mate",
+      "moves": 52,
+      "search": {
+        "n1": {
+          "turns": 23,
+          "depth": 0,
+          "nodes": 0,
+          "ms": 11.375977000105195
+        },
+        "n2": {
+          "turns": 23,
+          "depth": 23,
+          "nodes": 716,
+          "ms": 50.74027600022964
+        }
+      }
+    },
+    {
+      "index": 117,
+      "opening": 2,
+      "white": "n2",
+      "black": "n1",
+      "score": 1,
+      "reason": "mate",
+      "moves": 41,
+      "search": {
+        "n2": {
+          "turns": 18,
+          "depth": 18,
+          "nodes": 772,
+          "ms": 34.870166999753565
+        },
+        "n1": {
+          "turns": 17,
+          "depth": 0,
+          "nodes": 0,
+          "ms": 4.8242509997216985
+        }
+      }
+    },
+    {
+      "index": 118,
+      "opening": 2,
+      "white": "n1",
+      "black": "sf-prof1",
+      "score": 0,
+      "reason": "mate",
+      "moves": 22,
+      "search": {
+        "n1": {
+          "turns": 8,
+          "depth": 0,
+          "nodes": 0,
+          "ms": 4.325600000098348
+        }
+      }
+    },
+    {
+      "index": 119,
+      "opening": 2,
+      "white": "sf-prof1",
+      "black": "n1",
+      "score": 1,
+      "reason": "mate",
+      "moves": 35,
+      "search": {
+        "n1": {
+          "turns": 14,
+          "depth": 0,
+          "nodes": 0,
+          "ms": 5.262145000160672
+        }
+      }
+    },
+    {
+      "index": 120,
+      "opening": 2,
+      "white": "n2",
+      "black": "n3",
+      "score": 0,
+      "reason": "mate",
+      "moves": 68,
+      "search": {
+        "n2": {
+          "turns": 31,
+          "depth": 31,
+          "nodes": 447,
+          "ms": 26.27749000058975
+        },
+        "n3": {
+          "turns": 31,
+          "depth": 61,
+          "nodes": 3207,
+          "ms": 285.1053489999613
+        }
+      }
+    },
+    {
+      "index": 121,
+      "opening": 2,
+      "white": "n3",
+      "black": "n2",
+      "score": 1,
+      "reason": "mate",
+      "moves": 33,
+      "search": {
+        "n3": {
+          "turns": 14,
+          "depth": 27,
+          "nodes": 1851,
+          "ms": 336.1485200000461
+        },
+        "n2": {
+          "turns": 13,
+          "depth": 13,
+          "nodes": 313,
+          "ms": 22.428273000055924
+        }
+      }
+    },
+    {
+      "index": 122,
+      "opening": 2,
+      "white": "n2",
+      "black": "sf-prof1",
+      "score": 0,
+      "reason": "mate",
+      "moves": 64,
+      "search": {
+        "n2": {
+          "turns": 29,
+          "depth": 29,
+          "nodes": 551,
+          "ms": 30.38138799997978
+        }
+      }
+    },
+    {
+      "index": 123,
+      "opening": 2,
+      "white": "sf-prof1",
+      "black": "n2",
+      "score": 1,
+      "reason": "mate",
+      "moves": 105,
+      "search": {
+        "n2": {
+          "turns": 49,
+          "depth": 49,
+          "nodes": 519,
+          "ms": 33.75703799969051
+        }
+      }
+    },
+    {
+      "index": 124,
+      "opening": 2,
+      "white": "n3",
+      "black": "sf-prof1",
+      "score": 0,
+      "reason": "mate",
+      "moves": 34,
+      "search": {
+        "n3": {
+          "turns": 14,
+          "depth": 28,
+          "nodes": 1931,
+          "ms": 148.17878400022164
+        }
+      }
+    },
+    {
+      "index": 125,
+      "opening": 2,
+      "white": "sf-prof1",
+      "black": "n3",
+      "score": 0.5,
+      "reason": "empate",
+      "moves": 65,
+      "search": {
+        "n3": {
+          "turns": 29,
+          "depth": 58,
+          "nodes": 2653,
+          "ms": 224.45354300003964
+        }
+      }
+    },
+    {
+      "index": 126,
+      "opening": 2,
+      "white": "n3",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 84,
+      "search": {
+        "n3": {
+          "turns": 39,
+          "depth": 78,
+          "nodes": 5544,
+          "ms": 567.3565900000976
+        }
+      }
+    },
+    {
+      "index": 127,
+      "opening": 2,
+      "white": "sf-elo",
+      "black": "n3",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n3": {
+          "turns": 87,
+          "depth": 174,
+          "nodes": 7932,
+          "ms": 537.2691720001167
+        }
+      }
+    },
+    {
+      "index": 128,
+      "opening": 2,
+      "white": "sf-prof1",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 77,
+      "search": {}
+    },
+    {
+      "index": 129,
+      "opening": 2,
+      "white": "sf-elo",
+      "black": "sf-prof1",
+      "score": 0,
+      "reason": "mate",
+      "moves": 58,
+      "search": {}
+    },
+    {
+      "index": 130,
+      "opening": 2,
+      "white": "n4-120",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 98,
+      "search": {
+        "n4-120": {
+          "turns": 46,
+          "depth": 63,
+          "nodes": 5520,
+          "ms": 447.062976999674
+        }
+      }
+    },
+    {
+      "index": 131,
+      "opening": 2,
+      "white": "sf-elo",
+      "black": "n4-120",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n4-120": {
+          "turns": 87,
+          "depth": 151,
+          "nodes": 10440,
+          "ms": 675.0806929995306
+        }
+      }
+    },
+    {
+      "index": 132,
+      "opening": 2,
+      "white": "n4-120",
+      "black": "n3",
+      "score": 0,
+      "reason": "mate",
+      "moves": 50,
+      "search": {
+        "n4-120": {
+          "turns": 22,
+          "depth": 22,
+          "nodes": 2640,
+          "ms": 245.57121800025925
+        },
+        "n3": {
+          "turns": 22,
+          "depth": 43,
+          "nodes": 2649,
+          "ms": 314.24732700013556
+        }
+      }
+    },
+    {
+      "index": 133,
+      "opening": 2,
+      "white": "n3",
+      "black": "n4-120",
+      "score": 1,
+      "reason": "mate",
+      "moves": 29,
+      "search": {
+        "n3": {
+          "turns": 12,
+          "depth": 23,
+          "nodes": 1384,
+          "ms": 122.8164969998179
+        },
+        "n4-120": {
+          "turns": 11,
+          "depth": 12,
+          "nodes": 1320,
+          "ms": 91.49389799986966
+        }
+      }
+    },
+    {
+      "index": 134,
+      "opening": 2,
+      "white": "n4-950",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 67,
+      "search": {
+        "n4-950": {
+          "turns": 31,
+          "depth": 61,
+          "nodes": 28539,
+          "ms": 2694.1710059996694
+        }
+      }
+    },
+    {
+      "index": 135,
+      "opening": 2,
+      "white": "sf-elo",
+      "black": "n4-950",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n4-950": {
+          "turns": 87,
+          "depth": 201,
+          "nodes": 82650,
+          "ms": 6604.86917300045
+        }
+      }
+    },
+    {
+      "index": 136,
+      "opening": 2,
+      "white": "n4-950",
+      "black": "n3",
+      "score": 1,
+      "reason": "mate",
+      "moves": 123,
+      "search": {
+        "n4-950": {
+          "turns": 59,
+          "depth": 140,
+          "nodes": 55149,
+          "ms": 4100.657206000178
+        },
+        "n3": {
+          "turns": 58,
+          "depth": 116,
+          "nodes": 5649,
+          "ms": 419.80987899994943
+        }
+      }
+    },
+    {
+      "index": 137,
+      "opening": 2,
+      "white": "n3",
+      "black": "n4-950",
+      "score": 0,
+      "reason": "mate",
+      "moves": 116,
+      "search": {
+        "n3": {
+          "turns": 55,
+          "depth": 110,
+          "nodes": 5538,
+          "ms": 421.79003399959765
+        },
+        "n4-950": {
+          "turns": 55,
+          "depth": 135,
+          "nodes": 51227,
+          "ms": 3863.9512799996883
+        }
+      }
+    },
+    {
+      "index": 138,
+      "opening": 2,
+      "white": "n4-7000",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 67,
+      "search": {
+        "n4-7000": {
+          "turns": 31,
+          "depth": 87,
+          "nodes": 208856,
+          "ms": 18635.88307500037
+        }
+      }
+    },
+    {
+      "index": 139,
+      "opening": 2,
+      "white": "sf-elo",
+      "black": "n4-7000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 174,
+      "search": {
+        "n4-7000": {
+          "turns": 84,
+          "depth": 299,
+          "nodes": 581023,
+          "ms": 32117.048539999756
+        }
+      }
+    },
+    {
+      "index": 140,
+      "opening": 2,
+      "white": "n4-20000",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 39,
+      "search": {
+        "n4-20000": {
+          "turns": 17,
+          "depth": 66,
+          "nodes": 320048,
+          "ms": 26771.490969000268
+        }
+      }
+    },
+    {
+      "index": 141,
+      "opening": 2,
+      "white": "sf-elo",
+      "black": "n4-20000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 118,
+      "search": {
+        "n4-20000": {
+          "turns": 56,
+          "depth": 234,
+          "nodes": 1091411,
+          "ms": 63061.24940699991
+        }
+      }
+    },
+    {
+      "index": 142,
+      "opening": 2,
+      "white": "n4-120",
+      "black": "n4-950",
+      "score": 0,
+      "reason": "mate",
+      "moves": 44,
+      "search": {
+        "n4-120": {
+          "turns": 19,
+          "depth": 23,
+          "nodes": 2280,
+          "ms": 145.24738899967633
+        },
+        "n4-950": {
+          "turns": 19,
+          "depth": 42,
+          "nodes": 17144,
+          "ms": 1284.3416759996908
+        }
+      }
+    },
+    {
+      "index": 143,
+      "opening": 2,
+      "white": "n4-950",
+      "black": "n4-120",
+      "score": 1,
+      "reason": "mate",
+      "moves": 63,
+      "search": {
+        "n4-950": {
+          "turns": 29,
+          "depth": 55,
+          "nodes": 26644,
+          "ms": 1788.6678789999569
+        },
+        "n4-120": {
+          "turns": 28,
+          "depth": 45,
+          "nodes": 3360,
+          "ms": 213.9707519998774
+        }
+      }
+    },
+    {
+      "index": 144,
+      "opening": 2,
+      "white": "n4-950",
+      "black": "n4-7000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 88,
+      "search": {
+        "n4-950": {
+          "turns": 41,
+          "depth": 98,
+          "nodes": 38950,
+          "ms": 2715.6624719999963
+        },
+        "n4-7000": {
+          "turns": 41,
+          "depth": 127,
+          "nodes": 275286,
+          "ms": 18105.499155000318
+        }
+      }
+    },
+    {
+      "index": 145,
+      "opening": 2,
+      "white": "n4-7000",
+      "black": "n4-950",
+      "score": 1,
+      "reason": "mate",
+      "moves": 61,
+      "search": {
+        "n4-7000": {
+          "turns": 28,
+          "depth": 81,
+          "nodes": 185606,
+          "ms": 12864.96987599996
+        },
+        "n4-950": {
+          "turns": 27,
+          "depth": 60,
+          "nodes": 25650,
+          "ms": 2046.0086280002724
+        }
+      }
+    },
+    {
+      "index": 146,
+      "opening": 2,
+      "white": "n4-7000",
+      "black": "n4-20000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 152,
+      "search": {
+        "n4-7000": {
+          "turns": 73,
+          "depth": 349,
+          "nodes": 511000,
+          "ms": 24270.524602000485
+        },
+        "n4-20000": {
+          "turns": 73,
+          "depth": 379,
+          "nodes": 1421233,
+          "ms": 67432.46396600013
+        }
+      }
+    },
+    {
+      "index": 147,
+      "opening": 2,
+      "white": "n4-20000",
+      "black": "n4-7000",
+      "score": 1,
+      "reason": "mate",
+      "moves": 169,
+      "search": {
+        "n4-20000": {
+          "turns": 82,
+          "depth": 368,
+          "nodes": 1601930,
+          "ms": 86968.58861699991
+        },
+        "n4-7000": {
+          "turns": 81,
+          "depth": 331,
+          "nodes": 567000,
+          "ms": 29266.850869000773
+        }
+      }
+    },
+    {
+      "index": 148,
+      "opening": 2,
+      "white": "n5-120",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "empate",
+      "moves": 165,
+      "search": {
+        "n5-120": {
+          "turns": 80,
+          "depth": 160,
+          "nodes": 9600,
+          "ms": 1054.7029350000666
+        }
+      }
+    },
+    {
+      "index": 149,
+      "opening": 2,
+      "white": "sf-elo",
+      "black": "n5-120",
+      "score": 1,
+      "reason": "mate",
+      "moves": 93,
+      "search": {
+        "n5-120": {
+          "turns": 43,
+          "depth": 48,
+          "nodes": 5160,
+          "ms": 954.9307679997291
+        }
+      }
+    },
+    {
+      "index": 150,
+      "opening": 2,
+      "white": "n5-120",
+      "black": "n3",
+      "score": 1,
+      "reason": "mate",
+      "moves": 83,
+      "search": {
+        "n5-120": {
+          "turns": 39,
+          "depth": 49,
+          "nodes": 4615,
+          "ms": 683.5518310001353
+        },
+        "n3": {
+          "turns": 38,
+          "depth": 76,
+          "nodes": 3684,
+          "ms": 326.54468700045254
+        }
+      }
+    },
+    {
+      "index": 151,
+      "opening": 2,
+      "white": "n3",
+      "black": "n5-120",
+      "score": 0,
+      "reason": "mate",
+      "moves": 100,
+      "search": {
+        "n3": {
+          "turns": 47,
+          "depth": 94,
+          "nodes": 3756,
+          "ms": 273.97519200027455
+        },
+        "n5-120": {
+          "turns": 47,
+          "depth": 63,
+          "nodes": 5588,
+          "ms": 717.8359079998918
+        }
+      }
+    },
+    {
+      "index": 152,
+      "opening": 2,
+      "white": "n5-950",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 119,
+      "search": {
+        "n5-950": {
+          "turns": 57,
+          "depth": 115,
+          "nodes": 53253,
+          "ms": 6870.872936000465
+        }
+      }
+    },
+    {
+      "index": 153,
+      "opening": 2,
+      "white": "sf-elo",
+      "black": "n5-950",
+      "score": 0,
+      "reason": "mate",
+      "moves": 138,
+      "search": {
+        "n5-950": {
+          "turns": 66,
+          "depth": 151,
+          "nodes": 61779,
+          "ms": 7446.4661229995545
+        }
+      }
+    },
+    {
+      "index": 154,
+      "opening": 2,
+      "white": "n5-950",
+      "black": "n3",
+      "score": 1,
+      "reason": "mate",
+      "moves": 105,
+      "search": {
+        "n5-950": {
+          "turns": 50,
+          "depth": 107,
+          "nodes": 46599,
+          "ms": 4934.90698300011
+        },
+        "n3": {
+          "turns": 49,
+          "depth": 98,
+          "nodes": 5679,
+          "ms": 346.41200599994045
+        }
+      }
+    },
+    {
+      "index": 155,
+      "opening": 2,
+      "white": "n3",
+      "black": "n5-950",
+      "score": 0,
+      "reason": "mate",
+      "moves": 108,
+      "search": {
+        "n3": {
+          "turns": 51,
+          "depth": 102,
+          "nodes": 5427,
+          "ms": 439.32626999996137
+        },
+        "n5-950": {
+          "turns": 51,
+          "depth": 101,
+          "nodes": 47543,
+          "ms": 6033.484189999872
+        }
+      }
+    },
+    {
+      "index": 156,
+      "opening": 2,
+      "white": "n5-7000",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 47,
+      "search": {
+        "n5-7000": {
+          "turns": 21,
+          "depth": 68,
+          "nodes": 140029,
+          "ms": 17258.01508600032
+        }
+      }
+    },
+    {
+      "index": 157,
+      "opening": 2,
+      "white": "sf-elo",
+      "black": "n5-7000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 46,
+      "search": {
+        "n5-7000": {
+          "turns": 20,
+          "depth": 62,
+          "nodes": 127971,
+          "ms": 17409.54653699964
+        }
+      }
+    },
+    {
+      "index": 158,
+      "opening": 2,
+      "white": "n5-20000",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 119,
+      "search": {
+        "n5-20000": {
+          "turns": 57,
+          "depth": 236,
+          "nodes": 1101724,
+          "ms": 112611.6073319997
+        }
+      }
+    },
+    {
+      "index": 159,
+      "opening": 2,
+      "white": "sf-elo",
+      "black": "n5-20000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 94,
+      "search": {
+        "n5-20000": {
+          "turns": 44,
+          "depth": 173,
+          "nodes": 842989,
+          "ms": 81896.40437699948
+        }
+      }
+    },
+    {
+      "index": 160,
+      "opening": 2,
+      "white": "n5-120",
+      "black": "n5-950",
+      "score": 0,
+      "reason": "mate",
+      "moves": 68,
+      "search": {
+        "n5-120": {
+          "turns": 31,
+          "depth": 35,
+          "nodes": 3720,
+          "ms": 560.5677999996115
+        },
+        "n5-950": {
+          "turns": 31,
+          "depth": 62,
+          "nodes": 28541,
+          "ms": 4065.3280259995954
+        }
+      }
+    },
+    {
+      "index": 161,
+      "opening": 2,
+      "white": "n5-950",
+      "black": "n5-120",
+      "score": 1,
+      "reason": "mate",
+      "moves": 135,
+      "search": {
+        "n5-950": {
+          "turns": 65,
+          "depth": 172,
+          "nodes": 59904,
+          "ms": 5065.696405999595
+        },
+        "n5-120": {
+          "turns": 64,
+          "depth": 117,
+          "nodes": 7680,
+          "ms": 729.68102700077
+        }
+      }
+    },
+    {
+      "index": 162,
+      "opening": 2,
+      "white": "n5-950",
+      "black": "n5-7000",
+      "score": 0.5,
+      "reason": "empate",
+      "moves": 129,
+      "search": {
+        "n5-950": {
+          "turns": 62,
+          "depth": 168,
+          "nodes": 58900,
+          "ms": 4913.222722000675
+        },
+        "n5-7000": {
+          "turns": 61,
+          "depth": 241,
+          "nodes": 427000,
+          "ms": 32478.084516000003
+        }
+      }
+    },
+    {
+      "index": 163,
+      "opening": 2,
+      "white": "n5-7000",
+      "black": "n5-950",
+      "score": 1,
+      "reason": "mate",
+      "moves": 59,
+      "search": {
+        "n5-7000": {
+          "turns": 27,
+          "depth": 81,
+          "nodes": 180223,
+          "ms": 20705.985311000608
+        },
+        "n5-950": {
+          "turns": 26,
+          "depth": 56,
+          "nodes": 24700,
+          "ms": 2709.809789000079
+        }
+      }
+    },
+    {
+      "index": 164,
+      "opening": 2,
+      "white": "n5-7000",
+      "black": "n5-20000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 72,
+      "search": {
+        "n5-7000": {
+          "turns": 33,
+          "depth": 116,
+          "nodes": 231000,
+          "ms": 22881.103139999905
+        },
+        "n5-20000": {
+          "turns": 33,
+          "depth": 131,
+          "nodes": 616972,
+          "ms": 62145.39904799999
+        }
+      }
+    },
+    {
+      "index": 165,
+      "opening": 2,
+      "white": "n5-20000",
+      "black": "n5-7000",
+      "score": 1,
+      "reason": "mate",
+      "moves": 61,
+      "search": {
+        "n5-20000": {
+          "turns": 28,
+          "depth": 103,
+          "nodes": 512454,
+          "ms": 62868.31417199969
+        },
+        "n5-7000": {
+          "turns": 27,
+          "depth": 92,
+          "nodes": 189000,
+          "ms": 21940.500007999945
+        }
+      }
+    },
+    {
+      "index": 166,
+      "opening": 2,
+      "white": "n4-120",
+      "black": "n5-120",
+      "score": 0,
+      "reason": "mate",
+      "moves": 94,
+      "search": {
+        "n4-120": {
+          "turns": 44,
+          "depth": 72,
+          "nodes": 5280,
+          "ms": 258.19551799981855
+        },
+        "n5-120": {
+          "turns": 44,
+          "depth": 71,
+          "nodes": 5106,
+          "ms": 378.47822899988387
+        }
+      }
+    },
+    {
+      "index": 167,
+      "opening": 2,
+      "white": "n5-120",
+      "black": "n4-120",
+      "score": 0,
+      "reason": "mate",
+      "moves": 104,
+      "search": {
+        "n5-120": {
+          "turns": 49,
+          "depth": 85,
+          "nodes": 5880,
+          "ms": 644.9584219998214
+        },
+        "n4-120": {
+          "turns": 49,
+          "depth": 88,
+          "nodes": 5810,
+          "ms": 395.99860299995635
+        }
+      }
+    },
+    {
+      "index": 168,
+      "opening": 2,
+      "white": "n4-950",
+      "black": "n5-950",
+      "score": 0,
+      "reason": "mate",
+      "moves": 100,
+      "search": {
+        "n4-950": {
+          "turns": 47,
+          "depth": 109,
+          "nodes": 44650,
+          "ms": 2803.3836410003714
+        },
+        "n5-950": {
+          "turns": 47,
+          "depth": 109,
+          "nodes": 43741,
+          "ms": 4054.7616430002963
+        }
+      }
+    },
+    {
+      "index": 169,
+      "opening": 2,
+      "white": "n5-950",
+      "black": "n4-950",
+      "score": 0,
+      "reason": "mate",
+      "moves": 116,
+      "search": {
+        "n5-950": {
+          "turns": 55,
+          "depth": 142,
+          "nodes": 52250,
+          "ms": 4461.346492999932
+        },
+        "n4-950": {
+          "turns": 55,
+          "depth": 126,
+          "nodes": 51339,
+          "ms": 3033.4405299996724
+        }
+      }
+    },
+    {
+      "index": 170,
+      "opening": 2,
+      "white": "n4-7000",
+      "black": "n5-7000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 106,
+      "search": {
+        "n4-7000": {
+          "turns": 50,
+          "depth": 194,
+          "nodes": 350000,
+          "ms": 19119.22504800011
+        },
+        "n5-7000": {
+          "turns": 50,
+          "depth": 183,
+          "nodes": 338756,
+          "ms": 25621.27210899943
+        }
+      }
+    },
+    {
+      "index": 171,
+      "opening": 2,
+      "white": "n5-7000",
+      "black": "n4-7000",
+      "score": 1,
+      "reason": "mate",
+      "moves": 125,
+      "search": {
+        "n5-7000": {
+          "turns": 60,
+          "depth": 198,
+          "nodes": 407378,
+          "ms": 35006.76047400036
+        },
+        "n4-7000": {
+          "turns": 59,
+          "depth": 217,
+          "nodes": 413000,
+          "ms": 23715.004001000198
+        }
+      }
+    },
+    {
+      "index": 172,
+      "opening": 2,
+      "white": "n4-20000",
+      "black": "n5-20000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 106,
+      "search": {
+        "n4-20000": {
+          "turns": 50,
+          "depth": 263,
+          "nodes": 1000000,
+          "ms": 53633.18530200014
+        },
+        "n5-20000": {
+          "turns": 50,
+          "depth": 270,
+          "nodes": 959885,
+          "ms": 76394.62716600043
+        }
+      }
+    },
+    {
+      "index": 173,
+      "opening": 2,
+      "white": "n5-20000",
+      "black": "n4-20000",
+      "score": 1,
+      "reason": "mate",
+      "moves": 135,
+      "search": {
+        "n5-20000": {
+          "turns": 65,
+          "depth": 297,
+          "nodes": 1265554,
+          "ms": 81467.74791899999
+        },
+        "n4-20000": {
+          "turns": 64,
+          "depth": 306,
+          "nodes": 1280000,
+          "ms": 62111.04093499994
+        }
+      }
+    },
+    {
+      "index": 174,
+      "opening": 3,
+      "white": "n1",
+      "black": "n2",
+      "score": 0.5,
+      "reason": "empate",
+      "moves": 148,
+      "search": {
+        "n1": {
+          "turns": 71,
+          "depth": 0,
+          "nodes": 0,
+          "ms": 9.966228000354022
+        },
+        "n2": {
+          "turns": 71,
+          "depth": 71,
+          "nodes": 2216,
+          "ms": 72.91259600000922
+        }
+      }
+    },
+    {
+      "index": 175,
+      "opening": 3,
+      "white": "n2",
+      "black": "n1",
+      "score": 1,
+      "reason": "mate",
+      "moves": 29,
+      "search": {
+        "n2": {
+          "turns": 12,
+          "depth": 12,
+          "nodes": 503,
+          "ms": 23.337663999875076
+        },
+        "n1": {
+          "turns": 11,
+          "depth": 0,
+          "nodes": 0,
+          "ms": 3.3812190000899136
+        }
+      }
+    },
+    {
+      "index": 176,
+      "opening": 3,
+      "white": "n1",
+      "black": "sf-prof1",
+      "score": 0,
+      "reason": "mate",
+      "moves": 66,
+      "search": {
+        "n1": {
+          "turns": 30,
+          "depth": 0,
+          "nodes": 0,
+          "ms": 18.200150000397116
+        }
+      }
+    },
+    {
+      "index": 177,
+      "opening": 3,
+      "white": "sf-prof1",
+      "black": "n1",
+      "score": 1,
+      "reason": "mate",
+      "moves": 39,
+      "search": {
+        "n1": {
+          "turns": 16,
+          "depth": 0,
+          "nodes": 0,
+          "ms": 7.005235000047833
+        }
+      }
+    },
+    {
+      "index": 178,
+      "opening": 3,
+      "white": "n2",
+      "black": "n3",
+      "score": 0,
+      "reason": "mate",
+      "moves": 46,
+      "search": {
+        "n2": {
+          "turns": 20,
+          "depth": 20,
+          "nodes": 397,
+          "ms": 22.840753000229597
+        },
+        "n3": {
+          "turns": 20,
+          "depth": 39,
+          "nodes": 2159,
+          "ms": 270.86286800005473
+        }
+      }
+    },
+    {
+      "index": 179,
+      "opening": 3,
+      "white": "n3",
+      "black": "n2",
+      "score": 1,
+      "reason": "mate",
+      "moves": 61,
+      "search": {
+        "n3": {
+          "turns": 28,
+          "depth": 55,
+          "nodes": 3550,
+          "ms": 360.8520399995614
+        },
+        "n2": {
+          "turns": 27,
+          "depth": 27,
+          "nodes": 468,
+          "ms": 24.256629999843426
+        }
+      }
+    },
+    {
+      "index": 180,
+      "opening": 3,
+      "white": "n2",
+      "black": "sf-prof1",
+      "score": 0,
+      "reason": "mate",
+      "moves": 102,
+      "search": {
+        "n2": {
+          "turns": 48,
+          "depth": 48,
+          "nodes": 537,
+          "ms": 45.37277599994559
+        }
+      }
+    },
+    {
+      "index": 181,
+      "opening": 3,
+      "white": "sf-prof1",
+      "black": "n2",
+      "score": 1,
+      "reason": "mate",
+      "moves": 69,
+      "search": {
+        "n2": {
+          "turns": 31,
+          "depth": 31,
+          "nodes": 573,
+          "ms": 45.58989400009159
+        }
+      }
+    },
+    {
+      "index": 182,
+      "opening": 3,
+      "white": "n3",
+      "black": "sf-prof1",
+      "score": 0,
+      "reason": "mate",
+      "moves": 68,
+      "search": {
+        "n3": {
+          "turns": 31,
+          "depth": 62,
+          "nodes": 4085,
+          "ms": 480.36811899975874
+        }
+      }
+    },
+    {
+      "index": 183,
+      "opening": 3,
+      "white": "sf-prof1",
+      "black": "n3",
+      "score": 1,
+      "reason": "mate",
+      "moves": 61,
+      "search": {
+        "n3": {
+          "turns": 27,
+          "depth": 54,
+          "nodes": 3517,
+          "ms": 435.39974199968856
+        }
+      }
+    },
+    {
+      "index": 184,
+      "opening": 3,
+      "white": "n3",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n3": {
+          "turns": 87,
+          "depth": 174,
+          "nodes": 8453,
+          "ms": 577.0751800006256
+        }
+      }
+    },
+    {
+      "index": 185,
+      "opening": 3,
+      "white": "sf-elo",
+      "black": "n3",
+      "score": 1,
+      "reason": "mate",
+      "moves": 113,
+      "search": {
+        "n3": {
+          "turns": 53,
+          "depth": 106,
+          "nodes": 7935,
+          "ms": 870.0124479995575
+        }
+      }
+    },
+    {
+      "index": 186,
+      "opening": 3,
+      "white": "sf-prof1",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 65,
+      "search": {}
+    },
+    {
+      "index": 187,
+      "opening": 3,
+      "white": "sf-elo",
+      "black": "sf-prof1",
+      "score": 0,
+      "reason": "mate",
+      "moves": 42,
+      "search": {}
+    },
+    {
+      "index": 188,
+      "opening": 3,
+      "white": "n4-120",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 66,
+      "search": {
+        "n4-120": {
+          "turns": 30,
+          "depth": 31,
+          "nodes": 3600,
+          "ms": 363.40038300002925
+        }
+      }
+    },
+    {
+      "index": 189,
+      "opening": 3,
+      "white": "sf-elo",
+      "black": "n4-120",
+      "score": 1,
+      "reason": "mate",
+      "moves": 29,
+      "search": {
+        "n4-120": {
+          "turns": 11,
+          "depth": 12,
+          "nodes": 1320,
+          "ms": 142.7281879998045
+        }
+      }
+    },
+    {
+      "index": 190,
+      "opening": 3,
+      "white": "n4-120",
+      "black": "n3",
+      "score": 0,
+      "reason": "mate",
+      "moves": 58,
+      "search": {
+        "n4-120": {
+          "turns": 26,
+          "depth": 27,
+          "nodes": 3120,
+          "ms": 246.8702150004683
+        },
+        "n3": {
+          "turns": 26,
+          "depth": 51,
+          "nodes": 3512,
+          "ms": 342.96204400015995
+        }
+      }
+    },
+    {
+      "index": 191,
+      "opening": 3,
+      "white": "n3",
+      "black": "n4-120",
+      "score": 1,
+      "reason": "mate",
+      "moves": 41,
+      "search": {
+        "n3": {
+          "turns": 18,
+          "depth": 35,
+          "nodes": 2127,
+          "ms": 175.34706999966875
+        },
+        "n4-120": {
+          "turns": 17,
+          "depth": 17,
+          "nodes": 2040,
+          "ms": 122.65423600014765
+        }
+      }
+    },
+    {
+      "index": 192,
+      "opening": 3,
+      "white": "n4-950",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 140,
+      "search": {
+        "n4-950": {
+          "turns": 67,
+          "depth": 155,
+          "nodes": 63650,
+          "ms": 5158.887050999794
+        }
+      }
+    },
+    {
+      "index": 193,
+      "opening": 3,
+      "white": "sf-elo",
+      "black": "n4-950",
+      "score": 1,
+      "reason": "mate",
+      "moves": 167,
+      "search": {
+        "n4-950": {
+          "turns": 80,
+          "depth": 186,
+          "nodes": 76000,
+          "ms": 5964.518699999782
+        }
+      }
+    },
+    {
+      "index": 194,
+      "opening": 3,
+      "white": "n4-950",
+      "black": "n3",
+      "score": 1,
+      "reason": "mate",
+      "moves": 59,
+      "search": {
+        "n4-950": {
+          "turns": 27,
+          "depth": 51,
+          "nodes": 24736,
+          "ms": 1783.2895399999106
+        },
+        "n3": {
+          "turns": 26,
+          "depth": 52,
+          "nodes": 3068,
+          "ms": 221.87341500038747
+        }
+      }
+    },
+    {
+      "index": 195,
+      "opening": 3,
+      "white": "n3",
+      "black": "n4-950",
+      "score": 0,
+      "reason": "mate",
+      "moves": 72,
+      "search": {
+        "n3": {
+          "turns": 33,
+          "depth": 66,
+          "nodes": 3937,
+          "ms": 312.57852499978617
+        },
+        "n4-950": {
+          "turns": 33,
+          "depth": 62,
+          "nodes": 30451,
+          "ms": 2496.7910229999106
+        }
+      }
+    },
+    {
+      "index": 196,
+      "opening": 3,
+      "white": "n4-7000",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 67,
+      "search": {
+        "n4-7000": {
+          "turns": 31,
+          "depth": 100,
+          "nodes": 210052,
+          "ms": 16312.314843000262
+        }
+      }
+    },
+    {
+      "index": 197,
+      "opening": 3,
+      "white": "sf-elo",
+      "black": "n4-7000",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "n4-7000": {
+          "turns": 87,
+          "depth": 342,
+          "nodes": 609000,
+          "ms": 36279.209383999696
+        }
+      }
+    },
+    {
+      "index": 198,
+      "opening": 3,
+      "white": "n4-20000",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 55,
+      "search": {
+        "n4-20000": {
+          "turns": 25,
+          "depth": 88,
+          "nodes": 480054,
+          "ms": 36155.981495000306
+        }
+      }
+    },
+    {
+      "index": 199,
+      "opening": 3,
+      "white": "sf-elo",
+      "black": "n4-20000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 72,
+      "search": {
+        "n4-20000": {
+          "turns": 33,
+          "depth": 122,
+          "nodes": 622643,
+          "ms": 42542.80843099975
+        }
+      }
+    },
+    {
+      "index": 200,
+      "opening": 3,
+      "white": "n4-120",
+      "black": "n4-950",
+      "score": 0,
+      "reason": "mate",
+      "moves": 28,
+      "search": {
+        "n4-120": {
+          "turns": 11,
+          "depth": 11,
+          "nodes": 1320,
+          "ms": 100.97708600002807
+        },
+        "n4-950": {
+          "turns": 11,
+          "depth": 21,
+          "nodes": 9539,
+          "ms": 815.8350459999638
+        }
+      }
+    },
+    {
+      "index": 201,
+      "opening": 3,
+      "white": "n4-950",
+      "black": "n4-120",
+      "score": 1,
+      "reason": "mate",
+      "moves": 63,
+      "search": {
+        "n4-950": {
+          "turns": 29,
+          "depth": 61,
+          "nodes": 26652,
+          "ms": 1504.0395269995788
+        },
+        "n4-120": {
+          "turns": 28,
+          "depth": 38,
+          "nodes": 3360,
+          "ms": 202.94278300052974
+        }
+      }
+    },
+    {
+      "index": 202,
+      "opening": 3,
+      "white": "n4-950",
+      "black": "n4-7000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 36,
+      "search": {
+        "n4-950": {
+          "turns": 15,
+          "depth": 30,
+          "nodes": 14250,
+          "ms": 1171.8555280005094
+        },
+        "n4-7000": {
+          "turns": 15,
+          "depth": 41,
+          "nodes": 96773,
+          "ms": 6972.4766059992835
+        }
+      }
+    },
+    {
+      "index": 203,
+      "opening": 3,
+      "white": "n4-7000",
+      "black": "n4-950",
+      "score": 1,
+      "reason": "mate",
+      "moves": 77,
+      "search": {
+        "n4-7000": {
+          "turns": 36,
+          "depth": 119,
+          "nodes": 240102,
+          "ms": 15530.346178999636
+        },
+        "n4-950": {
+          "turns": 35,
+          "depth": 83,
+          "nodes": 33250,
+          "ms": 1975.9156289992388
+        }
+      }
+    },
+    {
+      "index": 204,
+      "opening": 3,
+      "white": "n4-7000",
+      "black": "n4-20000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 112,
+      "search": {
+        "n4-7000": {
+          "turns": 53,
+          "depth": 194,
+          "nodes": 371000,
+          "ms": 22871.323382000905
+        },
+        "n4-20000": {
+          "turns": 53,
+          "depth": 216,
+          "nodes": 1021639,
+          "ms": 61611.31568300072
+        }
+      }
+    },
+    {
+      "index": 205,
+      "opening": 3,
+      "white": "n4-20000",
+      "black": "n4-7000",
+      "score": 0.5,
+      "reason": "empate",
+      "moves": 64,
+      "search": {
+        "n4-20000": {
+          "turns": 29,
+          "depth": 114,
+          "nodes": 580000,
+          "ms": 42297.188766000094
+        },
+        "n4-7000": {
+          "turns": 29,
+          "depth": 88,
+          "nodes": 203000,
+          "ms": 14677.5174400002
+        }
+      }
+    },
+    {
+      "index": 206,
+      "opening": 3,
+      "white": "n5-120",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 58,
+      "search": {
+        "n5-120": {
+          "turns": 26,
+          "depth": 31,
+          "nodes": 3120,
+          "ms": 649.1125209999736
+        }
+      }
+    },
+    {
+      "index": 207,
+      "opening": 3,
+      "white": "sf-elo",
+      "black": "n5-120",
+      "score": 1,
+      "reason": "mate",
+      "moves": 153,
+      "search": {
+        "n5-120": {
+          "turns": 73,
+          "depth": 123,
+          "nodes": 8760,
+          "ms": 1063.6221629991196
+        }
+      }
+    },
+    {
+      "index": 208,
+      "opening": 3,
+      "white": "n5-120",
+      "black": "n3",
+      "score": 1,
+      "reason": "mate",
+      "moves": 41,
+      "search": {
+        "n5-120": {
+          "turns": 18,
+          "depth": 18,
+          "nodes": 2160,
+          "ms": 373.17236600024626
+        },
+        "n3": {
+          "turns": 17,
+          "depth": 34,
+          "nodes": 2554,
+          "ms": 206.27971999999136
+        }
+      }
+    },
+    {
+      "index": 209,
+      "opening": 3,
+      "white": "n3",
+      "black": "n5-120",
+      "score": 0,
+      "reason": "mate",
+      "moves": 110,
+      "search": {
+        "n3": {
+          "turns": 52,
+          "depth": 104,
+          "nodes": 5816,
+          "ms": 380.07806499814615
+        },
+        "n5-120": {
+          "turns": 52,
+          "depth": 60,
+          "nodes": 6162,
+          "ms": 710.7015670007095
+        }
+      }
+    },
+    {
+      "index": 210,
+      "opening": 3,
+      "white": "n5-950",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 111,
+      "search": {
+        "n5-950": {
+          "turns": 53,
+          "depth": 109,
+          "nodes": 49464,
+          "ms": 6557.265182999894
+        }
+      }
+    },
+    {
+      "index": 211,
+      "opening": 3,
+      "white": "sf-elo",
+      "black": "n5-950",
+      "score": 1,
+      "reason": "mate",
+      "moves": 69,
+      "search": {
+        "n5-950": {
+          "turns": 31,
+          "depth": 60,
+          "nodes": 29450,
+          "ms": 4692.453147999942
+        }
+      }
+    },
+    {
+      "index": 212,
+      "opening": 3,
+      "white": "n5-950",
+      "black": "n3",
+      "score": 1,
+      "reason": "mate",
+      "moves": 69,
+      "search": {
+        "n5-950": {
+          "turns": 32,
+          "depth": 65,
+          "nodes": 29507,
+          "ms": 4252.5783039995
+        },
+        "n3": {
+          "turns": 31,
+          "depth": 62,
+          "nodes": 3268,
+          "ms": 269.3627729995642
+        }
+      }
+    },
+    {
+      "index": 213,
+      "opening": 3,
+      "white": "n3",
+      "black": "n5-950",
+      "score": 0,
+      "reason": "mate",
+      "moves": 98,
+      "search": {
+        "n3": {
+          "turns": 46,
+          "depth": 92,
+          "nodes": 6355,
+          "ms": 529.0473630006891
+        },
+        "n5-950": {
+          "turns": 46,
+          "depth": 92,
+          "nodes": 42790,
+          "ms": 5938.907570000738
+        }
+      }
+    },
+    {
+      "index": 214,
+      "opening": 3,
+      "white": "n5-7000",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 77,
+      "search": {
+        "n5-7000": {
+          "turns": 36,
+          "depth": 121,
+          "nodes": 245057,
+          "ms": 28093.621794000268
+        }
+      }
+    },
+    {
+      "index": 215,
+      "opening": 3,
+      "white": "sf-elo",
+      "black": "n5-7000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 46,
+      "search": {
+        "n5-7000": {
+          "turns": 20,
+          "depth": 60,
+          "nodes": 131228,
+          "ms": 17214.4306549998
+        }
+      }
+    },
+    {
+      "index": 216,
+      "opening": 3,
+      "white": "n5-20000",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 79,
+      "search": {
+        "n5-20000": {
+          "turns": 37,
+          "depth": 133,
+          "nodes": 705985,
+          "ms": 90221.66533800017
+        }
+      }
+    },
+    {
+      "index": 217,
+      "opening": 3,
+      "white": "sf-elo",
+      "black": "n5-20000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 104,
+      "search": {
+        "n5-20000": {
+          "turns": 49,
+          "depth": 192,
+          "nodes": 942655,
+          "ms": 83861.53111299989
+        }
+      }
+    },
+    {
+      "index": 218,
+      "opening": 3,
+      "white": "n5-120",
+      "black": "n5-950",
+      "score": 0,
+      "reason": "mate",
+      "moves": 98,
+      "search": {
+        "n5-120": {
+          "turns": 46,
+          "depth": 71,
+          "nodes": 5520,
+          "ms": 626.7471659996081
+        },
+        "n5-950": {
+          "turns": 46,
+          "depth": 100,
+          "nodes": 42789,
+          "ms": 4299.387324999087
+        }
+      }
+    },
+    {
+      "index": 219,
+      "opening": 3,
+      "white": "n5-950",
+      "black": "n5-120",
+      "score": 1,
+      "reason": "mate",
+      "moves": 117,
+      "search": {
+        "n5-950": {
+          "turns": 56,
+          "depth": 124,
+          "nodes": 52293,
+          "ms": 4318.845251000952
+        },
+        "n5-120": {
+          "turns": 55,
+          "depth": 91,
+          "nodes": 6600,
+          "ms": 606.0346450009383
+        }
+      }
+    },
+    {
+      "index": 220,
+      "opening": 3,
+      "white": "n5-950",
+      "black": "n5-7000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 156,
+      "search": {
+        "n5-950": {
+          "turns": 75,
+          "depth": 203,
+          "nodes": 71250,
+          "ms": 5402.472707999987
+        },
+        "n5-7000": {
+          "turns": 75,
+          "depth": 280,
+          "nodes": 514529,
+          "ms": 39918.55708499986
+        }
+      }
+    },
+    {
+      "index": 221,
+      "opening": 3,
+      "white": "n5-7000",
+      "black": "n5-950",
+      "score": 1,
+      "reason": "mate",
+      "moves": 57,
+      "search": {
+        "n5-7000": {
+          "turns": 26,
+          "depth": 74,
+          "nodes": 173925,
+          "ms": 24439.463019000366
+        },
+        "n5-950": {
+          "turns": 25,
+          "depth": 50,
+          "nodes": 23750,
+          "ms": 3563.248691999819
+        }
+      }
+    },
+    {
+      "index": 222,
+      "opening": 3,
+      "white": "n5-7000",
+      "black": "n5-20000",
+      "score": 1,
+      "reason": "mate",
+      "moves": 147,
+      "search": {
+        "n5-7000": {
+          "turns": 71,
+          "depth": 264,
+          "nodes": 483065,
+          "ms": 23863.5724380014
+        },
+        "n5-20000": {
+          "turns": 70,
+          "depth": 327,
+          "nodes": 1400000,
+          "ms": 67392.41853600135
+        }
+      }
+    },
+    {
+      "index": 223,
+      "opening": 3,
+      "white": "n5-20000",
+      "black": "n5-7000",
+      "score": 1,
+      "reason": "mate",
+      "moves": 103,
+      "search": {
+        "n5-20000": {
+          "turns": 49,
+          "depth": 207,
+          "nodes": 920166,
+          "ms": 89309.78045500116
+        },
+        "n5-7000": {
+          "turns": 48,
+          "depth": 187,
+          "nodes": 336000,
+          "ms": 31720.60478199972
+        }
+      }
+    },
+    {
+      "index": 224,
+      "opening": 3,
+      "white": "n4-120",
+      "black": "n5-120",
+      "score": 0,
+      "reason": "mate",
+      "moves": 86,
+      "search": {
+        "n4-120": {
+          "turns": 40,
+          "depth": 67,
+          "nodes": 4800,
+          "ms": 304.72341300034896
+        },
+        "n5-120": {
+          "turns": 40,
+          "depth": 63,
+          "nodes": 4726,
+          "ms": 450.83685800083913
+        }
+      }
+    },
+    {
+      "index": 225,
+      "opening": 3,
+      "white": "n5-120",
+      "black": "n4-120",
+      "score": 1,
+      "reason": "mate",
+      "moves": 15,
+      "search": {
+        "n5-120": {
+          "turns": 5,
+          "depth": 5,
+          "nodes": 517,
+          "ms": 172.1241080001928
+        },
+        "n4-120": {
+          "turns": 4,
+          "depth": 4,
+          "nodes": 480,
+          "ms": 58.33114599972032
+        }
+      }
+    },
+    {
+      "index": 226,
+      "opening": 3,
+      "white": "n4-950",
+      "black": "n5-950",
+      "score": 1,
+      "reason": "mate",
+      "moves": 167,
+      "search": {
+        "n4-950": {
+          "turns": 81,
+          "depth": 178,
+          "nodes": 76035,
+          "ms": 4799.288107000757
+        },
+        "n5-950": {
+          "turns": 80,
+          "depth": 200,
+          "nodes": 76000,
+          "ms": 6797.0063009990845
+        }
+      }
+    },
+    {
+      "index": 227,
+      "opening": 3,
+      "white": "n5-950",
+      "black": "n4-950",
+      "score": 1,
+      "reason": "mate",
+      "moves": 141,
+      "search": {
+        "n5-950": {
+          "turns": 68,
+          "depth": 183,
+          "nodes": 63706,
+          "ms": 3085.094242999796
+        },
+        "n4-950": {
+          "turns": 67,
+          "depth": 199,
+          "nodes": 63650,
+          "ms": 1991.5644759992138
+        }
+      }
+    },
+    {
+      "index": 228,
+      "opening": 3,
+      "white": "n4-7000",
+      "black": "n5-7000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 72,
+      "search": {
+        "n4-7000": {
+          "turns": 33,
+          "depth": 95,
+          "nodes": 231000,
+          "ms": 13521.076284000417
+        },
+        "n5-7000": {
+          "turns": 33,
+          "depth": 96,
+          "nodes": 222336,
+          "ms": 26096.20089399931
+        }
+      }
+    },
+    {
+      "index": 229,
+      "opening": 3,
+      "white": "n5-7000",
+      "black": "n4-7000",
+      "score": 1,
+      "reason": "mate",
+      "moves": 45,
+      "search": {
+        "n5-7000": {
+          "turns": 20,
+          "depth": 58,
+          "nodes": 130041,
+          "ms": 15576.466751999687
+        },
+        "n4-7000": {
+          "turns": 19,
+          "depth": 58,
+          "nodes": 133000,
+          "ms": 8753.944726999616
+        }
+      }
+    },
+    {
+      "index": 230,
+      "opening": 3,
+      "white": "n4-20000",
+      "black": "n5-20000",
+      "score": 0,
+      "reason": "mate",
+      "moves": 154,
+      "search": {
+        "n4-20000": {
+          "turns": 74,
+          "depth": 336,
+          "nodes": 1480000,
+          "ms": 74450.46643199935
+        },
+        "n5-20000": {
+          "turns": 74,
+          "depth": 318,
+          "nodes": 1440102,
+          "ms": 103965.80702799978
+        }
+      }
+    },
+    {
+      "index": 231,
+      "opening": 3,
+      "white": "n5-20000",
+      "black": "n4-20000",
+      "score": 1,
+      "reason": "mate",
+      "moves": 137,
+      "search": {
+        "n5-20000": {
+          "turns": 66,
+          "depth": 347,
+          "nodes": 1280076,
+          "ms": 85586.3234030006
+        },
+        "n4-20000": {
+          "turns": 65,
+          "depth": 358,
+          "nodes": 1300000,
+          "ms": 53087.58313599974
+        }
+      }
+    }
+  ]
+}

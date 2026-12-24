@@ -1,0 +1,60 @@
+{
+  "profiles": {
+    "n4-100ms": {
+      "level": "estrategista",
+      "maxMs": 100,
+      "timed": true
+    },
+    "n4-300ms": {
+      "level": "estrategista",
+      "maxMs": 300,
+      "timed": true
+    },
+    "n4-1000ms": {
+      "level": "estrategista",
+      "maxMs": 1000,
+      "timed": true
+    },
+    "n5-100ms": {
+      "level": "mestre",
+      "maxMs": 100,
+      "timed": true
+    },
+    "n5-300ms": {
+      "level": "mestre",
+      "maxMs": 300,
+      "timed": true
+    },
+    "n5-1000ms": {
+      "level": "mestre",
+      "maxMs": 1000,
+      "timed": true
+    }
+  },
+  "pairs": [
+    [
+      "n4-100ms",
+      "sf-elo"
+    ],
+    [
+      "n4-300ms",
+      "sf-elo"
+    ],
+    [
+      "n4-1000ms",
+      "sf-elo"
+    ],
+    [
+      "n5-100ms",
+      "sf-elo"
+    ],
+    [
+      "n5-300ms",
+      "sf-elo"
+    ],
+    [
+      "n5-1000ms",
+      "sf-elo"
+    ]
+  ]
+}

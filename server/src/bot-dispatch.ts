@@ -15,6 +15,7 @@ interface Browser {
   threads: number;
   preferred: boolean;
   reserveTasks: boolean;
+  stockfish: boolean;
   shareReserves: boolean;
   lastReport?: string;
   reportedAt?: number;
@@ -56,7 +57,7 @@ export class BotDispatcher {
         if (!owner) return;
         current = { owner: owner.id, token: message.token, visible: false, retryAt: 0,
           id: randomUUID(), device: "web", enabled: true, continuous: false, threads: 1, preferred: false,
-          reserveTasks: false, shareReserves: false };
+          reserveTasks: false, shareReserves: false, stockfish: false };
         this.browsers.set(socket, current);
       }
       current.visible = message.visible === true;
@@ -65,6 +66,7 @@ export class BotDispatcher {
       current.threads = Number.isInteger(message.threads) ? Math.max(1, Math.min(32, message.threads)) : 1;
       current.device = ["pc","android","termux"].includes(message.device) ? message.device : "web";
       current.reserveTasks = message.reserveTasks === true;
+      current.stockfish = message.stockfish === true;
       current.shareReserves = current.device === "pc" && message.shareReserves === true;
       if (!current.enabled) {
         current.preferred = false;
@@ -106,6 +108,7 @@ export class BotDispatcher {
 
   private valid(lease: Lease, game: GameRecord | undefined, now: number): boolean {
     if (!game || game.status !== "active" || now >= lease.expiresAt ||
+        (lease.task.level === "stockfish" && !lease.browser.stockfish) ||
         lease.socket.readyState !== lease.socket.OPEN ||
         this.users.get(lease.browser.owner)?.sessionToken !== lease.browser.token) return false;
     const { player, historyLength, level } = lease.task;
@@ -194,7 +197,8 @@ export class BotDispatcher {
       if (slot.reserveTakenOver) {
         const settings = effectiveReserveBot(game);
         if (!settings) continue;
-        const hosts = enabled.filter(([, browser]) => this.reserveEligible(game, browser));
+        const hosts = enabled.filter(([, browser]) =>
+          (settings.level !== "stockfish" || browser.stockfish) && this.reserveEligible(game, browser));
         const pcs = hosts.filter(([, browser]) => browser.device === "pc");
         const pinned = pcs.find(([, browser]) => browser.id === this.reservePC.get(game));
         const idle = pinned ?? (pcs.length ? pcs : hosts)
@@ -208,7 +212,8 @@ export class BotDispatcher {
         continue;
       }
       if (!slot.botLevel || !slot.userId) continue;
-      const idle = available.get(slot.userId)?.find(([, browser]) => !browser.lease);
+      const idle = available.get(slot.userId)?.find(([, browser]) =>
+        !browser.lease && (slot.botLevel !== "stockfish" || browser.stockfish));
       if (!idle) continue;
       const thinkMs = slot.botThinkMs ?? defaultBotMs(slot.botLevel);
       const budget = botTimeBudget({ ...game.time, serverNow: now }, player, slot.botLevel, thinkMs);
@@ -230,7 +235,9 @@ export class BotDispatcher {
       player: game.board.currentPlayer, historyLength: game.history.length, ...settings,
     };
     const lease = {
-      task, socket, browser, expiresAt: now + Math.max(JOB_MS, budget + 7000), clockUpdatedAt: game.time.updatedAt,
+      task, socket, browser,
+      expiresAt: now + Math.max(JOB_MS, budget + (settings.level === "stockfish" ? 25_000 : 7000)),
+      clockUpdatedAt: game.time.updatedAt,
     };
     browser.lease = lease;
     this.leases.set(game.id, lease);

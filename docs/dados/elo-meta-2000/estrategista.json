@@ -1,0 +1,319 @@
+{
+  "engine": "Stockfish 18",
+  "openings": 4,
+  "maxPlies": 180,
+  "nodeLimits": [
+    20000,
+    20000
+  ],
+  "completedGames": 14,
+  "games": 16,
+  "drawsAtLimit": 2,
+  "anchorElo": 2000,
+  "ratings": {
+    "estrategista": {
+      "elo": 1834,
+      "low": 1621,
+      "high": 2047,
+      "games": 8,
+      "points": 2
+    },
+    "estrategista-base": {
+      "elo": 2226,
+      "low": 1962,
+      "high": 2489,
+      "games": 6,
+      "points": 5
+    }
+  },
+  "ratingsAtLimitAsDraw": {
+    "estrategista": {
+      "elo": 1834,
+      "low": 1621,
+      "high": 2047,
+      "games": 8,
+      "points": 2
+    },
+    "estrategista-base": {
+      "elo": 2166,
+      "low": 1953,
+      "high": 2379,
+      "games": 8,
+      "points": 6
+    }
+  },
+  "matches": [
+    {
+      "index": 0,
+      "opening": 0,
+      "white": "estrategista",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 69,
+      "search": {
+        "estrategista": {
+          "turns": 32,
+          "depth": 120,
+          "nodes": 601300,
+          "ms": 47709.47154800002
+        }
+      }
+    },
+    {
+      "index": 1,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "estrategista",
+      "score": 1,
+      "reason": "mate",
+      "moves": 71,
+      "search": {
+        "estrategista": {
+          "turns": 32,
+          "depth": 126,
+          "nodes": 640000,
+          "ms": 54463.98459199999
+        }
+      }
+    },
+    {
+      "index": 2,
+      "opening": 0,
+      "white": "estrategista-base",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 49,
+      "search": {
+        "estrategista-base": {
+          "turns": 22,
+          "depth": 78,
+          "nodes": 420037,
+          "ms": 64998.52790599999
+        }
+      }
+    },
+    {
+      "index": 3,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "estrategista-base",
+      "score": 1,
+      "reason": "mate",
+      "moves": 73,
+      "search": {
+        "estrategista-base": {
+          "turns": 33,
+          "depth": 126,
+          "nodes": 660000,
+          "ms": 91577.193986
+        }
+      }
+    },
+    {
+      "index": 4,
+      "opening": 1,
+      "white": "estrategista",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 75,
+      "search": {
+        "estrategista": {
+          "turns": 35,
+          "depth": 148,
+          "nodes": 680037,
+          "ms": 64839.81029400002
+        }
+      }
+    },
+    {
+      "index": 5,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "estrategista",
+      "score": 1,
+      "reason": "mate",
+      "moves": 57,
+      "search": {
+        "estrategista": {
+          "turns": 25,
+          "depth": 87,
+          "nodes": 500000,
+          "ms": 51444.04580399998
+        }
+      }
+    },
+    {
+      "index": 6,
+      "opening": 1,
+      "white": "estrategista-base",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 79,
+      "search": {
+        "estrategista-base": {
+          "turns": 37,
+          "depth": 132,
+          "nodes": 702406,
+          "ms": 81027.69733400004
+        }
+      }
+    },
+    {
+      "index": 7,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "estrategista-base",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "estrategista-base": {
+          "turns": 87,
+          "depth": 516,
+          "nodes": 1740000,
+          "ms": 147569.82412600008
+        }
+      }
+    },
+    {
+      "index": 8,
+      "opening": 2,
+      "white": "estrategista",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 114,
+      "search": {
+        "estrategista": {
+          "turns": 54,
+          "depth": 225,
+          "nodes": 1080000,
+          "ms": 87065.14170900003
+        }
+      }
+    },
+    {
+      "index": 9,
+      "opening": 2,
+      "white": "sf-elo",
+      "black": "estrategista",
+      "score": 1,
+      "reason": "mate",
+      "moves": 39,
+      "search": {
+        "estrategista": {
+          "turns": 16,
+          "depth": 68,
+          "nodes": 320000,
+          "ms": 30288.873688999985
+        }
+      }
+    },
+    {
+      "index": 10,
+      "opening": 2,
+      "white": "estrategista-base",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "estrategista-base": {
+          "turns": 87,
+          "depth": 420,
+          "nodes": 1740000,
+          "ms": 136349.55842400005
+        }
+      }
+    },
+    {
+      "index": 11,
+      "opening": 2,
+      "white": "sf-elo",
+      "black": "estrategista-base",
+      "score": 0,
+      "reason": "mate",
+      "moves": 122,
+      "search": {
+        "estrategista-base": {
+          "turns": 58,
+          "depth": 260,
+          "nodes": 1121928,
+          "ms": 95137.0186119999
+        }
+      }
+    },
+    {
+      "index": 12,
+      "opening": 3,
+      "white": "estrategista",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 58,
+      "search": {
+        "estrategista": {
+          "turns": 26,
+          "depth": 97,
+          "nodes": 520000,
+          "ms": 36404.54067800005
+        }
+      }
+    },
+    {
+      "index": 13,
+      "opening": 3,
+      "white": "sf-elo",
+      "black": "estrategista",
+      "score": 1,
+      "reason": "mate",
+      "moves": 77,
+      "search": {
+        "estrategista": {
+          "turns": 35,
+          "depth": 127,
+          "nodes": 700000,
+          "ms": 50478.675686
+        }
+      }
+    },
+    {
+      "index": 14,
+      "opening": 3,
+      "white": "estrategista-base",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 87,
+      "search": {
+        "estrategista-base": {
+          "turns": 41,
+          "depth": 152,
+          "nodes": 783355,
+          "ms": 105587.71757699997
+        }
+      }
+    },
+    {
+      "index": 15,
+      "opening": 3,
+      "white": "sf-elo",
+      "black": "estrategista-base",
+      "score": 0,
+      "reason": "mate",
+      "moves": 76,
+      "search": {
+        "estrategista-base": {
+          "turns": 35,
+          "depth": 121,
+          "nodes": 663336,
+          "ms": 53978.1811989999
+        }
+      }
+    }
+  ]
+}

@@ -5,6 +5,7 @@ interface AndroidControls {
   openOptions(): void;
   token(): string;
   savePlayer(id: string, name: string, token: string): boolean;
+  stockfishSupported?(): boolean;
 }
 
 declare global {
@@ -14,6 +15,8 @@ declare global {
 }
 
 export const android = window.XadrezAndroid;
+export const stockfishRuntime = typeof Worker !== "undefined" && typeof WebAssembly !== "undefined" &&
+  (!android || android.stockfishSupported?.() === true);
 export const apiOrigin = android?.server() ?? "";
 export const androidBackEvent = "xadrez-android-back";
 

@@ -58,11 +58,18 @@ final class GamePage {
                         asset.toUpperCase(Locale.ROOT).startsWith("META-INF/")) return missing();
                     String extension = asset.substring(asset.lastIndexOf('.') + 1);
                     String mime = extension.equals("js") ? "application/javascript" :
+                        extension.equals("wasm") ? "application/wasm" :
                         android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
                     if (mime != null) {
                         try {
+                            Map<String, String> assetHeaders = headers;
+                            if (asset.equals("stockfish/stockfish-18-lite-single.js")) {
+                                assetHeaders = new HashMap<>(headers);
+                                assetHeaders.put("Content-Security-Policy",
+                                    csp.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval';"));
+                            }
                             return new WebResourceResponse(mime, "UTF-8", 200, "OK",
-                                headers,
+                                assetHeaders,
                                 updates.open(asset));
                         } catch (IOException ignored) { }
                     }

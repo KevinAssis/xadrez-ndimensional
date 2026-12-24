@@ -21,9 +21,18 @@ function solve(matrix: number[][], rhs: number[]): number[] {
 }
 
 export function fitRatings(games: MatchScore[], anchor: string, anchorElo: number) {
-  const names = [...new Set(games.flatMap(({ white, black }) => [white, black]))].filter((name) => name !== anchor);
+  const connected = new Set([anchor]);
+  for (let size = 0; size !== connected.size;) {
+    size = connected.size;
+    for (const { white, black } of games) {
+      if (connected.has(white)) connected.add(black);
+      if (connected.has(black)) connected.add(white);
+    }
+  }
+  const names = [...connected].filter((name) => name !== anchor);
   const pairs = new Map<string, { a: number; b: number; sum: number; count: number }>();
   for (const game of games) {
+    if (!connected.has(game.white) || !connected.has(game.black)) continue;
     const white = names.indexOf(game.white);
     const black = names.indexOf(game.black);
     const [a, b] = white < black ? [white, black] : [black, white];

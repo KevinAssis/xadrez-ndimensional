@@ -22,7 +22,8 @@ import org.json.JSONObject;
 final class LocalPage {
     static final String ORIGIN = "https://companion.xadrez.invalid";
     private static final Set<String> ASSETS = new java.util.HashSet<>(java.util.Arrays.asList(
-        "ui.html", "monitor.html", "ui.js", "monitor.js", "bot.worker.js", "ponder.worker.js", "app.css"));
+        "ui.html", "monitor.html", "ui.js", "monitor.js", "bot.worker.js", "ponder.worker.js", "app.css",
+        "stockfish/stockfish-18-lite-single.js", "stockfish/stockfish-18-lite-single.wasm"));
     private static final ExecutorService NETWORK = Executors.newFixedThreadPool(3);
     final WebView view;
     private final Context context;
@@ -53,9 +54,11 @@ final class LocalPage {
                     String asset = url.substring(origin.length() + 1);
                     if (ASSETS.contains(asset)) {
                         String mime = asset.endsWith(".html") ? "text/html" :
-                            asset.endsWith(".css") ? "text/css" : "application/javascript";
+                            asset.endsWith(".css") ? "text/css" :
+                            asset.endsWith(".wasm") ? "application/wasm" : "application/javascript";
                         try {
-                            return new WebResourceResponse(mime, "UTF-8", context.getAssets().open(asset));
+                            String source = asset.startsWith("stockfish/") ? "game/" + asset : asset;
+                            return new WebResourceResponse(mime, "UTF-8", context.getAssets().open(source));
                         } catch (Exception ignored) { }
                     }
                 }

@@ -1,4 +1,5 @@
 import { BotService } from "../../core/src/bot-service";
+import { browserStockfishWorker } from "../../web/src/stockfish-worker";
 import type { HostedGame } from "../../core/src/continuous";
 import { displayMs } from "../../core/src/time";
 import type { TimeState } from "../../core/src/types";
@@ -164,7 +165,8 @@ function startBots(ws: WebSocket) {
     fail: id => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "bot-failed", id })); },
     current: task => { playing = !!task; },
     stats: stats => { running = stats.running; },
-    worker() {
+    worker(level) {
+      if (level === "stockfish") return browserStockfishWorker();
       const worker = new Worker("bot.worker.js");
       return {
         run(request, done, fail) {
@@ -184,7 +186,8 @@ function startBots(ws: WebSocket) {
     },
   });
   ws.send(JSON.stringify({ type: "bot-ready", token: player.token, device: "android", visible: true,
-    enabled: true, reserveTasks: true, continuous: options.continuous, threads }));
+    enabled: true, reserveTasks: true, stockfish: typeof WebAssembly !== "undefined",
+    continuous: options.continuous, threads }));
 }
 
 function connect() {

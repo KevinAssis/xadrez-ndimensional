@@ -78,6 +78,12 @@ npm run bot:simular -- --rounds 2 --plies 70
 
 Para relatar um problema no GitHub, inclua as regras da partida, as dimensões do tabuleiro e os passos para reproduzir. Pull requests são bem-vindos.
 
+## Bots
+
+Em **Adicionar bot**, escolha **Stockfish** para uma partida que comece na formação clássica 8×8, com dois jogadores e promoção a dama, torre, bispo ou cavalo. A opção usa o Stockfish.js 18 Lite de uma thread no navegador ou no APK 1.9.0. Os bots próprios aparecem como **Nível 1** a **Nível 5** e continuam disponíveis nas variantes. O roque generalizado usado pelo Xadrez 960 do aplicativo tem regras diferentes do Xadrez 960 da engine.
+
+Para calcular num PC ou no Termux, o [serviço de bots](docs/servicos-bots.md) aceita `--stockfish CAMINHO`, com um executável Stockfish instalado. [Medições de força e método](docs/elo-meta-2000.md).
+
 ## Xadrez no Android
 
 O APK inclui o frontend completo do jogo e reaproveita a conta, as partidas e os templates globais do servidor escolhido. Os avisos de turno, de relógio e o resumo diário usam notificações Android. Toque num aviso para abrir a partida dentro do app.
@@ -100,6 +106,8 @@ Para testar com o backend local no emulador oficial do Android, aponte o app par
 ## Licença
 
 O código, a documentação e os gráficos originais do projeto estão sob a [licença MIT](LICENSE). Você pode fazer forks, modificar, redistribuir e usar o código em outros projetos, inclusive comerciais, mantendo os avisos de copyright e de licença.
+
+O Stockfish.js é executado como um motor separado via UCI e distribuído com a [GPLv3](web/public/stockfish/GPL-3.0.txt) e a [referência ao código-fonte e à compilação](web/public/stockfish/SOURCE.txt).
 
 ## Créditos
 

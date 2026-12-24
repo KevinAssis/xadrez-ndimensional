@@ -1,0 +1,6 @@
+Stockfish.js 18 Lite, single-threaded, distributed unchanged under the GNU GPL v3.
+Release: https://github.com/nmrugg/stockfish.js/releases/tag/v18.0.0
+Corresponding source and build scripts: https://github.com/nmrugg/stockfish.js/tree/v18.0.0
+Source archive: https://github.com/nmrugg/stockfish.js/archive/refs/tags/v18.0.0.tar.gz
+Copyright the Stockfish developers and Stockfish.js contributors.
+License text: GPL-3.0.txt in this directory.

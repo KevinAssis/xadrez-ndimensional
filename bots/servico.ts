@@ -6,6 +6,7 @@ import { BotService, type ThinkWorker } from "../core/src/bot-service";
 import { forecast, type Launch } from "../core/src/ponder";
 import { loadQueenValue } from "./valor-4d";
 import { think } from "../core/src/think";
+import { nativeStockfishWorker } from "./stockfish-worker";
 import type { HostedGame } from "../core/src/continuous";
 
 // O pacote inclui o motor. No Termux só precisa deste arquivo e do Node.
@@ -47,11 +48,12 @@ const launch: Launch = (request, receive) => {
 async function main() {
   const { values } = parseArgs({ options: {
     modelo: { type: "string" }, url: { type: "string" }, threads: { type: "string" }, continuo: { type: "boolean" },
-    termux: { type: "boolean" }, reservas: { type: "boolean" }, ajuda: { type: "boolean" },
+    termux: { type: "boolean" }, reservas: { type: "boolean" }, stockfish: { type: "string" }, ajuda: { type: "boolean" },
   } });
   if (values.ajuda) {
     console.log("npm run bot:servico -- --url URL [--continuo] [--threads 4] [--termux] [--reservas] [--modelo valor.json]");
     console.log("--reservas oferece o PC também a partidas organizadas pela conta ou administradas por ela.");
+    console.log("--stockfish CAMINHO habilita o motor clássico com um executável UCI instalado.");
     console.log("Use XADREZ_BOT_TOKEN ou XADREZ_BOT_USER e XADREZ_BOT_PASSWORD.");
     return;
   }
@@ -90,9 +92,11 @@ async function main() {
     service?.close();
     service = undefined;
     send({ type: "bot-ready", visible: true, device, token, enabled, threads, continuous,
-      reserveTasks: true, shareReserves: device === "pc" && !!values.reservas });
+      reserveTasks: true, stockfish: !!values.stockfish, shareReserves: device === "pc" && !!values.reservas });
     if (enabled) service = new BotService({ owner: user.id, threads, memory: true, mode: continuous ? "continuous" : "off" }, {
-      api: (path, body) => api<HostedGame>(path, body), worker: reserve => worker(reserve ? undefined : values.modelo), launch,
+      api: (path, body) => api<HostedGame>(path, body),
+      worker: (level, reserve) => level === "stockfish" && values.stockfish
+        ? nativeStockfishWorker(values.stockfish) : worker(reserve ? undefined : values.modelo), launch,
       fail: id => send({ type: "bot-failed", id }),
       current: task => { if (task) console.log("Jogando", task.gameId, "vaga", task.player); },
       stats: s => { stats = `${s.running} em cálculo · ${s.completed} análises · ${s.hits} acertos`; },

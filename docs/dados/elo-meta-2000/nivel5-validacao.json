@@ -1,0 +1,319 @@
+{
+  "engine": "Stockfish 18",
+  "openings": 8,
+  "maxPlies": 180,
+  "profiles": {
+    "nivel5-20000": {
+      "level": "mestre",
+      "maxNodes": 20000,
+      "timed": true
+    }
+  },
+  "book": [
+    "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5",
+    "e2e4 c7c5 g1f3 b8c6 d2d4 c5d4",
+    "e2e4 d7d5 e4d5 d8d5 b1c3 d5a5",
+    "e2e4 g8f6 e4e5 f6d5 d2d4 d7d6",
+    "d2d4 d7d5 c2c4 c7c6 g1f3 g8f6",
+    "d2d4 g8f6 c2c4 c7c5 d4d5 e7e6",
+    "g1f3 d7d5 g2g3 g8f6 f1g2 g7g6",
+    "c2c4 g8f6 b1c3 e7e5 g2g3 f8b4"
+  ],
+  "android": false,
+  "completedGames": 14,
+  "games": 16,
+  "drawsAtLimit": 2,
+  "anchorElo": 2000,
+  "ratings": {
+    "nivel5-20000": {
+      "elo": 1853,
+      "low": 1692,
+      "high": 2014,
+      "games": 14,
+      "points": 4
+    }
+  },
+  "ratingsAtLimitAsDraw": {
+    "nivel5-20000": {
+      "elo": 1872,
+      "low": 1724,
+      "high": 2020,
+      "games": 16,
+      "points": 5
+    }
+  },
+  "matches": [
+    {
+      "index": 0,
+      "opening": 0,
+      "white": "nivel5-20000",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "empate",
+      "moves": 61,
+      "search": {
+        "nivel5-20000": {
+          "turns": 28,
+          "depth": 113,
+          "nodes": 560000,
+          "ms": 79601.61840200001
+        }
+      }
+    },
+    {
+      "index": 1,
+      "opening": 0,
+      "white": "sf-elo",
+      "black": "nivel5-20000",
+      "score": 1,
+      "reason": "mate",
+      "moves": 57,
+      "search": {
+        "nivel5-20000": {
+          "turns": 25,
+          "depth": 105,
+          "nodes": 500000,
+          "ms": 79087.02878699997
+        }
+      }
+    },
+    {
+      "index": 2,
+      "opening": 1,
+      "white": "nivel5-20000",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 52,
+      "search": {
+        "nivel5-20000": {
+          "turns": 23,
+          "depth": 94,
+          "nodes": 460000,
+          "ms": 63804.32826600001
+        }
+      }
+    },
+    {
+      "index": 3,
+      "opening": 1,
+      "white": "sf-elo",
+      "black": "nivel5-20000",
+      "score": 1,
+      "reason": "mate",
+      "moves": 143,
+      "search": {
+        "nivel5-20000": {
+          "turns": 68,
+          "depth": 314,
+          "nodes": 1360000,
+          "ms": 117936.02265000001
+        }
+      }
+    },
+    {
+      "index": 4,
+      "opening": 2,
+      "white": "nivel5-20000",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 81,
+      "search": {
+        "nivel5-20000": {
+          "turns": 38,
+          "depth": 135,
+          "nodes": 719455,
+          "ms": 91265.056141
+        }
+      }
+    },
+    {
+      "index": 5,
+      "opening": 2,
+      "white": "sf-elo",
+      "black": "nivel5-20000",
+      "score": 1,
+      "reason": "mate",
+      "moves": 55,
+      "search": {
+        "nivel5-20000": {
+          "turns": 24,
+          "depth": 86,
+          "nodes": 480000,
+          "ms": 68729.51915400001
+        }
+      }
+    },
+    {
+      "index": 6,
+      "opening": 3,
+      "white": "nivel5-20000",
+      "black": "sf-elo",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "nivel5-20000": {
+          "turns": 87,
+          "depth": 459,
+          "nodes": 1740000,
+          "ms": 124451.57753100003
+        }
+      }
+    },
+    {
+      "index": 7,
+      "opening": 3,
+      "white": "sf-elo",
+      "black": "nivel5-20000",
+      "score": 0.5,
+      "reason": "limite",
+      "moves": 180,
+      "search": {
+        "nivel5-20000": {
+          "turns": 87,
+          "depth": 413,
+          "nodes": 1740000,
+          "ms": 120799.08224700001
+        }
+      }
+    },
+    {
+      "index": 8,
+      "opening": 4,
+      "white": "nivel5-20000",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 81,
+      "search": {
+        "nivel5-20000": {
+          "turns": 38,
+          "depth": 145,
+          "nodes": 726125,
+          "ms": 75651.86957000001
+        }
+      }
+    },
+    {
+      "index": 9,
+      "opening": 4,
+      "white": "sf-elo",
+      "black": "nivel5-20000",
+      "score": 1,
+      "reason": "mate",
+      "moves": 95,
+      "search": {
+        "nivel5-20000": {
+          "turns": 44,
+          "depth": 184,
+          "nodes": 880000,
+          "ms": 86944.33847900004
+        }
+      }
+    },
+    {
+      "index": 10,
+      "opening": 5,
+      "white": "nivel5-20000",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 140,
+      "search": {
+        "nivel5-20000": {
+          "turns": 67,
+          "depth": 315,
+          "nodes": 1340000,
+          "ms": 114019.74807799999
+        }
+      }
+    },
+    {
+      "index": 11,
+      "opening": 5,
+      "white": "sf-elo",
+      "black": "nivel5-20000",
+      "score": 1,
+      "reason": "mate",
+      "moves": 79,
+      "search": {
+        "nivel5-20000": {
+          "turns": 36,
+          "depth": 159,
+          "nodes": 720000,
+          "ms": 77806.18476699994
+        }
+      }
+    },
+    {
+      "index": 12,
+      "opening": 6,
+      "white": "nivel5-20000",
+      "black": "sf-elo",
+      "score": 1,
+      "reason": "mate",
+      "moves": 67,
+      "search": {
+        "nivel5-20000": {
+          "turns": 31,
+          "depth": 115,
+          "nodes": 581200,
+          "ms": 62267.05746999991
+        }
+      }
+    },
+    {
+      "index": 13,
+      "opening": 6,
+      "white": "sf-elo",
+      "black": "nivel5-20000",
+      "score": 0.5,
+      "reason": "empate",
+      "moves": 107,
+      "search": {
+        "nivel5-20000": {
+          "turns": 50,
+          "depth": 201,
+          "nodes": 1000000,
+          "ms": 90409.85694100003
+        }
+      }
+    },
+    {
+      "index": 14,
+      "opening": 7,
+      "white": "nivel5-20000",
+      "black": "sf-elo",
+      "score": 0,
+      "reason": "mate",
+      "moves": 92,
+      "search": {
+        "nivel5-20000": {
+          "turns": 43,
+          "depth": 178,
+          "nodes": 860000,
+          "ms": 91119.66416299995
+        }
+      }
+    },
+    {
+      "index": 15,
+      "opening": 7,
+      "white": "sf-elo",
+      "black": "nivel5-20000",
+      "score": 1,
+      "reason": "mate",
+      "moves": 57,
+      "search": {
+        "nivel5-20000": {
+          "turns": 25,
+          "depth": 95,
+          "nodes": 500000,
+          "ms": 54685.80063199994
+        }
+      }
+    }
+  ]
+}

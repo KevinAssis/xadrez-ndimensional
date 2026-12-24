@@ -1,7 +1,10 @@
 import type { ThinkWorker } from "@core/bot-service";
+import type { BotLevel } from "@core/bots";
 import type { Launch } from "@core/ponder";
+import { browserStockfishWorker } from "./stockfish-worker";
 
-export function browserWorker(): ThinkWorker {
+export function browserWorker(level: BotLevel): ThinkWorker {
+  if (level === "stockfish") return browserStockfishWorker();
   const worker = new Worker(new URL("./bot.worker.ts", import.meta.url), { type: "module" });
   return {
     run(request, done, fail) {

@@ -1,5 +1,5 @@
 import { botMoveBody, botPaceMs, botTimeBudget, defaultBotMs, hasDeepSearch, reserveBotThinkMs,
-  type BotDecision, type BotTask } from "./bots";
+  type BotDecision, type BotLevel, type BotTask } from "./bots";
 import { Continuous, publicPosition, type AnalysisStats, type Fleet, type HostedGame } from "./continuous";
 import { Ponder, type Launch } from "./ponder";
 import type { ThinkRequest } from "./think";
@@ -19,7 +19,7 @@ export interface ServiceSettings {
 interface Client {
   api(path: string, body?: object): Promise<HostedGame>;
   fail(id: string): void;
-  worker(reserve?: boolean): ThinkWorker;
+  worker(level: BotLevel, reserve?: boolean): ThinkWorker;
   launch: Launch;
   stats(value: AnalysisStats): void;
   current(task?: BotTask): void;
@@ -28,6 +28,7 @@ interface Client {
 export class BotService {
   private active?: BotTask;
   private worker?: ThinkWorker;
+  private workerUsesStockfish = false;
   private continuous?: Continuous;
   private short?: { key: string; pool: Ponder };
   private closed = false;
@@ -107,22 +108,24 @@ export class BotService {
       const forecast = task.reserve ? undefined :
         key && this.short?.key === key ? this.short.pool.consume(g)?.memory : this.continuous?.take(g, player);
       this.stopShort();
-      if (task.reserve) {
+      const stockfish = task.level === "stockfish";
+      if (this.workerUsesStockfish !== stockfish || (task.reserve && !stockfish)) {
         this.worker?.stop();
         this.worker = undefined;
       }
-      const worker = this.worker ??= this.client.worker(task.reserve);
+      this.workerUsesStockfish = stockfish;
+      const worker = this.worker ??= this.client.worker(task.level, task.reserve);
       const budget = task.reserve ? task.thinkMs! : botTimeBudget(g.time, player, task.level, task.thinkMs);
       const spent = Date.now() - start;
       worker.run({
-        position: publicPosition(g), memoryKey: key, forecast, level: task.level, style: task.style,
+        position: publicPosition(g, stockfish), memoryKey: key, forecast, level: task.level, style: task.style,
         maxMs: task.reserve ? budget : Math.max(1, budget - spent),
         maxNodes: task.maxNodes, timed: task.thinkMs !== undefined,
         paceMs: task.reserve ? 0 : Math.max(0, botPaceMs(g.time, player) - spent),
       }, async decision => {
         if (this.active !== task) return;
         if (!decision.move) return this.cancel(task.id, true);
-        if (!key) { worker.stop(); this.worker = undefined; }
+        if (!key && !stockfish) { worker.stop(); this.worker = undefined; }
         try {
           const after = await this.client.api(path + "/move", {
             ...botMoveBody(decision.move, task.historyLength, player), botJobId: task.id,

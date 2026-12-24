@@ -9,6 +9,7 @@
   export let save: (config: ReserveBotConfig | null) => void;
   export let busy = false;
   export let championship = false;
+  export let stockfishAvailable = false;
 
   let level: BotLevel | "" = "";
   let style: BotStyle = "equilibrado";
@@ -54,14 +55,16 @@
       <select value={level} on:change={event => changeLevel(event.currentTarget.value)}>
         <option value="">Sem bot reserva</option>
         {#each Object.entries(BOT_LEVELS) as [id, profile]}
-          <option value={id}>{profile.label}</option>
+          {#if id !== "stockfish" || stockfishAvailable || level === "stockfish"}
+            <option value={id} disabled={id === "stockfish" && !stockfishAvailable}>{profile.label}</option>
+          {/if}
         {/each}
       </select>
     </label>
     {#if level}
       <BotSettings {level} stylesEnabled={true} bind:style bind:seconds bind:nodeLimit />
     {/if}
-    <button class="tiny secondary">Salvar bot reserva</button>
+    <button class="tiny secondary" disabled={level === "stockfish" && !stockfishAvailable}>Salvar bot reserva</button>
   </fieldset>
 </form>
 

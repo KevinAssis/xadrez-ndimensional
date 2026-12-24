@@ -6,14 +6,21 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import { Chess } from "chess.js";
-import { BOT_LEVELS, chooseBotMove, playBotMove, type BotLevel, type BotMove } from "../core/src/bots";
+import { BOT_LEVELS, chooseBotMove, isBotStyle, playBotMove, type NativeBotLevel, type BotMove, type BotOptions } from "../core/src/bots";
+import { AndroidSearch } from "./elo-android";
 import { defaultRules, standard2D, type EngineGame, type Position } from "../core/src/index";
 import { fitRatings } from "./elo-fit";
 
 const anchors = ["sf-prof1", "sf-elo"] as const;
-const levels = Object.keys(BOT_LEVELS) as BotLevel[];
-type Participant = BotLevel | typeof anchors[number] | "estrategista-base";
-const caps: Record<BotLevel, number> = { aleatorio: 0, capturador: 120, tatico: 360, estrategista: 950, mestre: 950 };
+const levels = Object.keys(BOT_LEVELS).filter(level => level !== "stockfish") as NativeBotLevel[];
+interface Profile extends Pick<BotOptions, "maxNodes" | "maxMs" | "timed" | "style"> {
+  level: NativeBotLevel;
+}
+interface Matrix {
+  profiles: Record<string, Profile>;
+  pairs: [string, string][];
+}
+const caps: Record<NativeBotLevel, number> = { aleatorio: 0, capturador: 120, tatico: 360, estrategista: 950, mestre: 950 };
 const openings = [
   "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6",
   "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6",
@@ -104,8 +111,8 @@ class Stockfish {
 interface Match {
   index: number;
   opening: number;
-  white: Participant;
-  black: Participant;
+  white: string;
+  black: string;
 }
 interface Result extends Match {
   score: number;
@@ -124,6 +131,7 @@ function seeded(seed: number) {
 async function play(
   match: Match, maxPlies: number, opening: string, fish: Stockfish | null,
   baseline: typeof chooseBotMove | null, limits?: [number, number], segment?: number, nodeLimits?: [number, number?],
+  profiles?: Matrix["profiles"], android?: AndroidSearch,
 ): Promise<Result> {
   const referee = new Chess();
   const game: EngineGame = {
@@ -155,20 +163,25 @@ async function play(
       if (!fish) throw new Error("A partida exige Stockfish.");
       uci = await fish.move(engine, moves);
     } else {
-      const level = engine === "estrategista-base" ? "estrategista" : engine;
+      const profile = profiles?.[engine];
+      const level = profile?.level ?? (engine === "estrategista-base" ? "estrategista" : engine as NativeBotLevel);
       const pick = engine === "estrategista-base" ? baseline : chooseBotMove;
       if (!pick) throw new Error("A partida exige o motor de referência.");
       const started = performance.now();
       const index = engine === "estrategista-base" ? 1 : 0;
       const budget = limits?.[index];
-      const decision = pick({ ...game, board: game.board.snapshot() }, level,
+      const position = { ...game, board: game.board.snapshot() };
+      const seed = profile ? Math.floor(random() * 2 ** 32) : 0;
+      const options = profile ? { ...profile, maxMs: profile.maxMs ?? Infinity, random: seeded(seed) } :
         nodeLimits ? { maxNodes: nodeLimits[index], maxMs: Infinity, timed: true, random } :
-          budget === undefined ? { maxNodes: caps[level], maxMs: Infinity, random } : { maxMs: budget, timed: true, random });
+          budget === undefined ? { maxNodes: caps[level], maxMs: Infinity, random } : { maxMs: budget, timed: true, random };
+      const remote = android && profile?.maxMs !== undefined ? await android.move(position, level, profile, seed) : undefined;
+      const decision = remote?.decision ?? pick(position, level, options);
       const stats = search[engine] ??= { turns: 0, depth: 0, nodes: 0, ms: 0 };
       stats.turns++;
       stats.depth += decision.depth;
       stats.nodes += decision.nodes;
-      stats.ms += performance.now() - started;
+      stats.ms += remote?.ms ?? performance.now() - started;
       if (!decision.move) throw new Error(engine + " sem lance na posição " + referee.fen());
       uci = toUci(decision.move);
     }
@@ -184,25 +197,32 @@ async function play(
   referee.setHeader("Event", "Medição Elo local");
   referee.setHeader("White", match.white);
   referee.setHeader("Black", match.black);
-  referee.setHeader("Result", (limits || nodeLimits) && reason === "limite" ? "*" :
+  referee.setHeader("Result", (profiles || limits || nodeLimits) && reason === "limite" ? "*" :
     score === 1 ? "1-0" : score === 0 ? "0-1" : "1/2-1/2");
-  return { ...match, score, reason, moves: moves.length, ...(limits || nodeLimits ? { search } : {}), pgn: referee.pgn() };
+  return { ...match, score, reason, moves: moves.length, ...(profiles || limits || nodeLimits ? { search } : {}), pgn: referee.pgn() };
 }
 
 async function runWorker() {
-  const { executable, maxPlies, matches, compare, limits, book, segment, calibrate, nodeLimits, anchorElo } = workerData as {
+  const { executable, maxPlies, matches, compare, limits, book, segment, calibrate, nodeLimits, anchorElo, profiles, androidUrl } = workerData as {
     executable: string; anchorElo: number; maxPlies: number; matches: Match[]; compare?: string;
     limits?: [number, number]; book: string[]; segment?: number; calibrate: boolean; nodeLimits?: [number, number?];
+    profiles?: Matrix["profiles"]; androidUrl?: string;
   };
-  const fish = calibrate || (!compare && !limits && !nodeLimits) ? new Stockfish(executable, anchorElo) : null;
+  const fish = matches.some(match => anchors.some(anchor => match.white === anchor || match.black === anchor))
+    ? new Stockfish(executable, anchorElo) : null;
+  let android: AndroidSearch | undefined;
   try {
     await fish?.init();
+    if (androidUrl && matches.some(match => [match.white, match.black].some(name => profiles?.[name]?.maxMs !== undefined))) {
+      android = await AndroidSearch.connect(androidUrl);
+    }
     const baseline = compare ? (await import(compare)).chooseBotMove as typeof chooseBotMove : chooseBotMove;
     for (const match of matches) parentPort!.postMessage({
-      result: await play(match, maxPlies, book[match.opening], fish, baseline, limits, segment, nodeLimits),
+      result: await play(match, maxPlies, book[match.opening], fish, baseline, limits, segment, nodeLimits, profiles, android),
     });
-    parentPort!.postMessage({ engine: fish?.version ?? "Estrategista A/B" });
+    if (fish) parentPort!.postMessage({ engine: fish.version });
   } finally {
+    android?.close();
     fish?.child.kill();
   }
 }
@@ -210,6 +230,8 @@ async function runWorker() {
 async function main() {
   const { values } = parseArgs({ options: {
     stockfish: { type: "string", default: process.env.STOCKFISH ?? "stockfish" },
+    matriz: { type: "string" },
+    android: { type: "string" },
     referencia: { type: "string", default: "1320" },
     aberturas: { type: "string", default: "3" },
     comparar: { type: "string" },
@@ -253,8 +275,24 @@ async function main() {
     throw new Error(`Use 1–${book.length} aberturas, ao menos 8 meios-lances e 1–16 workers.`);
   }
   const compare = values.comparar ? pathToFileURL(resolve(values.comparar)).href : undefined;
-  const pairs: [Participant, Participant][] = [];
-  if (calibrate) {
+  const matrix: Matrix | undefined = values.matriz ? JSON.parse(readFileSync(values.matriz, "utf8")) : undefined;
+  if ((matrix && (compare || limits || nodeLimits || calibrate || segment)) || (values.android && !matrix)) {
+    throw new Error("Use --android com --matriz. A matriz substitui as demais opções de confronto.");
+  }
+  const pairs: Matrix["pairs"] = [];
+  if (matrix) {
+    pairs.push(...matrix.pairs);
+    if (!pairs.length || pairs.some(pair => pair.length !== 2 || pair[0] === pair[1] ||
+        pair.some(name => !anchors.some(anchor => anchor === name) && !Object.hasOwn(matrix.profiles, name))) ||
+        Object.keys(matrix.profiles).some(name => anchors.some(anchor => name === anchor) || name === "estrategista-base") ||
+        Object.values(matrix.profiles).some(profile => !levels.some(level => level === profile.level) ||
+          (profile.maxNodes !== undefined && (!Number.isInteger(profile.maxNodes) || profile.maxNodes < 0)) ||
+          (profile.maxMs !== undefined && (!Number.isFinite(profile.maxMs) || profile.maxMs < 1)) ||
+          (profile.timed !== undefined && typeof profile.timed !== "boolean") ||
+          (profile.style !== undefined && !isBotStyle(profile.style)))) {
+      throw new Error("Confira os participantes e níveis da matriz.");
+    }
+  } else if (calibrate) {
     pairs.push(["estrategista", "sf-elo"]);
     if (!nodeLimits || nodeLimits.length === 2) pairs.push(["estrategista-base", "sf-elo"]);
   } else if (compare || limits || nodeLimits) {
@@ -278,6 +316,7 @@ async function main() {
   const slots = Math.min(workers, matches.length);
   const pool = Array.from({ length: slots }, (_, i) => new Worker(new URL(import.meta.url), {
     workerData: { executable: values.stockfish, anchorElo, compare, maxPlies, limits, book, segment, calibrate, nodeLimits,
+      profiles: matrix?.profiles, androidUrl: values.android,
       matches: matches.filter((_, index) => index % slots === i) },
   }));
   try {
@@ -296,17 +335,18 @@ async function main() {
     await Promise.all(pool.map((worker) => worker.terminate()));
   }
   results.sort((a, b) => a.index - b.index);
-  const completed = limits || nodeLimits ? results.filter((result) => result.reason !== "limite") : results;
+  const completed = matrix || limits || nodeLimits ? results.filter((result) => result.reason !== "limite") : results;
   const report = {
-    engine, openings: count, maxPlies,
-    ...(limits || nodeLimits ? { limitsMs: limits, nodeLimits, segment, completedGames: completed.length } : { caps }),
+    engine: engine || "Estrategista A/B", openings: count, maxPlies,
+    ...(matrix ? { profiles: matrix.profiles, book: book.slice(0, count), android: Boolean(values.android), completedGames: completed.length } :
+      limits || nodeLimits ? { limitsMs: limits, nodeLimits, segment, completedGames: completed.length } : { caps }),
     games: results.length, drawsAtLimit: results.filter((result) => result.reason === "limite").length,
     ...(!calibrate && (compare || limits || nodeLimits) ? {
       pointsCurrent: completed.reduce((sum, game) => sum + (game.white === "estrategista" ? game.score : 1 - game.score), 0),
     } : {
       anchorElo,
       ratings: fitRatings(completed, "sf-elo", anchorElo),
-      ...(calibrate ? { ratingsAtLimitAsDraw: fitRatings(results, "sf-elo", anchorElo) } : {}),
+      ...(calibrate || matrix ? { ratingsAtLimitAsDraw: fitRatings(results, "sf-elo", anchorElo) } : {}),
     }),
     matches: results.map(({ pgn: _, ...result }) => result),
   };

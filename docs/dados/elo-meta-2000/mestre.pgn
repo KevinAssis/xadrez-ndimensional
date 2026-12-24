@@ -1,0 +1,79 @@
+[Event "Medição Elo local"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "mestre-20000"]
+[Black "sf-elo"]
+[Result "1-0"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Bxc6 bxc6 5. Nxe5 Qg5 6. Nf3 Qh5 7. Nc3 d5 8. O-O Be7 9. Nd4 Qg6 10. exd5 Bd6 11. Nxc6 Bxh2+ 12. Kxh2 Bf5 13. Re1+ Kf8 14. Ne5 Qg5 15. Kg1 Nh6 16. d4 Qh4 17. Bxh6 f6 18. Qf3 Ke7 19. Ng6+ Kf7 20. Nxh4 g6 21. d6 Rae8 22. Nxf5 Rxe1+ 23. Rxe1 c6 24. Re7+ Kg8 25. d7 gxf5 26. d8=Q# 1-0
+
+[Event "Medição Elo local"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "sf-elo"]
+[Black "mestre-20000"]
+[Result "1-0"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Bxc6 dxc6 5. h3 Nf6 6. d3 Bd6 7. a3 O-O 8. Nc3 Be6 9. Ne2 b5 10. Ng3 c5 11. Ng5 h6 12. Nxe6 fxe6 13. a4 Qd7 14. c4 Qc6 15. O-O bxc4 16. dxc4 Nxe4 17. Qg4 Nxg3 18. fxg3 Rxf1+ 19. Kxf1 Rf8+ 20. Kg1 Rf6 21. Be3 Kh7 22. Qe2 g5 23. Qg4 Qb7 24. Rb1 Kg6 25. Bf2 h5 26. Qe2 Qc6 27. Qc2+ Kh6 28. b3 Rg6 29. Qb2 Qe4 30. Kh2 a5 31. Kg1 Qd3 32. Rc1 Rf6 33. Re1 Kg6 34. Re2 Kh7 35. Re3 Qf5 36. Rf3 Qg6 37. Rxf6 Qxf6 38. Qc3 Qf5 39. Be1 Qb1 40. Kh2 e4 41. Qxa5 Qxb3 42. Qa8 Qxc4 43. a5 h4 44. Qc8 Qb3 45. Qe8 hxg3+ 46. Kh1 Qd5 47. Qf7+ Kh6 48. Qf6+ Kh5 49. Qf7+ Kh6 50. a6 Bf4 51. a7 Qa8 52. Qf6+ Kh7 53. Qe7+ Kg6 54. Qxe6+ Kh5 55. Bc3 Qxa7 56. Qf7+ Kh6 57. Qe6+ Kh7 58. Qd7+ Kg6 59. Qg7+ Kf5 60. Qf7# 1-0
+
+[Event "Medição Elo local"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "mestre-20000"]
+[Black "sf-elo"]
+[Result "0-1"]
+
+1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Nf3 c5 5. dxc5 Be7 6. cxd5 Nxd5 7. Nxd5 Qxd5 8. Qxd5 exd5 9. Be3 O-O 10. O-O-O Na6 11. Rxd5 Be6 12. Re5 Bf6 13. Re4 Rac8 14. Ra4 Rfe8 15. b4 Bd7 16. Ra5 Nxb4 17. Rxa7 h6 18. Rxb7 Nxa2+ 19. Kc2 Bc6 20. Rb6 Red8 21. Kb3 Nc3 22. Rb4 Nd5 23. Kc4 Nxe3+ 24. fxe3 Bd5+ 25. Kb5 Rb8+ 26. Ka5 Bc3 27. e4 Bxb4+ 28. Ka4 Bc6+ 29. Kb3 Bxe4 30. c6 Ba5+ 31. Ka2 Bc3 32. e3 Bd5+ 33. Bc4 Bxc4+ 34. Ka3 h5 35. c7 Ra8# 0-1
+
+[Event "Medição Elo local"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "sf-elo"]
+[Black "mestre-20000"]
+[Result "*"]
+
+1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Nf3 Bb4 5. e3 Nc6 6. Bd2 Bxc3 7. bxc3 O-O 8. Qa4 Ne4 9. cxd5 Qxd5 10. Rc1 f5 11. c4 Qd8 12. Rd1 Qd6 13. h4 Bd7 14. Qb3 b6 15. Be2 a5 16. O-O Nxd2 17. Rxd2 a4 18. Qc2 Ra5 19. Qc3 a3 20. Rb1 f4 21. e4 h5 22. e5 Qe7 23. Ng5 Qe8 24. Bd3 Ne7 25. d5 exd5 26. Bh7+ Kh8 27. Rbd1 c6 28. Qb3 dxc4 29. Qxb6 Rd5 30. Be4 Rxd2 31. Rxd2 c3 32. Rd1 Bf5 33. Qd4 c2 34. Rc1 Ng6 35. Nf3 c5 36. Qd5 Ne7 37. Qc4 Bg4 38. Qxc2 Bxf3 39. Bxf3 Qb8 40. Qxc5 Rc8 41. Qxa3 Rxc1+ 42. Qxc1 Qxe5 43. a4 g6 44. Qb1 Nf5 45. Qe4 Qxe4 46. Bxe4 Kg7 47. Bd3 Nxh4 48. Bc2 Nf5 49. Bxf5 gxf5 50. Kf1 h4 51. a5 f3 52. Kg1 fxg2 53. Kxg2 Kf6 54. a6 Kg5 55. a7 Kf4 56. Kh2 Kf3 57. Kg1 Kg4 58. Kh2 Kf3 59. Kh1 Kxf2 60. Kh2 Ke3 61. a8=Q f4 62. Qd5 f3 63. Qe5+ Kd3 64. Qc5 Ke2 65. Qb5+ Kd2 66. Qf5 Ke3 67. Kg1 h3 68. Qe5+ Kd3 69. Qf4 Kc3 70. Qf5 Kc4 71. Qc2+ Kd4 72. Qd2+ Ke4 73. Qh6 h2+ 74. Kf2 h1=Q 75. Qxh1 Ke5 76. Qd1 Ke6 77. Kf1 f2 78. Kg2 f1=Q+ 79. Qxf1 Ke5 80. Qg1 Kd6 81. Qd1+ Kc5 82. Qh5+ Kc4 83. Qf3 Kd4 84. Kh2 Ke5 85. Qd1 Ke4 86. Qd2 Kf5 87. Qc3 Ke6 88. Kg3 Kd6 89. Qa1 Kd5 90. Kh3 Kc4 *
+
+[Event "Medição Elo local"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "mestre-20000"]
+[Black "sf-elo"]
+[Result "*"]
+
+1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Bb5+ Nd7 5. Bxd7+ Bxd7 6. Qxd4 Qb6 7. Qd3 Nf6 8. Nbd2 Qc6 9. Nd4 Qb6 10. Nc4 Qa6 11. f3 d5 12. exd5 g6 13. Ne3 Qxd3 14. cxd3 Rc8 15. O-O Bg7 16. Nb3 b6 17. d4 O-O 18. a4 Rfe8 19. Ra3 e6 20. dxe6 Bxe6 21. Nd2 Red8 22. Rd3 b5 23. axb5 Nh5 24. b6 Nf4 25. b7 Nxd3 26. bxc8=Q Rxc8 27. d5 Nxc1 28. dxe6 Bd4 29. exf7+ Kxf7 30. Re1 Kf8 31. g4 Nd3 32. Nb3 Nxe1 33. Nxd4 Nd3 34. b3 Ke7 35. h4 Rc5 36. g5 Kd6 37. Nc4+ Kd7 38. Ne2 Rf5 39. Nd2 Nc5 40. b4 Rd5 41. Nb1 Rd1+ 42. Kg2 Rxb1 43. bxc5 Rb2 44. Kf1 Rb3 45. Kf2 a5 46. Ng3 a4 47. h5 Rb2+ 48. Ke3 Rb1 49. hxg6 Rb3+ 50. Ke4 hxg6 51. Ne2 a3 52. Nc1 Rb2 53. Kd5 Rc2 54. Nb3 Rb2 55. Na1 Rb1 56. Nc2 Rd1+ 57. Ke5 a2 58. Kf6 Rd2 59. Na1 Kc6 60. Kxg6 Rf2 61. Kh6 Rxf3 62. g6 Kxc5 63. g7 Rg3 64. Kh7 Kb4 65. g8=Q Rh3+ 66. Kg7 Rg3+ 67. Kf8 Rxg8+ 68. Kxg8 Kc3 69. Kf7 Kb2 70. Ke6 Kc3 71. Ke5 Kb2 72. Kd4 Kxa1 73. Kc3 Kb1 74. Kc4 Kc2 75. Kd5 Kb2 76. Ke4 Kb3 77. Kd4 Kc2 78. Ke3 Kb2 79. Kd3 Kb3 80. Ke2 Kc2 81. Kf3 Kc3 82. Ke4 Kc4 83. Ke5 Kb5 84. Kd4 a1=Q+ 85. Kd5 Ka4 86. Kd6 Qb1 87. Ke6 Ka5 88. Ke5 Qb3 89. Ke4 Qc2+ 90. Kd4 Qh2 *
+
+[Event "Medição Elo local"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "sf-elo"]
+[Black "mestre-20000"]
+[Result "1-0"]
+
+1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Bb5+ Bd7 5. Bxd7+ Nxd7 6. Nxd4 e5 7. Nb5 Nc5 8. O-O Nf6 9. Qe2 Ncxe4 10. Nd2 Nxd2 11. Qxd2 d5 12. Qe2 e4 13. Bf4 Ke7 14. Rad1 a6 15. Nc7 Rc8 16. Nxd5+ Nxd5 17. Qxe4+ Kf6 18. Rfe1 Rc5 19. g4 g5 20. Be5+ Ke7 21. Bxh8+ Kd6 22. b4 Rb5 23. c4 Kc6 24. a3 h6 25. Be5 Qd7 26. cxb5+ axb5 27. Rxd5 Qxd5 28. Rc1+ Kb6 29. Qxd5 Bxb4 30. Bc7+ Ka6 31. axb4 f6 32. Ra1# 1-0
+
+[Event "Medição Elo local"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "mestre-20000"]
+[Black "sf-elo"]
+[Result "1-0"]
+
+1. d4 Nf6 2. c4 g6 3. Nc3 Bg7 4. e4 O-O 5. e5 Ne8 6. f4 c5 7. dxc5 Nc6 8. Nf3 Rb8 9. h4 h6 10. a4 b6 11. cxb6 Rxb6 12. Be2 Nc7 13. O-O Rb8 14. Ra3 h5 15. a5 Ne6 16. Qd5 Nc7 17. Qe4 Nb4 18. Qe3 Ra8 19. Ra4 Nc6 20. b4 a6 21. Rd1 d6 22. g3 Bg4 23. Nd4 Nxd4 24. Rxd4 Bxe2 25. Qxe2 Qc8 26. Qe1 Rb8 27. Bd2 Qe6 28. Re4 d5 29. cxd5 Qf5 30. Qe3 Rfd8 31. Rd4 Rd7 32. Rd3 Bf8 33. Be1 Rbd8 34. Qf3 f6 35. exf6 exf6 36. Bf2 Nxd5 37. Nxd5 Rxd5 38. Rxd5 Qxd5 39. Qxd5+ Rxd5 40. Kg2 Kf7 41. Be1 Rb5 42. Bc3 Ke6 43. Kh3 Be7 44. g4 Rd5 45. gxh5 Bf8 46. hxg6 Rd3+ 47. Kg2 Rxc3 48. Ra2 Rc4 49. h5 Rxb4 50. Rc2 Bh6 51. Rc6+ Kd7 52. Rxf6 Ke7 53. Rf7+ Ke6 54. f5+ Kd5 55. Rh7 Be3 56. g7 Kc6 57. g8=Q Bc5 58. Qc8+ Kd5 59. Qe6+ Kd4 60. Rd7+ Kc3 61. h6 Kc2 62. h7 Bd4 63. Rxd4 Rxd4 64. h8=Q Ra4 65. Qe2+ Kb3 66. Qhb2# 1-0
+
+[Event "Medição Elo local"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "sf-elo"]
+[Black "mestre-20000"]
+[Result "1/2-1/2"]
+
+1. d4 Nf6 2. c4 g6 3. Nc3 Bg7 4. e4 d6 5. h3 O-O 6. Bg5 Nfd7 7. Qd2 c5 8. d5 Bxc3 9. bxc3 f5 10. exf5 Rxf5 11. Be2 Nb6 12. Bh6 N8d7 13. Nf3 a5 14. h4 a4 15. O-O Ne5 16. Rfe1 Nbxc4 17. Qc2 Nxf3+ 18. gxf3 Ne5 19. Bg5 Rxf3 20. Bxf3 Nxf3+ 21. Kg2 Bf5 22. Qe2 Nxe1+ 23. Rxe1 Qd7 24. Qd2 Re8 25. Kg3 e5 26. dxe6 Rxe6 27. c4 Rxe1 28. Qxe1 Be6 29. Qc3 Qf7 30. Qa5 Bxc4 31. Bh6 Qd7 32. Qa8+ Kf7 33. Bf4 h5 34. f3 Bxa2 35. Qa7 Be6 36. Qa8 Kg7 37. Qa7 Kf6 38. Qb8 Ke7 39. Bg5+ Kf7 40. Qh8 a3 41. Qf6+ Ke8 42. Qh8+ Kf7 43. Qh7+ Ke8 44. Qh8+ Kf7 1/2-1/2

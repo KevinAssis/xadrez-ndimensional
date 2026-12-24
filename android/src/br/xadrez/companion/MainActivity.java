@@ -204,6 +204,7 @@ public final class MainActivity extends Activity {
         GameControls(String server) { this.server = server; }
 
         @JavascriptInterface public String server() { return server; }
+        @JavascriptInterface public boolean stockfishSupported() { return true; }
         @JavascriptInterface public String availableApk() { return ApkUpdate.available(MainActivity.this, server); }
 
         @JavascriptInterface public void installApk() {

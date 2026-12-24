@@ -1,6 +1,6 @@
 <script lang="ts">
   import AndroidApkUpdate from "./AndroidApkUpdate.svelte";
-  import { android, androidBackEvent, apiFetch } from "./android";
+  import { android, androidBackEvent, apiFetch, stockfishRuntime } from "./android";
   import { onMount, tick } from "svelte";
   import AxisBar from "./AxisBar.svelte";
   import AppBar from "./AppBar.svelte";
@@ -59,6 +59,8 @@
   import BotTimeForm from "./BotTimeForm.svelte";
   import ReserveBotForm from "./ReserveBotForm.svelte";
   import BotSettings from "./BotSettings.svelte";
+  import BotRatings from "./BotRatings.svelte";
+  import { supportsStockfishStart } from "@core/stockfish";
   import { BotService } from "@core/bot-service";
   import type { AnalysisStats, Fleet } from "@core/continuous";
   import { browserWorker, launchForecast } from "./browser-service";
@@ -174,6 +176,7 @@
     cancelledAt?: string;
     status: Status;
     queuedMatches?: number;
+    stockfishAvailable?: boolean;
     model: { id: string; name: string; seats: number; blocker: string | null } | null;
     matches: Array<{
       id: string;
@@ -4390,6 +4393,7 @@
   $: turnBot = turnReserve?.level ?? turnSlot?.botLevel;
 
   $: stylesEnabled = !!game && !game.duckChess && game.rules.victory === "lastKing";
+  $: stockfishAvailable = stockfishRuntime && !!game && game.status === "pre" && supportsStockfishStart(game.board, game.rules);
 
   async function saveBotSettings(slot: number, botThinkMs: number, botNodeLimit: StrategistNodeLimit | null, style: BotStyle): Promise<void> {
     if (!game) return;
@@ -7183,6 +7187,7 @@
             {/if}
             {#if manages && canCancel}
               <ReserveBotForm config={championship.reserveBot} busy={loading} championship
+                stockfishAvailable={stockfishRuntime && championship.stockfishAvailable === true}
                 save={config => saveReserveBot(config, championship.id)} />
             {:else if championship.reserveBot}
               <p class="hint">Bot reserva do campeonato · {BOT_LEVELS[championship.reserveBot.level].label}</p>
@@ -8133,7 +8138,7 @@
           {/if}
           {#if canManageGame && !game.championshipId}
             <div class="setup">
-              <ReserveBotForm config={game.reserveBot} busy={loading} save={config => saveReserveBot(config)} />
+              <ReserveBotForm config={game.reserveBot} busy={loading} {stockfishAvailable} save={config => saveReserveBot(config)} />
             </div>
           {:else if game.reserveBot}
             <p class="hint">Bot reserva {game.championshipId ? "do campeonato" : "da partida"} · {BOT_LEVELS[game.reserveBot.level].label}</p>
@@ -8291,7 +8296,7 @@
                       {/if}
                     </span>
                     {/if}
-                    <span class="slot-btns">
+                    <div class="slot-btns">
                       {#if game.players.find((p) => p.id === pid && p.userId === user?.id && !p.guest)}
                         <button
                           class="tiny danger"
@@ -8302,7 +8307,7 @@
                           Sair
                         </button>
                       {:else if guestSlot === pid}
-                        <span class="guest-form">
+                        <div class="guest-form">
                           <input
                             class="guest-input"
                             type="text"
@@ -8313,27 +8318,34 @@
                             on:input={(e) => { guestName = (e.target as HTMLInputElement).value; }}
                             on:keydown={(e) => { if (e.key === "Enter") void addGuest(pid); }}
                           />
-                          {#if guestBotLevel && !basicPre}
-                            <label>Nível
-                              <select aria-label="Nível do bot" value={guestBotLevel} on:change={(e) => {
+                          {#if guestBotLevel}
+                            <label>Bot
+                              <select aria-label="Bot" value={guestBotLevel} on:change={(e) => {
                                 guestBotLevel = e.currentTarget.value as BotLevel;
                                 guestBotSeconds = defaultBotMs(guestBotLevel) / 1000;
                                 guestBotNodes = null;
+                                guestBotStyle = "equilibrado";
                               }}>
                                 {#each Object.entries(BOT_LEVELS) as [key, profile]}
-                                  <option value={key}>{profile.label}</option>
+                                  {#if key !== "stockfish" || stockfishAvailable || guestBotLevel === "stockfish"}
+                                    <option value={key} disabled={key === "stockfish" && !stockfishAvailable}>{profile.label}</option>
+                                  {/if}
                                 {/each}
                               </select>
                             </label>
-                            <BotSettings level={guestBotLevel} {stylesEnabled} bind:style={guestBotStyle} bind:seconds={guestBotSeconds} bind:nodeLimit={guestBotNodes} />
+                            {#if !basicPre}
+                              <BotSettings level={guestBotLevel} {stylesEnabled} bind:style={guestBotStyle} bind:seconds={guestBotSeconds} bind:nodeLimit={guestBotNodes} />
+                            {/if}
                           {/if}
-                          <button class="tiny" title={guestBotLevel ? "Confirmar bot" : "Confirmar co-jogador"} disabled={loading} on:click={() => addGuest(pid)}>
+                          <button class="tiny" title={guestBotLevel ? "Confirmar bot" : "Confirmar co-jogador"}
+                            disabled={loading || (guestBotLevel === "stockfish" && !stockfishAvailable)} on:click={() => addGuest(pid)}>
                             ✓
                           </button>
                           <button class="tiny" title="Cancelar" on:click={() => { guestSlot = null; guestName = ""; }}>
                             ✕
                           </button>
-                        </span>
+                          {#if guestBotLevel && basicPre}<BotRatings level={guestBotLevel} />{/if}
+                        </div>
                       {:else if game.players[pid]?.reserveCalled}
                         <span class="slot-occupied">🤖 Bot reserva</span>
                       {:else if game.players.find((p) => p.id === pid && p.guest)}
@@ -8367,7 +8379,7 @@
                           {basicPre ? (userSlot(game) === null ? "Jogar nesta vaga" : "Adicionar no aparelho") : "Inscrever"}
                         </button>
                         {#if user && isPlayerGame()}
-                          <button class="tiny" disabled={loading} on:click={() => openGuestSlot(pid, "estrategista")}>Adicionar bot</button>
+                          <button class="tiny" disabled={loading} on:click={() => openGuestSlot(pid, stockfishAvailable ? "stockfish" : "estrategista")}>Adicionar bot</button>
                         {/if}
                       {/if}
                       {#if canAdministerGame && game.players[pid]?.canCallReserve && !game.cancelledChampionship}
@@ -8376,7 +8388,7 @@
                           Chamar reserva para a vaga {pid + 1}
                         </button>
                       {/if}
-                    </span>
+                    </div>
                     {#if canManageGame && !basicPre}
                       <button
                         class="pc-toggle"

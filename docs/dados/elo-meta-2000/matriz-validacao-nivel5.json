@@ -1,0 +1,4 @@
+{
+  "profiles": {"nivel5-20000": {"level": "mestre", "maxNodes": 20000, "timed": true}},
+  "pairs": [["nivel5-20000", "sf-elo"]]
+}
