@@ -9,8 +9,8 @@ version_file="$frontend/android-web.sha256"
     LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d ' ' -f1
 ) > "$version_file"
 
-# A revisão ordena publicações feitas a partir do histórico da main.
-printf '%s %s\n' "$(git rev-list --count HEAD)" "$(cat "$version_file")" > "$frontend/android-web.release"
+# Preserva a ordem dos commits da main e diferencia builds do mesmo commit.
+printf '%d%010d %s\n' "$(git rev-list --count HEAD)" "$(date +%s)" "$(cat "$version_file")" > "$frontend/android-web.release"
 
 if [[ $# -eq 1 ]]; then exit 0; fi
 out=$(cd "$2" && pwd)

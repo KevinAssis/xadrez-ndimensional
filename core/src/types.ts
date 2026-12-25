@@ -301,7 +301,7 @@ export type HistoryEndEntry = GameResult;
 
 /** Linha do histórico do jogo, em ordem cronológica. */
 export type HistoryEntry = HistoryMoveEntry | HistoryEndEntry |
-  { type: "reserve"; player: number; n: number; at: string; reason?: "vacancy" } |
+  { type: "reserve"; player: number; n: number; at: string; reason?: "vacancy" | "absence" } |
   { type: "flag"; by: number; removedPieces: HistoryRemoval[]; at: string };
 
 /** Entrada do log de pontos. */

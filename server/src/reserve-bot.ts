@@ -1,7 +1,36 @@
 import {
   hasDeepSearch, isBotBudget, isBotStyle, isStrategistNodeLimit, parseBotLevel, type ReserveBotConfig,
 } from "../../core/src/bots";
-import type { GameRecord, UserRecord } from "./types";
+import type { TimeControl } from "../../core/src/types";
+import type { GamePlayer, GameRecord, UserRecord } from "./types";
+
+export const MAX_NO_SHOW_MINUTES = 30 * 24 * 60;
+const MINUTE = 60_000;
+
+export function defaultNoShowMs(control: TimeControl): number {
+  if (control.kind === "perMove") return 3 * control.baseMs;
+  if (control.kind === "none") return 72 * 60 * MINUTE;
+  const grace = control.kind === "hourglass"
+    ? control.baseMs : control.baseMs / 4 + control.incrementMs + control.delayMs;
+  return Math.min(24 * 60 * MINUTE, Math.max(2 * MINUTE, grace));
+}
+
+export function noShowDeadline(
+  game: Pick<GameRecord, "championshipId" | "championshipModel" | "status" | "startedAt" | "scheduledAt" | "createdAt" | "time">,
+  minutes: number | null | undefined,
+): number | null {
+  if (!game.championshipId || game.championshipModel || game.status === "finished" || minutes === null) return null;
+  const start = game.status === "active" ? game.startedAt : game.scheduledAt;
+  if (!start) return null;
+  const from = Math.max(Date.parse(start), Date.parse(game.createdAt));
+  return Number.isFinite(from)
+    ? from + (minutes === undefined ? defaultNoShowMs(game.time.control) : minutes * MINUTE)
+    : null;
+}
+
+export function playerHasEntered(slot: GamePlayer): boolean {
+  return !!(slot.enteredAt || slot.botLevel);
+}
 
 export function parseReserveBot(value: unknown): ReserveBotConfig | null {
   if (value === null) return null;
@@ -43,24 +72,39 @@ export function canCallReserve(game: GameRecord, slot: number): boolean {
   return typeof source !== "object" || game.invitations.some(inv => inv.slot === slot);
 }
 
-export function callReserveForVacancy(game: GameRecord, slot: number, now: number): void {
+/** Sem adversário em jogo, os reservas do campeonato ficam sem jogador para executar os lances. */
+export function championshipWithoutPlayers(
+  game: Pick<GameRecord, "championshipId" | "championshipModel" | "status" | "players" | "time" | "eliminated">,
+  replacing?: number,
+): boolean {
+  if (!game.championshipId || game.championshipModel || game.status === "finished") return false;
+  const inPlay = game.players.filter(p => !game.time.flagged[p.id] && !game.eliminated.includes(p.id));
+  return inPlay.length > 0 && inPlay.every(p => p.reserveTakenOver || p.id === replacing);
+}
+
+export function callReserveForVacancy(
+  game: GameRecord, slot: number, now: number, reason: "vacancy" | "absence" = "vacancy",
+): void {
   const invitation = game.invitations.find(inv => inv.slot === slot);
   const player = game.players[slot];
   player.userId = invitation?.userId ?? null;
   player.guestName = invitation ? invitation.guestName ?? null : "Bot reserva";
   player.mergedAccount = invitation?.guestName ? true : undefined;
-  installVacancyReserve(game, slot, now);
+  installVacancyReserve(game, slot, now, reason);
   game.invitations = game.invitations.filter(inv => inv.slot !== slot);
 }
 
-export function installVacancyReserve(game: GameRecord, slot: number, now: number): void {
+export function installVacancyReserve(
+  game: GameRecord, slot: number, now: number, reason: "vacancy" | "absence" = "vacancy",
+): void {
   const player = game.players[slot];
   player.reserveCalled = true;
   player.reserveTakenOver = true;
   game.time.reservePaused ??= game.players.map(() => false);
   game.time.reservePaused[slot] = true;
   game.time.remainingMs[slot] = 0;
-  game.history.push({ type: "reserve", player: slot, n: 1, reason: "vacancy", at: new Date(now).toISOString() });
+  const n = game.time.movesMade.reduce((total, count) => total + count, 0) + 1;
+  game.history.push({ type: "reserve", player: slot, n, reason, at: new Date(now).toISOString() });
 }
 
 /** A conexão de uma conta que perdeu por tempo fica fora da fila inteira da partida. */

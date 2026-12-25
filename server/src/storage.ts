@@ -142,6 +142,7 @@ export async function loadState(
         // Salvas antigas podem não ter guestName/result/drawProposal/time/rules → normaliza.
         players: r.players.map((p) => ({
           id: p.id,
+          enteredAt: typeof p.enteredAt === "string" && Number.isFinite(Date.parse(p.enteredAt)) ? p.enteredAt : undefined,
           reserveTakenOver: p.reserveTakenOver === true,
           reserveCalled: (p.reserveTakenOver === true && p.reserveCalled === true) || undefined,
           mergedAccount: p.mergedAccount === true || undefined,
@@ -172,6 +173,15 @@ export async function loadState(
             ? r.lastMover
             : null,
       };
+      if (rec.championshipId && !rec.championshipModel && rec.status !== "finished") {
+        // Em jogos antigos, lances e convites aceitos são evidência de entrada.
+        const entered = new Set(rec.players.filter(p => p.userId && (p.enteredAt ||
+          rec.time.movesMade[p.id] > 0 ||
+          (rec.fixture && !p.reserveCalled && p.userId !== rec.creatorId))).map(p => p.userId));
+        for (const p of rec.players) {
+          if (p.userId && entered.has(p.userId)) p.enteredAt ??= rec.startedAt ?? rec.createdAt;
+        }
+      }
       if (rec.players.some(p => p.reserveTakenOver)) {
         rec.time.reservePaused = rec.players.map(p => p.reserveTakenOver === true);
       }
@@ -254,6 +264,8 @@ function toSerialized(g: GameRecord): SerializedGameRecord {
     championshipId: g.championshipId,
     scheduledAt: g.scheduledAt,
     championshipModel: g.championshipModel,
+    cancelledAt: g.cancelledAt,
+    cancelReason: g.cancelReason,
     fixture: g.fixture,
     reserveBot: g.reserveBot ?? null,
     time: g.time,
@@ -409,7 +421,8 @@ function normalizeHistory(raw: unknown, dimensions: number): HistoryEntry[] {
       if (o.type === "reserve") {
         if (typeof o.player === "number" && Number.isInteger(o.player) && o.player >= 0 &&
             typeof o.n === "number" && Number.isInteger(o.n) && o.n > 0) {
-          out.push({ type: "reserve", player: o.player, n: o.n, at: o.at, ...(o.reason === "vacancy" ? { reason: "vacancy" } : {}) });
+          out.push({ type: "reserve", player: o.player, n: o.n, at: o.at,
+            reason: o.reason === "vacancy" || o.reason === "absence" ? o.reason : undefined });
         }
       } else if (o.type === "flag") {
         const removedPieces = normalizeRemoved(o.removedPieces);

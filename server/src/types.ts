@@ -122,6 +122,8 @@ export interface Championship {
   creatorId: string;
   scoring: ChampionshipScoring;
   reserveBot?: ReserveBotConfig | null;
+  /** Ausente usa a regra automática de cada relógio. Null desativa. */
+  noShowMinutes?: number | null;
   cancelledAt?: string;
   fixtureBatches?: ChampionshipBatch[];
 }
@@ -164,10 +166,13 @@ interface ChampionshipSchedule {
   championshipId?: string;
   scheduledAt?: string;
   championshipModel?: boolean;
+  cancelledAt?: string;
+  cancelReason?: "absence";
   fixture?: ChampionshipFixture;
 }
 
 export interface GamePlayer {
+  enteredAt?: string;
   reserveTakenOver?: boolean;
   reserveCalled?: boolean;
   mergedAccount?: boolean;

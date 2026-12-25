@@ -103,6 +103,8 @@
     reserveTakenOver?: boolean;
     reserveCalled?: boolean;
     canCallReserve?: boolean;
+    canCancelForReserve?: boolean;
+    entered?: boolean;
     botStyle?: BotStyle | null;
     botThinkMs?: number | null;
     botNodeLimit?: StrategistNodeLimit | null;
@@ -119,6 +121,10 @@
     championshipModel?: boolean;
     generatedMatch?: boolean;
     cancelledChampionship?: boolean;
+    cancelledAt?: string;
+    cancelReason?: "absence";
+    entryDeadline?: string;
+    waitingForEntry?: boolean;
     scheduledAt?: string;
     scheduleBlocker?: string | null;
     duckChess?: boolean;
@@ -175,6 +181,8 @@
     creatorId: string;
     scoring: ChampionshipScoring;
     reserveBot?: ReserveBotConfig | null;
+    noShowMinutes?: number | null;
+    defaultNoShowMs?: number;
     cancelledAt?: string;
     status: Status;
     queuedMatches?: number;
@@ -184,14 +192,18 @@
       id: string;
       name: string;
       status: Status;
-      scheduledAt: string;
+      cancelledAt?: string;
+      cancelReason?: "absence";
+      scheduledAt?: string;
       scheduleBlocker?: string;
       scoring: boolean;
       round?: number;
       replay?: boolean;
       players: (string | null)[];
       reserveVacancies?: number[];
+      cancelReserveSlot?: number;
       winner?: string;
+      advances?: string;
     }>;
     standings: Array<{ id: string; name: string; played: number; timeouts: number; points: number }>;
   };
@@ -298,6 +310,7 @@
   let transferRequest = 0;
   let games: GameSummary[] = [];
   let championships: Championship[] = [];
+  let hiddenFinishedChampionships = new Set<string>();
   let championshipsPage = new URLSearchParams(window.location.search).has("campeonatos");
   let championshipRequest = 0;
   let championshipName = "";
@@ -1481,9 +1494,12 @@
   }
 
   function winnerName(g: GameSummary, i: number): string {
-    if (!g.teams) return playerNameFor(g, i);
+    const name = (p: PlayerInfo) => p.reserveTakenOver
+      ? p.userId ? `Bot reserva de ${p.name}` : "Bot reserva"
+      : p.name;
+    if (!g.teams) return g.players[i] ? name(g.players[i]) : playerNameFor(g, i);
     const team = g.teams[i];
-    const members = g.players.filter(p => g.teams?.[p.id] === team).map(p => p.name);
+    const members = g.players.filter(p => g.teams?.[p.id] === team).map(name);
     return `Time ${team + 1} (${members.join(", ")})`;
   }
 
@@ -1869,7 +1885,7 @@
   let nowTimer: ReturnType<typeof setInterval> | null = null;
   let appliedClockIntervalMs = 0;
   $: clockIntervalMs = (() => {
-    if (!appForeground || game === null || game.status !== "active" || game.time.control.kind === "none") return 0;
+    if (!appForeground || game === null || game.status !== "active" || game.waitingForEntry || game.time.control.kind === "none") return 0;
     if (game.time.control.dailyPause) return 1000;
     let min = Infinity;
     for (const pid of game.turnOrder) {
@@ -1905,7 +1921,7 @@
     serverClockOffset = game.time.serverNow - Date.now();
   }
   // "Agora" no relógio do servidor, atualizado a cada tick do cliente.
-  $: serverNowTick = nowTick + serverClockOffset;
+  $: serverNowTick = game?.waitingForEntry ? game.time.updatedAt : nowTick + serverClockOffset;
   $: dailyClockPaused = game?.status === "active" && isClockPaused(game.time.control, serverNowTick);
   // Relógios com < 30s restantes (destaque na faixa de relógios).
   $: clockLowSet = (() => {
@@ -2637,7 +2653,7 @@
     if (!game) return;
     const prev = game;
     try {
-      const g = await get<GameDetail>(`/games/${prev.id}`);
+      const g = await getEnteredGame(prev.id);
       if (game?.id !== prev.id || g.history.length < game.history.length) return;
       game = g;
       // O tabuleiro mudou (jogada de outro jogador / push do servidor):
@@ -2713,6 +2729,42 @@
 
   function scheduleLabel(iso: string): string {
     return new Date(iso).toLocaleString("pt-BR", { dateStyle: "medium", timeStyle: "short" });
+  }
+
+  async function saveNoShow(championshipId: string, minutes: number | null | "auto"): Promise<void> {
+    loading = true;
+    error = "";
+    message = "";
+    try {
+      await patch(`/championships/${championshipId}/no-show`, { minutes });
+      await refreshGames();
+      message = "Prazo para entrar atualizado.";
+    } catch (err) {
+      error = err instanceof Error ? err.message : "Não foi possível salvar o prazo.";
+    } finally {
+      loading = false;
+    }
+  }
+
+  function toggleFinishedMatches(id: string): void {
+    const hidden = new Set(hiddenFinishedChampionships);
+    if (!hidden.delete(id)) hidden.add(id);
+    hiddenFinishedChampionships = hidden;
+  }
+
+  function championshipMatchGroups(matches: Championship["matches"], hideFinished: boolean) {
+    const order: Record<Status, number> = { active: 0, pre: 1, finished: 2 };
+    const groups = new Map<number, Championship["matches"]>();
+    for (const match of matches) {
+      if (hideFinished && match.status === "finished") continue;
+      const round = match.round ?? 0;
+      const group = groups.get(round) ?? [];
+      group.push(match);
+      groups.set(round, group);
+    }
+    return [...groups].map(([round, group]) => ({
+      round, matches: group.sort((a, b) => order[a.status] - order[b.status]),
+    }));
   }
 
   async function addChampionship(): Promise<void> {
@@ -2873,6 +2925,24 @@
       await refreshGames();
     } catch (err) {
       error = err instanceof Error ? err.message : "Não foi possível chamar o bot reserva.";
+      await Promise.all([refreshChampionships(), refreshGame()]);
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function cancelReserveMatch(gameId: string, slot: number): Promise<void> {
+    if (!confirm("Chamar o reserva para esta vaga deixaria apenas bots na partida. Cancelar a partida sem atribuir pontos?")) return;
+    loading = true;
+    error = "";
+    message = "";
+    try {
+      const updated = await post<GameDetail>(`/games/${gameId}/cancel-reserve-match`, { slot });
+      if (game?.id === updated.id) game = updated;
+      message = "Partida cancelada sem pontuação.";
+      await refreshGames();
+    } catch (err) {
+      error = err instanceof Error ? err.message : "Não foi possível cancelar a partida.";
       await Promise.all([refreshChampionships(), refreshGame()]);
     } finally {
       loading = false;
@@ -3254,18 +3324,18 @@
   // Rótulo curto (listagem).
   function resultShort(g: GameSummary): string {
     if (!g.result) return "";
-    if (g.teams && g.result.type !== "draw" && g.result.winner !== null) return `Venceu o time ${g.teams[g.result.winner] + 1}`;
+    if (g.teams && g.result.type !== "draw" && g.result.winner !== null) return `Venceu ${winnerName(g, g.result.winner)}`;
     if (g.result.type === "duck") return duckResultLabel(g, g.result);
     if (g.result.type === "draw") return g.result.reason === "material" ? "🤝 empate por material insuficiente" : "🤝 empate";
     if (g.result.type === "checkmate")
-      return `♚ venceu (xeque-mate em ${playerNameFor(g, g.result.mated)})`;
+      return `♚ ${winnerName(g, g.result.winner)} venceu por xeque-mate`;
     if (g.result.type === "score")
       return g.result.winner === null
         ? "🤝 empate por pontuação"
         : `🏆 venceu por pontuação (${winnerName(g, g.result.winner)})`;
     if (g.result.type === "timeout")
-      return `⏰ venceu (tempo esgotado de ${playerNameFor(g, g.result.by)})`;
-    return `🏆 venceu ${winnerName(g, g.result.winner)}`;
+      return `⏰ ${winnerName(g, g.result.winner)} venceu por tempo`;
+    return `🏆 ${winnerName(g, g.result.winner)} venceu`;
   }
 
   // ---------- tempo ----------
@@ -3472,6 +3542,7 @@
       case "timeout":
         return `⏰ Tempo esgotado: ${playerNameFor(g, e.by)} perdeu — venceu ${winnerName(g, e.winner)}`;
       case "reserve":
+        if (e.reason === "absence") return `🤖 O bot reserva assumiu a vaga de ${playerNameFor(g, e.player)} porque o prazo para entrar terminou.`;
         return e.reason === "vacancy"
           ? `🤖 O bot reserva preencheu a vaga ${e.player + 1} antes do início.`
           : `🤖 Jogada #${e.n} · o bot reserva assumiu a vaga de ${playerNameFor(g, e.player)} após o tempo esgotar.`;
@@ -3585,6 +3656,17 @@
     if (id && /^[a-zA-Z0-9_-]+$/.test(id) && game?.id !== id) await selectGame(id);
   }
 
+  async function getEnteredGame(id: string): Promise<GameDetail> {
+    const detail = await get<GameDetail>(`/games/${id}`);
+    if (!detail.championshipId || detail.championshipModel || detail.status === "finished" ||
+        !detail.players.some(p => p.userId === user?.id && p.entered === false && !p.reserveTakenOver)) return detail;
+    try {
+      return await post<GameDetail>(`/games/${id}/entry`);
+    } catch {
+      return detail;
+    }
+  }
+
   async function selectGame(id: string): Promise<void> {
     guestSlot = null;
     game = null;
@@ -3594,7 +3676,7 @@
     error = "";
     loading = true;
     try {
-      game = await get<GameDetail>(`/games/${id}`);
+      game = await getEnteredGame(id);
       setGameLink(game.id);
       resetBoard();
       inviteUserId = "";
@@ -5089,7 +5171,49 @@
     text-align: start;
     overflow-wrap: anywhere;
   }
-  .championship-match { margin-block: 8px; }
+  .championship-match-list { margin-block: 1.25rem; }
+  .championship-match-toolbar, .championship-match-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 0.75rem;
+  }
+  .championship-match-toolbar h3, .championship-match h5, .championship-match p { margin: 0; }
+  .championship-match-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+  }
+  .championship-match {
+    --match-status-color: #c18b28;
+    display: grid;
+    align-content: start;
+    gap: 0.65rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    padding: 0.85rem;
+    border: 1px solid var(--ui-border);
+    border-inline-start: 4px solid var(--match-status-color);
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--match-status-color) 7%, var(--ui-card));
+  }
+  .championship-match[data-status="active"] { --match-status-color: var(--ui-confirm); }
+  .championship-match[data-status="finished"] { --match-status-color: var(--ui-muted); }
+  .championship-match[data-status="cancelled"] { --match-status-color: var(--ui-danger); }
+  .championship-match h5 { font-size: 1rem; }
+  .championship-match-status {
+    padding: 0.2rem 0.55rem;
+    border-radius: 1rem;
+    background: color-mix(in srgb, var(--match-status-color) 20%, var(--ui-card));
+    color: var(--ui-text);
+    font-size: 0.75rem;
+    font-weight: 650;
+  }
+  .championship-match-meta { color: var(--ui-muted); font-size: 0.82rem; }
+  .championship-match-players { font-weight: 550; }
+  .championship-match .btns { margin: 0; }
   .championship-fixtures { display: grid; gap: 10px; margin-block: 12px; }
   .championship-fixtures fieldset { min-inline-size: 0; }
   .championship-roster { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 6px; max-height: 12rem; overflow: auto; }
@@ -7181,6 +7305,8 @@
           {@const manages = championship.creatorId === user.id || isAdmin(user)}
           {@const canCancel = championship.status === "pre"}
           {@const canDelete = isAdmin(user) || (manages && championship.status !== "active")}
+          {@const hideFinished = hiddenFinishedChampionships.has(championship.id)}
+          {@const groups = championshipMatchGroups(championship.matches, hideFinished)}
           <details id={"championship-" + championship.id} open={openChampionships.has(championship.id)}
             on:toggle={event => setChampionshipOpen(championship.id, event.currentTarget.open)}>
             <summary>{championship.name} · {championship.cancelledAt ? "Cancelado" : statusLabel(championship.status)} · {championship.matches.length} {championship.matches.length === 1 ? "partida" : "partidas"}</summary>
@@ -7222,6 +7348,31 @@
             {:else if championship.reserveBot}
               <p class="hint">Bot reserva do campeonato · {BOT_LEVELS[championship.reserveBot.level].label}</p>
             {/if}
+            <div class="match-schedule">
+              <strong>Prazo para entrar na partida</strong>
+              <p class="hint">
+                {championship.noShowMinutes === null ? "Desativado" : championship.noShowMinutes === undefined
+                  ? `Automático${championship.defaultNoShowMs === undefined ? "" : ` · ${fmtCompact(championship.defaultNoShowMs)} no modelo atual`}`
+                  : fmtCompact(championship.noShowMinutes * 60_000)}.
+                Quem faltar após o prazo é substituído. Se ninguém entrar, a partida é cancelada sem pontos.
+              </p>
+              {#if manages}
+                <form class="btns" on:submit|preventDefault={event =>
+                  saveNoShow(championship.id, Number(new FormData(event.currentTarget).get("minutes")))}>
+                  <label>Prazo personalizado em minutos
+                    <input name="minutes" type="number" min="1" max="43200" step="1" required
+                      value={championship.noShowMinutes ?? ""} disabled={loading} />
+                  </label>
+                  <button class="tiny" disabled={loading}>Salvar prazo</button>
+                  {#if championship.noShowMinutes !== undefined}
+                    <button type="button" class="tiny secondary" disabled={loading} on:click={() => saveNoShow(championship.id, "auto")}>Usar prazo automático</button>
+                  {/if}
+                  {#if championship.noShowMinutes !== null}
+                    <button type="button" class="tiny secondary" disabled={loading} on:click={() => saveNoShow(championship.id, null)}>Desativar prazo</button>
+                  {/if}
+                </form>
+              {/if}
+            </div>
             {#if manages && fixturesChampionshipId === championship.id && championship.model}
               {@const count = fixtureCount(roster.length, championship.model.seats, fixtureMode)}
               <form class="championship-fixtures" on:submit|preventDefault={() => generateFixtures(championship)}>
@@ -7264,29 +7415,65 @@
             {#if championship.queuedMatches}
               <p class="hint">{championship.queuedMatches === 1 ? "Uma partida na fila" : championship.queuedMatches + " partidas na fila"} · aguardando jogadores livres</p>
             {/if}
-            {#each championship.matches as match, index (match.id)}
-              {#if match.round && match.round !== championship.matches[index - 1]?.round}
-                <h4 class="championship-round">Rodada {match.round}</h4>
-              {/if}
-              <div class="championship-match">
-                <button class="tiny secondary" on:click={() => selectGame(match.id)}>{match.name}</button>
-                <span>{scheduleLabel(match.scheduledAt)} · {statusLabel(match.status)} · {match.scoring ? "Pontuação" : "Vitória"}</span>
-                {#if match.players.some(Boolean)}<div>{match.players.map(name => name ?? "A definir").join(" × ")}</div>{/if}
-                {#if match.winner && match.round}
-                  <div>{championship.matches.some(other => (other.round ?? 0) > match.round!) ? "Avançou" : "Campeão"} {match.winner}</div>
-                {/if}
-                {#if match.scheduleBlocker}<div class="hint">{match.scheduleBlocker}</div>{/if}
-                {#if manages && match.reserveVacancies?.length}
-                  <div class="btns">
-                    {#each match.reserveVacancies as slot (slot)}
-                      <button class="tiny secondary" disabled={loading} on:click={() => callReserve(match.id, slot, !!match.players[slot])}>
-                        Chamar reserva para a vaga {slot + 1}
-                      </button>
-                    {/each}
-                  </div>
+            <section class="championship-match-list" aria-label="Partidas de {championship.name}">
+              <div class="championship-match-toolbar">
+                <h3>Partidas</h3>
+                {#if championship.matches.some(match => match.status === "finished")}
+                  <button class="tiny secondary" type="button" on:click={() => toggleFinishedMatches(championship.id)}>
+                    {hideFinished ? "Mostrar finalizadas" : "Ocultar finalizadas"}
+                  </button>
                 {/if}
               </div>
-            {/each}
+              {#each groups as group (group.round)}
+                {#if group.round}<h4 class="championship-round">Rodada {group.round}</h4>{/if}
+                <div class="championship-match-grid">
+                  {#each group.matches as match (match.id)}
+                    <article class="championship-match" data-status={match.cancelledAt ? "cancelled" : match.status}>
+                      <div class="championship-match-head">
+                        <h5>{match.name}</h5>
+                        <span class="championship-match-status">
+                          {match.cancelledAt ? "Cancelada" : match.status === "pre"
+                            ? match.scheduledAt ? "Agendada" : "Não iniciada"
+                            : match.status === "active" ? "Em andamento" : "Finalizada"}
+                        </span>
+                      </div>
+                      <p class="championship-match-players">{match.players.map(name => name ?? "A definir").join(" × ")}</p>
+                      <p class="championship-match-meta">
+                        {match.scoring ? "Por pontuação" : "Por vitória"}
+                        {#if match.scheduledAt} · <time datetime={match.scheduledAt}>{scheduleLabel(match.scheduledAt)}</time>{/if}
+                      </p>
+                      {#if match.cancelledAt}
+                        <p class="championship-match-meta">{match.cancelReason === "absence" ? "Ninguém entrou no prazo. Sem pontuação." : "Sem pontuação"}</p>
+                      {:else if match.winner}
+                        <p>Venceu {match.winner}</p>
+                      {/if}
+                      {#if match.advances}
+                        <p>{match.round && championship.matches.some(other => (other.round ?? 0) > match.round!)
+                          ? "Avançou" : "Campeão"} · {match.advances}</p>
+                      {/if}
+                      {#if match.scheduleBlocker}<p class="hint">{match.scheduleBlocker}</p>{/if}
+                      <div class="btns">
+                        <button class="tiny secondary" on:click={() => selectGame(match.id)} aria-label={"Abrir " + match.name}>Abrir partida</button>
+                        {#if manages}
+                          {#each match.reserveVacancies ?? [] as slot (slot)}
+                            <button class="tiny secondary" disabled={loading} on:click={() => callReserve(match.id, slot, !!match.players[slot])}>
+                              Chamar reserva para a vaga {slot + 1}
+                            </button>
+                          {/each}
+                          {#if match.cancelReserveSlot !== undefined}
+                            <button class="tiny danger" disabled={loading} on:click={() => cancelReserveMatch(match.id, match.cancelReserveSlot!)}>
+                              Cancelar partida
+                            </button>
+                          {/if}
+                        {/if}
+                      </div>
+                    </article>
+                  {/each}
+                </div>
+              {:else}
+                <p class="hint">{hideFinished ? "Nenhuma partida em andamento ou a iniciar." : "Nenhuma partida criada."}</p>
+              {/each}
+            </section>
             {#if championship.standings.length}
               <table>
                 <caption>Classificação de {championship.name}</caption>
@@ -8154,6 +8341,7 @@
             <div class="setup">
               <h3>{championships.find(c => c.id === game?.championshipId)?.name ?? "Campeonato"}</h3>
               <p>Início agendado para {scheduleLabel(game.scheduledAt)}.</p>
+              {#if game.entryDeadline}<p class="hint">Prazo para entrar até {scheduleLabel(game.entryDeadline)}.</p>{/if}
               {#if game.scheduleBlocker}
                 <p class="hint">{game.scheduleBlocker} Após o horário, a partida começa assim que estiver pronta e os jogadores estiverem livres.</p>
               {/if}
@@ -8428,6 +8616,9 @@
                           on:click={() => game && callReserve(game.id, pid, !!game.players[pid]?.reserved)}>
                           Chamar reserva para a vaga {pid + 1}
                         </button>
+                      {:else if canAdministerGame && game.players[pid]?.canCancelForReserve && !game.cancelledChampionship}
+                        <button class="tiny danger" disabled={loading}
+                          on:click={() => game && cancelReserveMatch(game.id, pid)}>Cancelar partida</button>
                       {/if}
                     </div>
                     {#if canManageGame && !basicPre}
@@ -8827,7 +9018,9 @@
           <!-- ============ ACTIVE/FINISHED: faixa + palco + drawer ============ -->
           <header class="status-strip" aria-label={game.name}>
             <div class="strip-left">
-              {#if game.status === "finished" && game.result}
+              {#if game.cancelledAt}
+                <span class="strip-result">Partida cancelada</span>
+              {:else if game.status === "finished" && game.result}
                 <span class="strip-result" title={resultLabel(game)}>🏆 {resultShort(game)}</span>
               {:else}
                 {#if simMode}
@@ -8907,6 +9100,10 @@
                 A jogada depende de um aparelho conectado à conta do responsável.
               {/if}
             </div>
+          {:else if game.status === "active" && game.waitingForEntry && game.entryDeadline && !simMode}
+            <div class="strip-banner turn-line" role="status">
+              Aguardando {playerNameFor(game, game.currentPlayer)} entrar até {scheduleLabel(game.entryDeadline)}. O relógio está pausado.
+            </div>
           {:else if game.status === "active" && isTheirTurn(game) && !simMode}
             <div class="strip-banner turn-line" role="status">
               {#if currentIsGuest(game)}
@@ -8916,7 +9113,11 @@
               {/if}
             </div>
           {/if}
-          {#if game.status === "finished" && game.result}
+          {#if game.cancelledAt}
+            <div class="strip-banner result-line" role="status">
+              {game.cancelReason === "absence" ? "Partida cancelada sem pontuação porque ninguém entrou no prazo." : "Partida cancelada sem pontuação."}
+            </div>
+          {:else if game.status === "finished" && game.result}
             <div class="strip-banner result-line" role="status">{resultLabel(game)}</div>
           {/if}
           {#if message || error}
