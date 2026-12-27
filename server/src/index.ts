@@ -486,7 +486,6 @@ function recordChampionshipEntry(g: GameRecord, userId: string, now: number): vo
 function applyNoShow(g: GameRecord, now: number): void {
   const deadline = entryDeadline(g);
   if (deadline === null || now < deadline) return;
-  if (g.status === "pre" && !g.invitations.length && !g.players.some(slotOccupied)) return;
   const inPlay = g.players.filter(p => !p.reserveTakenOver && !g.time.flagged[p.id] && !g.eliminated.includes(p.id));
   const missing = inPlay.filter(p => !playerHasEntered(p));
   if (!missing.length) return;
@@ -1551,14 +1550,10 @@ function updateElimination(now: number): void {
       continue;
     }
     if (match.status !== "pre" || match.invitations.length || match.players.some(slotOccupied)) continue;
-    if (fixture.sources.some(source => typeof source !== "string" && latest.get(source.winnerOf)?.cancelledAt)) {
-      cancelChampionshipMatch(match, now);
-      continue;
-    }
     const lineup = fixtureLineup(fixture.sources, latest);
     if (!lineup) continue;
     const slots = tournamentSlots(match.championshipId!, match.id, added);
-    const planned = Date.parse(match.scheduledAt ?? "") || now;
+    const planned = Math.max(now, Date.parse(match.scheduledAt ?? "") || now);
     const delay = fixture.replayDelayMs ?? 60_000;
     const at = reserveMatchTime(slots, lineup, planned, 0) ??
       reserveMatchTime(slots, lineup, Math.max(now, planned) + delay, delay)!;

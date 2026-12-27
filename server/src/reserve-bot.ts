@@ -16,13 +16,23 @@ export function defaultNoShowMs(control: TimeControl): number {
 }
 
 export function noShowDeadline(
-  game: Pick<GameRecord, "championshipId" | "championshipModel" | "status" | "startedAt" | "scheduledAt" | "createdAt" | "time">,
+  game: Pick<GameRecord, "championshipId" | "championshipModel" | "status" | "startedAt" | "scheduledAt" |
+    "createdAt" | "time" | "players" | "invitations">,
   minutes: number | null | undefined,
 ): number | null {
   if (!game.championshipId || game.championshipModel || game.status === "finished" || minutes === null) return null;
   const start = game.status === "active" ? game.startedAt : game.scheduledAt;
   if (!start) return null;
-  const from = Math.max(Date.parse(start), Date.parse(game.createdAt));
+  let from = Math.max(Date.parse(start), Date.parse(game.createdAt));
+  if (game.status === "pre") {
+    for (const slot of game.players) {
+      if (slot.userId || slot.guestName || slot.reserveTakenOver) continue;
+      const invitation = game.invitations.find(inv => inv.slot === slot.id);
+      if (!invitation) return null;
+      const sentAt = Date.parse(invitation.invitedAt);
+      if (Number.isFinite(sentAt)) from = Math.max(from, sentAt);
+    }
+  }
   return Number.isFinite(from)
     ? from + (minutes === undefined ? defaultNoShowMs(game.time.control) : minutes * MINUTE)
     : null;

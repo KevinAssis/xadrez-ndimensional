@@ -2,7 +2,6 @@ package br.xadrez.companion;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -24,6 +23,7 @@ public final class MainActivity extends Activity {
     private LocalPage options;
     private GamePage game;
     private WebView visible;
+    private boolean resumed;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -162,11 +162,19 @@ public final class MainActivity extends Activity {
     @Override protected void onPause() {
         pauseVisible();
         if (game != null) game.updates.visible(false);
+        resumed = false;
         super.onPause();
     }
 
     @Override protected void onResume() {
         super.onResume();
+        resumed = true;
+        // Deixe a WebView visível entrar na fila antes de iniciar a do monitor.
+        content.post(() -> {
+            if (!resumed) return;
+            MonitorSchedule.reconcile(this, false);
+            requestMonitorNotifications();
+        });
         if (game != null) game.updates.visible(visible == game.view);
         resumeVisible();
     }
@@ -194,9 +202,21 @@ public final class MainActivity extends Activity {
 
     private void settingsChanged() {
         runOnUiThread(() -> {
-            MonitorService.reload();
+            MonitorSchedule.reconcile(this, true);
+            requestMonitorNotifications();
             DailyJob.schedule(this, false);
         });
+    }
+
+    private void requestMonitorNotifications() {
+        if (!resumed || !MonitorSchedule.accountAvailable) return;
+        android.content.SharedPreferences prefs = getSharedPreferences("monitor", MODE_PRIVATE);
+        if (Build.VERSION.SDK_INT >= 33 && MonitorSchedule.enabled(this)
+            && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            && !prefs.getBoolean("askedNotifications", false)) {
+            prefs.edit().putBoolean("askedNotifications", true).apply();
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
+        }
     }
 
     private final class GameControls {
@@ -232,10 +252,14 @@ public final class MainActivity extends Activity {
                 try {
                     JSONObject config = settings();
                     if (!server.equals(config.optString("server"))) return false;
+                    JSONObject previous = config.optJSONObject("player");
                     JSONObject player = token.isEmpty() ? null :
                         new JSONObject().put("id", id).put("name", name).put("token", token);
                     config.put("player", player == null ? JSONObject.NULL : player);
                     Vault.save(MainActivity.this, config.toString());
+                    if (previous != null && (player == null || !previous.optString("id").equals(id))) {
+                        MonitorService.clearAlerts(MainActivity.this);
+                    }
                     settingsChanged();
                     return true;
                 } catch (Exception error) {
@@ -282,11 +306,12 @@ public final class MainActivity extends Activity {
                     boolean sameServer = previous.optString("server").equals(next.optString("server"));
                     next.put("player", sameServer ? previous.opt("player") : JSONObject.NULL);
                     Vault.save(MainActivity.this, next.toString());
-                    if (!sameServer) runOnUiThread(() -> {
-                        if (game != null && !game.server.equals(next.optString("server"))) {
-                            destroyGame();
-                        }
-                    });
+                    if (!sameServer) {
+                        MonitorService.clearAlerts(MainActivity.this);
+                        runOnUiThread(() -> {
+                            if (game != null && !game.server.equals(next.optString("server"))) destroyGame();
+                        });
+                    }
                     settingsChanged();
                     return "";
                 } catch (Exception error) { return "Falha ao salvar no armazenamento protegido."; }
@@ -305,8 +330,32 @@ public final class MainActivity extends Activity {
                 return false;
             }
         }
-        @JavascriptInterface public String state() { return MonitorService.status; }
-        @JavascriptInterface public boolean running() { return MonitorService.instance != null; }
+        @JavascriptInterface public String state() {
+            if (!MonitorSchedule.enabled(MainActivity.this)) return "Monitoramento desativado";
+            if (!MonitorSchedule.accountAvailable) return "O monitoramento inicia após o login";
+            if (MonitorService.instance != null) return MonitorService.status;
+            java.time.ZonedDateTime until = MonitorSchedule.pauseEndsAt(MainActivity.this, java.time.ZonedDateTime.now());
+            if (until != null) return "Monitoramento pausado até " + until.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
+            return "Monitoramento aguardando início";
+        }
+        @JavascriptInterface public boolean monitorEnabled() { return MonitorSchedule.enabled(MainActivity.this); }
+        @JavascriptInterface public boolean nightEnabled() { return MonitorSchedule.nightEnabled(MainActivity.this); }
+        @JavascriptInterface public String nightStart() { return MonitorSchedule.nightStart(MainActivity.this); }
+        @JavascriptInterface public String nightEnd() { return MonitorSchedule.nightEnd(MainActivity.this); }
+        @JavascriptInterface public boolean canScheduleNight() { return MonitorSchedule.canSchedule(MainActivity.this); }
+        @JavascriptInterface public boolean saveNight(boolean enabled, String start, String end) {
+            if (!MonitorSchedule.saveNight(MainActivity.this, enabled, start, end)) return false;
+            settingsChanged();
+            return true;
+        }
+        @JavascriptInterface public void allowNightSchedule() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 31 && !MonitorSchedule.canSchedule(MainActivity.this)) {
+                    startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        Uri.parse("package:" + getPackageName())));
+                }
+            });
+        }
         @JavascriptInterface public boolean allowed() {
             return Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 == PackageManager.PERMISSION_GRANTED;
@@ -325,19 +374,13 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)));
         }
         @JavascriptInterface public void start() {
-            runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this)
-                .setTitle("Iniciar monitoramento sem prazo?")
-                .setMessage("O app acompanha os turnos e executa os bots habilitados com a tela apagada. Você pode parar o monitoramento pelo app ou pela notificação.")
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Iniciar", (dialog, which) -> {
-                    if (Build.VERSION.SDK_INT >= 33 && !allowed()) {
-                        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
-                    }
-                    startForegroundService(new Intent(MainActivity.this, MonitorService.class));
-                }).show());
+            runOnUiThread(() -> {
+                MonitorSchedule.setEnabled(MainActivity.this, true);
+                requestMonitorNotifications();
+            });
         }
         @JavascriptInterface public void stop() {
-            runOnUiThread(() -> stopService(new Intent(MainActivity.this, MonitorService.class)));
+            runOnUiThread(() -> MonitorSchedule.setEnabled(MainActivity.this, false));
         }
     }
 }

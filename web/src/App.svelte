@@ -2429,6 +2429,10 @@
       booting = false;
       return;
     }
+    const id = linkedGameId();
+    const initial = id && game?.id !== id
+      ? get<GameDetail>(`/games/${id}`).then(detail => ({ detail }), error => ({ error }))
+      : undefined;
     let res: Response | null = null;
     for (let i = 0; i < 6; i++) {
       try {
@@ -2459,7 +2463,11 @@
     booting = false;
     if (user) {
       void refreshTransfers();
-      void openLinkedGame();
+      if (id && initial && id === linkedGameId() && game?.id !== id) {
+        void selectGame(id, initial);
+      } else {
+        void openLinkedGame();
+      }
     }
   }
 
@@ -3651,13 +3659,24 @@
     window.history.replaceState(window.history.state, "", url);
   }
 
-  async function openLinkedGame(): Promise<void> {
+  function linkedGameId(): string | null {
     const id = new URL(window.location.href).searchParams.get("jogo");
-    if (id && /^[a-zA-Z0-9_-]+$/.test(id) && game?.id !== id) await selectGame(id);
+    return id && /^[a-zA-Z0-9_-]+$/.test(id) ? id : null;
   }
 
-  async function getEnteredGame(id: string): Promise<GameDetail> {
-    const detail = await get<GameDetail>(`/games/${id}`);
+  async function openLinkedGame(): Promise<void> {
+    const id = linkedGameId();
+    if (id && game?.id !== id) await selectGame(id);
+  }
+
+  type InitialGame = { detail: GameDetail } | { error: unknown };
+
+  async function getEnteredGame(id: string, initial?: Promise<InitialGame>): Promise<GameDetail> {
+    const fetched = await initial;
+    // Reutiliza o detalhe público consultado em paralelo. Se a rede falhou
+    // antes de o login terminar, consulta novamente com a conexão restabelecida.
+    if (fetched && "error" in fetched && (fetched.error as { status?: number })?.status === 404) throw fetched.error;
+    const detail = fetched && "detail" in fetched ? fetched.detail : await get<GameDetail>(`/games/${id}`);
     if (!detail.championshipId || detail.championshipModel || detail.status === "finished" ||
         !detail.players.some(p => p.userId === user?.id && p.entered === false && !p.reserveTakenOver)) return detail;
     try {
@@ -3667,7 +3686,7 @@
     }
   }
 
-  async function selectGame(id: string): Promise<void> {
+  async function selectGame(id: string, initial?: Promise<InitialGame>): Promise<void> {
     guestSlot = null;
     game = null;
     selected = null;
@@ -3676,7 +3695,7 @@
     error = "";
     loading = true;
     try {
-      game = await getEnteredGame(id);
+      game = await getEnteredGame(id, initial);
       setGameLink(game.id);
       resetBoard();
       inviteUserId = "";
@@ -7357,11 +7376,22 @@
                 Quem faltar após o prazo é substituído. Se ninguém entrar, a partida é cancelada sem pontos.
               </p>
               {#if manages}
-                <form class="btns" on:submit|preventDefault={event =>
-                  saveNoShow(championship.id, Number(new FormData(event.currentTarget).get("minutes")))}>
-                  <label>Prazo personalizado em minutos
-                    <input name="minutes" type="number" min="1" max="43200" step="1" required
-                      value={championship.noShowMinutes ?? ""} disabled={loading} />
+                {@const minutes = championship.noShowMinutes}
+                {@const unit = minutes && minutes % 60 ? 1 : 60}
+                <form class="btns" on:submit|preventDefault={event => {
+                  const data = new FormData(event.currentTarget);
+                  return saveNoShow(championship.id, Number(data.get("duration")) * Number(data.get("unit")));
+                }}>
+                  <label>Prazo personalizado
+                    <input name="duration" type="number" min="1" max="43200" step="1" required
+                      value={minutes ? minutes / unit : ""} disabled={loading} />
+                  </label>
+                  <label>Unidade
+                    <select name="unit" value={unit} disabled={loading}>
+                      <option value={1}>Minutos</option>
+                      <option value={60}>Horas</option>
+                      <option value={1440}>Dias</option>
+                    </select>
                   </label>
                   <button class="tiny" disabled={loading}>Salvar prazo</button>
                   {#if championship.noShowMinutes !== undefined}

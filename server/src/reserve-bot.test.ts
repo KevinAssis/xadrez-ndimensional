@@ -66,9 +66,26 @@ test("prazo usa o agendamento em pré-jogo e o início efetivo em jogo ativo", (
   const game = {
     championshipId: "campeonato", status: "pre" as const, scheduledAt, startedAt, createdAt,
     time: newTimeState({ kind: "none" }, 2),
+    players: [{ id: 0, userId: "a", guestName: null }, { id: 1, userId: "b", guestName: null }],
+    invitations: [],
   };
   assert.equal(noShowDeadline(game, undefined), Date.parse("2026-12-24T00:00:00.000Z"));
   assert.equal(noShowDeadline({ ...game, status: "active" }, 15), Date.parse(startedAt) + 15 * 60_000);
   assert.equal(noShowDeadline(game, null), null);
   assert.equal(noShowDeadline({ ...game, championshipId: undefined }, undefined), null);
+});
+
+test("aguarda os convites de todas as vagas e conta a partir de um convite enviado tarde", () => {
+  const scheduledAt = "2026-12-21T00:00:00.000Z";
+  const invitedAt = "2026-12-23T00:00:00.000Z";
+  const game = {
+    championshipId: "campeonato", status: "pre" as const, scheduledAt, startedAt: null, createdAt: scheduledAt,
+    time: newTimeState({ kind: "none" }, 2),
+    players: [{ id: 0, userId: "a", guestName: null }, { id: 1, userId: null, guestName: null }],
+    invitations: [],
+  };
+  assert.equal(noShowDeadline(game, 72 * 60), null);
+  assert.equal(noShowDeadline({
+    ...game, invitations: [{ id: "convite", slot: 1, userId: "b", invitedAt }],
+  }, 72 * 60), Date.parse("2026-12-26T00:00:00.000Z"));
 });

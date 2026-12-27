@@ -29,6 +29,10 @@ public final class DailyJob extends JobService {
 
     static void schedule(Context context, boolean tomorrow) {
         JobScheduler scheduler = context.getSystemService(JobScheduler.class);
+        if (!MonitorSchedule.enabled(context)) {
+            scheduler.cancel(ID);
+            return;
+        }
         try {
             JSONObject settings = new JSONObject(Vault.read(context));
             JSONObject player = settings.optJSONObject("player");
@@ -42,6 +46,8 @@ public final class DailyJob extends JobService {
             LocalTime time = LocalTime.parse(alerts == null ? "19:00" : alerts.optString("dailyTime", "19:00"));
             LocalDate date = tomorrow ? now.toLocalDate().plusDays(1) : now.toLocalDate();
             ZonedDateTime due = date.atTime(time).atZone(now.getZone());
+            ZonedDateTime pausedUntil = MonitorSchedule.pauseEndsAt(context, due.isBefore(now) ? now : due);
+            if (pausedUntil != null) due = pausedUntil;
             long latency = Math.max(0, due.toInstant().toEpochMilli() - System.currentTimeMillis());
             scheduler.schedule(new JobInfo.Builder(ID, new ComponentName(context, DailyJob.class))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
@@ -64,7 +70,7 @@ public final class DailyJob extends JobService {
                 if (current != parameters) return;
                 current = null;
                 jobFinished(parameters, shouldRetry);
-                if (!shouldRetry) schedule(this, true);
+                if (!shouldRetry) schedule(this, MonitorSchedule.pauseEndsAt(this, ZonedDateTime.now()) == null);
             });
         });
         return true;
@@ -79,7 +85,8 @@ public final class DailyJob extends JobService {
     }
 
     private void sendDaily() throws Exception {
-        if (MonitorService.instance != null) return;
+        if (!MonitorSchedule.enabled(this) || MonitorService.instance != null ||
+            MonitorSchedule.pauseEndsAt(this, ZonedDateTime.now()) != null) return;
         String savedSettings = Vault.read(this);
         JSONObject settings = new JSONObject(savedSettings);
         JSONObject player = settings.optJSONObject("player");
@@ -112,6 +119,7 @@ public final class DailyJob extends JobService {
         }
         if (pending == 0 || Thread.currentThread().isInterrupted() || MonitorService.instance != null ||
             !savedSettings.equals(Vault.read(this))) return;
+        if (!MonitorSchedule.enabled(this) || MonitorSchedule.pauseEndsAt(this, ZonedDateTime.now()) != null) return;
         NotificationManager notifications = getSystemService(NotificationManager.class);
         notifications.createNotificationChannel(new NotificationChannel(CHANNEL, "Turnos e relógios", NotificationManager.IMPORTANCE_DEFAULT));
         if (!notifications.areNotificationsEnabled() ||

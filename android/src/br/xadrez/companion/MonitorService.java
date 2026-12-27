@@ -5,6 +5,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Handler;
 import android.os.IBinder;
@@ -38,6 +39,16 @@ public final class MonitorService extends Service {
         }
     }
 
+    static void clearAlerts(Context context) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        for (android.service.notification.StatusBarNotification item : manager.getActiveNotifications()) {
+            String key = item.getTag();
+            if (key != null && (key.equals("daily") || key.startsWith("turn:") || key.startsWith("clock:") || key.startsWith("invite:"))) {
+                manager.cancel(key, item.getId());
+            }
+        }
+    }
+
     @Override public void onCreate() {
         super.onCreate();
         instance = this;
@@ -49,7 +60,7 @@ public final class MonitorService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && "stop".equals(intent.getAction())) {
-            stopSelf();
+            MonitorSchedule.setEnabled(this, false);
             return START_NOT_STICKY;
         }
         if (page != null) return START_STICKY;
@@ -57,6 +68,11 @@ public final class MonitorService extends Service {
         // O Android pode recriar o serviço com um Intent nulo.
         status = "Conectando ao servidor…";
         startForeground(SERVICE_ID, serviceNotification(status));
+        if (!MonitorSchedule.enabled(this) || !MonitorSchedule.hasAccount(this)
+            || MonitorSchedule.pauseEndsAt(this, java.time.ZonedDateTime.now()) != null) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Xadrez:monitor");
         wake.acquire(); // Liberado em onDestroy quando o monitoramento é encerrado.
         page = new LocalPage(this, new Monitor(), true);

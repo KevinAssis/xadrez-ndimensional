@@ -14,11 +14,25 @@
 <h1>Xadrez — Bots e avisos</h1>
 <div class="buttons">
 <button id="openGame" disabled>Abrir jogo</button>
-<button id="start" hidden>Iniciar monitoramento sem prazo</button>
-<button id="stop" class="stop" hidden>Parar monitoramento</button>
+<button id="start" hidden>Ativar monitoramento</button>
+<button id="stop" class="stop" hidden>Desativar monitoramento</button>
 </div>
 <p id="status" role="status">Monitoramento parado</p>
 </header>
+<section>
+<h2>Pausa noturna</h2>
+<label class="check"><input id="night" type="checkbox"> Pausar o monitoramento por horário</label>
+<div id="nightHours" hidden>
+<label>Pausar às <input id="nightStart" type="time" value="00:00"></label>
+<label>Retomar às <input id="nightEnd" type="time" value="06:00"></label>
+<p>Os horários seguem o relógio do celular. Durante a pausa, o app deixa de verificar partidas e atender bots em segundo plano.</p>
+</div>
+<div class="buttons"><button id="saveNight">Salvar pausa noturna</button></div>
+<div id="nightPermission" hidden>
+<p>Permita alarmes e lembretes para pausar e retomar com a tela apagada. O monitoramento segue sem pausa até você liberar a permissão.</p>
+<button id="allowNight">Permitir alarmes e lembretes</button>
+</div>
+</section>
 <section>
 <h2>Servidor</h2>
 <label>URL <input id="server" type="url" placeholder="https://seu-servidor.example" autocapitalize="none"></label>
@@ -38,7 +52,7 @@
 <label>Processos simultâneos <input id="threads" type="number" min="1" max="8"></label>
 <p>O modo contínuo usa mais bateria e pode aquecer o celular. A memória e a antecipação funcionam nos níveis 4 e 5, exceto Pato.</p>
 </div>
-<p>Salve e inicie o monitoramento no topo da tela. Para escolher o aparelho preferido, abra Interface nas configurações do jogo.</p>
+<p>Para escolher o aparelho preferido, abra Interface nas configurações do jogo.</p>
 <button id="saveBots">Salvar serviço de bots</button>
 </section>
 <section>
@@ -53,7 +67,7 @@
 </section>
 <section>
 <h2>Segundo plano</h2>
-<p>O monitoramento fica ativo até você tocar em Parar ou o Android encerrar o serviço. Depois de reiniciar o aparelho, inicie o monitoramento novamente.</p>
+<p>O monitoramento começa após o login e volta após reiniciar o aparelho. Você pode desativá-lo aqui ou pela notificação.</p>
 <p>O monitoramento contínuo usa mais bateria. Se os avisos atrasarem com a tela apagada, verifique as restrições de bateria do app.</p>
 <div class="buttons">
 <button id="notifications" class="secondary">Permissão de notificações</button>

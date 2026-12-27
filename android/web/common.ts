@@ -19,7 +19,13 @@ declare global {
     origin(url: string): string;
     openGame(): boolean;
     state(): string;
-    running(): boolean;
+    monitorEnabled(): boolean;
+    nightEnabled(): boolean;
+    nightStart(): string;
+    nightEnd(): string;
+    canScheduleNight(): boolean;
+    saveNight(enabled: boolean, start: string, end: string): boolean;
+    allowNightSchedule(): void;
     allowed(): boolean;
     notifications(): void;
     battery(): void;
